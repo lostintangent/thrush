@@ -13,18 +13,30 @@ final class OutputMailbox: Sendable {
     private struct State: Sendable {
         var output: Output?
         var notified = false
+        var newest: Terminal?
     }
-    private let state = Mutex(State())
+    private let state: Mutex<State>
+
+    /// A mailbox for a view that shows `screen`, the client's when the view showed it.
+    init(screen: Terminal? = nil) { state = Mutex(State(newest: screen)) }
+
+    /// The newest screen the client gave the view, which stays after the view takes it, so a view that takes the
+    /// client from this one draws it as it shows.
+    var newest: Terminal? { state.withLock { $0.newest } }
 
     /// Returns true when the view needs a wakeup. At most one wakeup can be queued.
     func offer(_ screen: Terminal, carriesBytes: Bool) -> Bool {
         state.withLock { state in
+            state.newest = screen
             state.output = Output(screen: screen, carriesBytes: carriesBytes || state.output?.carriesBytes == true)
             guard !state.notified else { return false }
             state.notified = true
             return true
         }
     }
+
+    /// Keeps a screen the client hands the view in order rather than through the mailbox, as the newest.
+    func keep(_ screen: Terminal) { state.withLock { $0.newest = screen } }
 
     /// Whether output waits to be taken with bytes from the wire.
     var carriesBytes: Bool { state.withLock { $0.output?.carriesBytes == true } }

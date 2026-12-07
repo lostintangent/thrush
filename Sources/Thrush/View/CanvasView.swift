@@ -204,6 +204,16 @@ typealias PlatformView = UIView
         #endif
     }
 
+    #if os(macOS)
+    /// Whether the terminal shows in the key window while AppKit doesn't report the window uncovered, as before it
+    /// does a few frames after the window shows.
+    var isInUnreportedKeyWindow: Bool {
+        guard isShellPresented, let window, window.isKeyWindow else { return false }
+        return (!NSApp.isHidden || !window.canHide) && window.isVisible && !window.isMiniaturized
+            && !window.occlusionState.contains(.visible)
+    }
+    #endif
+
     /// Whether keystrokes reach the terminal: its input is first responder in the key window of the
     /// active app on Mac, or of a panel that takes the keyboard without activating the app, as a
     /// Spotlight-style panel does, or in the active foreground scene on iPhone.

@@ -1146,6 +1146,7 @@ func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     #expect(schedule.margin < work + FramePacer.Schedule.slack + 0.0001)
 }
 
+@MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func simultaneousViewsShareTheDevicePipeline() async throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
@@ -1154,7 +1155,7 @@ func simultaneousViewsShareTheDevicePipeline() async throws {
     async let next = cache.pipeline(for: device)
     let (a, b) = try await (first, next)
     let warmed = try await cache.pipeline(for: device)
-    #expect(a === b && b === warmed)
+    #expect(a === b && b === warmed && cache.finished(for: device) === a)
 }
 
 @MainActor

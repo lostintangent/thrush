@@ -100,12 +100,20 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
 """#
 
 /// Concurrent views share the in-progress build and the finished program for their GPU.
-actor ShaderPipelines {
+@MainActor
+final class ShaderPipelines {
     static let shared = ShaderPipelines()
+    /// The builds in progress, which a view that shows meanwhile waits for.
     private var tasks: [UInt64: Task<any MTLRenderPipelineState, any Error>] = [:]
+    private var finished: [UInt64: any MTLRenderPipelineState] = [:]
+
+    /// The program for the GPU, once a build has finished, so a view that shows after the first makes its renderer at
+    /// once.
+    func finished(for device: any MTLDevice) -> (any MTLRenderPipelineState)? { finished[device.registryID] }
 
     func pipeline(for device: any MTLDevice) async throws -> any MTLRenderPipelineState {
         let id = device.registryID
+        if let pipeline = finished[id] { return pipeline }
         if let task = tasks[id] { return try await task.value }
         let task = Task.detached(priority: .userInitiated) {
             let library = try await device.makeLibrary(source: gridShader, options: nil)
@@ -123,10 +131,9 @@ actor ShaderPipelines {
             return try await device.makeRenderPipelineState(descriptor: desc)
         }
         tasks[id] = task
-        do { return try await task.value }
-        catch {
-            if tasks[id] == task { tasks[id] = nil }
-            throw error
-        }
+        defer { if tasks[id] == task { tasks[id] = nil } }
+        let pipeline = try await task.value
+        finished[id] = pipeline
+        return pipeline
     }
 }

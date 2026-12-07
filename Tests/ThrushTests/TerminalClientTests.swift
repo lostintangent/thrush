@@ -421,27 +421,31 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try await expectWrites(["\u{1b}[?997;2n", "1"], through: "2")
 }
 
-/// A view SwiftUI removes after another view showed the client, as when a tab moves to another window, names the show
-/// it began, so the client stays attached and keeps reading for the view that has it now.
-@MainActor @Test func aHideNamingAnEarlierShowLeavesTheClientAttached() async throws {
+/// A view SwiftUI removes after another view attached the client, as when a tab moves to another window, names the
+/// lifetime it began, so whichever of the two shows and hides first, the client stays attached and keeps reading for
+/// the view that has it now.
+@MainActor @Test func aHideNamingAnEarlierViewsLifetimeLeavesTheClientAttached() async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
     let url = try await endpoint(of: peer)
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
     let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
-    let theme = TerminalTheme.light
-    let removed = await client.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
-    let current = await client.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+    let actor = client.actor, theme = TerminalTheme.light
+    let removed = actor.beginViewLifetime()
+    #expect(await actor.show(lifetime: removed, userInitiated: false, palette: theme.palette, cursor: theme.cursor) != nil)
+    #expect(try await actor.nextEvent() == .ready(resumed: false))
+    let current = actor.beginViewLifetime()
 
-    await client.actor.hide(lifetime: removed.lifetime)
+    await actor.hide(lifetime: removed)
+    #expect(await actor.show(lifetime: removed, userInitiated: false, palette: theme.palette, cursor: theme.cursor) == nil)
+    #expect(await actor.show(lifetime: current, userInitiated: false, palette: theme.palette, cursor: theme.cursor) != nil)
     try peer.send("still reading", opcode: .binary)
-    #expect(try await client.actor.nextEvent() == .output)
-    #expect(await client.actor.status == .connected)
+    #expect(try await actor.nextEvent() == .output)
+    #expect(await actor.status == .connected)
 
-    await client.actor.hide(lifetime: current.lifetime)
-    try await waitFor("The current view's hide must detach.") { await client.actor.status == .idle && peer.closes == 1 }
+    await actor.hide(lifetime: current)
+    try await waitFor("The current view's hide must detach.") { await actor.status == .idle && peer.closes == 1 }
     #expect(peer.opens == 1)
 }
 
@@ -456,7 +460,8 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
     defer { await client.close() }
     let theme = TerminalTheme.light
-    _ = await client.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+    _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
+                                palette: theme.palette, cursor: theme.cursor)
     #expect(try await client.actor.nextEvent() == .ready(resumed: false))
 
     // The second read proves the first one is waiting on the shell.
@@ -474,45 +479,14 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { for reader in removed { reader.cancel() } }
     try await waitFor("The first view must be waiting on the shell.") { waiting }
 
-    _ = await client.actor.show(userInitiated: false, palette: theme.palette, cursor: theme.cursor)
+    _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
+                                palette: theme.palette, cursor: theme.cursor)
     var events: [ClientActor.Event] = []
     let current = Task { events.append(try await client.actor.nextEvent()) }
     defer { current.cancel() }
     try peer.send("after the second show", opcode: .binary)
     try await waitFor("The second view must read the output.") { events == [.output] && ended }
     #expect(await client.actor.text(inRow: 0).hasPrefix("after the second show"))
-}
-
-/// A view that shows the client begins its lifetime before telling the shell its appearance, so the hide of the view
-/// it replaces, landing meanwhile, leaves the shell attached.
-@MainActor @Test func aHideDuringTheNextShowsAppearanceReportLeavesTheClientAttached() async throws {
-    let peer = try ShellTestPeer()
-    defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
-    defer { await client.close() }
-    let actor = client.actor
-    let light = TerminalTheme.light, dark = TerminalTheme.dark
-    let removed = await actor.show(userInitiated: false, palette: light.palette, cursor: light.cursor)
-    #expect(try await actor.nextEvent() == .ready(resumed: false))
-    try peer.send("\u{1b}[?2031h", opcode: .binary)
-    #expect(try await actor.nextEvent() == .output)
-
-    // The removed view's hide reaches the client as the report's write begins.
-    let hidden = Mutex(false)
-    await actor.trace(inputWrites: { _ in
-        Task {
-            await actor.hide(lifetime: removed.lifetime)
-            hidden.withLock { $0 = true }
-        }
-    })
-    _ = await actor.show(userInitiated: false, palette: dark.palette, cursor: dark.cursor)
-    try await waitFor("The removed view's hide must land.") { hidden.withLock { $0 } }
-    try await waitFor("The shell must hear the new appearance.") { peer.receivedBinary == ["\u{1b}[?997;1n"] }
-    #expect(await actor.status == .connected)
-    #expect(peer.opens == 1 && peer.closes == 0)
 }
 
 @MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {

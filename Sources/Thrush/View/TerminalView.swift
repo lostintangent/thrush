@@ -173,8 +173,8 @@ import ThrushCore
         private var drawingVisible = false
         /// Each attachment is one lifetime. Work stamped with an earlier one stops, as it does on the client actor.
         private var lifetime: UInt64 = 0
-        /// The client actor's lifetime that this view's last show began, which its hide names.
-        private var clientLifetime: UInt64?
+        /// The lifetime the view began on its client as it attached, which its show and hide name.
+        private var clientLifetime: UInt64 = 0
         private var shellRevision: UInt64 = 0
         private var output: OutputMailbox?
         private var reader: Task<Void, Never>?
@@ -265,6 +265,15 @@ import ThrushCore
             }
             let starting = !attached
             attached = true
+            if starting {
+                clientLifetime = view.client.actor.beginViewLifetime()
+                // A view that takes a client another view let go of, as a tab moved to another window does, draws
+                // that view's newest screen as it shows, rather than nothing until the client answers.
+                if !hasScreen, let screen = view.client.output?.newest {
+                    metalView?.replaceDisplayedTerminal(screen)
+                    hasScreen = true
+                }
+            }
             let wasShown = shown
             shown = isPresented && view.isActive && (probe.isVisible ?? canvas.isShellPresented)
             #if os(macOS)
@@ -289,6 +298,11 @@ import ThrushCore
             // The client records focus before it opens, so its first DECSET 1004 reply is current.
             updateFocus()
             if starting || shown && !wasShown, let measured = metalView?.gridSize { resize(measured) }
+            #if os(macOS)
+            // A window shows a few frames before AppKit reports it uncovered, and the view draws as it shows rather
+            // than leave the window blank until then. It draws nothing more until AppKit reports it.
+            if shown, !visible, probe.isVisible == nil, canvas.isInUnreportedKeyWindow { metalView?.drawFirstFrame() }
+            #endif
         }
 
         private func setDrawingVisible(_ visible: Bool) {
@@ -325,6 +339,7 @@ import ThrushCore
 
         private func stop() {
             // Output the view holds is the client's to show again, from the screen it keeps.
+            let mailbox = output
             output = nil
             lifetime &+= 1
             reader?.cancel()
@@ -342,12 +357,12 @@ import ThrushCore
             metalView?.finishFinalFrame()
             metalView?.setDrawingVisible(false)
             guard wasAttached, let client = view?.client else { return }
-            // The hide follows any show still on its way and names the lifetime that show began, so a view that
-            // showed the client since keeps it. The queue holds the coordinator until then, after SwiftUI removes it.
-            enqueue { [self] in
-                guard let begun = clientLifetime else { return }
-                clientLifetime = nil
-                await client.actor.hide(lifetime: begun)
+            // The hide follows any show still on its way, even after SwiftUI removes the view, and a view that
+            // attached the client since keeps it.
+            let lifetime = clientLifetime
+            enqueue {
+                if client.output === mailbox { client.output = nil }
+                await client.actor.hide(lifetime: lifetime)
             }
         }
 
@@ -426,9 +441,9 @@ import ThrushCore
         private func start(_ client: TerminalClient, userInitiated: Bool, stamp: UInt64) async {
             guard lifetime == stamp, attached, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
-            let showing = await client.actor.show(userInitiated: userInitiated, palette: theme.palette, cursor: theme.cursor)
-            clientLifetime = showing.lifetime
-            guard lifetime == stamp else { return }
+            guard let showing = await client.actor.show(lifetime: clientLifetime, userInitiated: userInitiated,
+                                                        palette: theme.palette, cursor: theme.cursor),
+                  lifetime == stamp else { return }
             shellRevision = showing.shellRevision
             switch showing.status {
             case .closed:
@@ -450,8 +465,9 @@ import ThrushCore
                 becomeConnecting()
             }
 
-            let mailbox = OutputMailbox()
+            let mailbox = OutputMailbox(screen: showing.screen)
             output = mailbox
+            client.output = mailbox
             // The producer keeps only the client actor and this attachment's mailbox while waiting.
             reader = Task { [weak self, actor = client.actor] in
                 defer { if self?.lifetime == stamp { self?.reader = nil } }

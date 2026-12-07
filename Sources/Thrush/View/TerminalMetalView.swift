@@ -216,7 +216,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     #if os(macOS)
     /// Updates the terminal grid to fit the view's bounds.
-    package override func layout() { super.layout(); updateGeometry() }
+    package override func layout() {
+        super.layout()
+        updateGeometry()
+        drawAsItLaysOut()
+    }
     /// Recalculates cell geometry when the window's backing scale changes.
     package override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); updateGeometry() }
     package override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -826,6 +830,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #endif
     private(set) var active = true
     private var dirty = true
+    /// Whether the layer shows one of the view's frames, rather than nothing before the first or the clear pixel that
+    /// took the place of the last.
+    private var showsFrame = false
+    /// Whether an inactive view draws the frame that shows it, as in a window AppKit hasn't reported uncovered.
+    private var drawsFirstFrame = false
     /// Whether the hidden view gives up its drawable's surfaces, and once it has, the commands that presented a clear
     /// pixel in their place.
     private var releasesSurfaces = false
@@ -918,6 +927,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// reaches Metal when the surface becomes visible again.
     func setDrawingVisible(_ visible: Bool) {
         guard active != visible else { return }
+        drawsFirstFrame = false
         active = visible
         updateCursorSpinner()
         show(synchronizedOutput.setActive(visible && isInOpenWindow, at: CACurrentMediaTime()))
@@ -926,12 +936,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             // while a synchronized update finishes.
             if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
             releasesSurfaces = false
-            if let clearPixel {
-                self.clearPixel = nil
-                drawAsItShows(after: clearPixel)
-            } else {
-                invalidateFrame()
-            }
+            if showsFrame { invalidateFrame() } else { drawAsItShows() }
         } else {
             #if os(iOS)
             releaseLiftHold(force: true)
@@ -957,6 +962,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// It starts in the frame that hides the view.
     func releaseSurfaces() {
         guard !active else { return }
+        drawsFirstFrame = false
         releasesSurfaces = true
         releaseSurfacesOnceDrawn()
     }
@@ -998,6 +1004,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         drawable.present()
         presentsWithTransaction = false
         clearPixel = buffer
+        showsFrame = false
     }
 
     private func applyDrawableSize() {
@@ -1005,11 +1012,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         layer.drawableSize = drawableSize
     }
 
-    /// Draws the first frame of a view that gave up its surfaces in the Core Animation transaction that shows it,
-    /// since the layer would show the clear pixel until a frame that came later.
-    private func drawAsItShows(after clearPixel: any MTLCommandBuffer) {
+    /// Draws the frame that shows a view whose layer shows none in the Core Animation transaction that shows it, since
+    /// the layer would show nothing, or the clear pixel, until a frame that came later. On the Mac a view that can't
+    /// lay the frame out yet, as one that just joined its window can't, draws it as it lays out.
+    private func drawAsItShows() {
         // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
-        clearPixel.waitUntilCompleted()
+        clearPixel?.waitUntilCompleted()
+        clearPixel = nil
         applyDrawableSize()
         #if os(macOS)
         presentsWithTransaction = true
@@ -1023,11 +1032,35 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
     }
 
+    #if os(macOS)
+    private func drawAsItLaysOut() {
+        if active || drawsFirstFrame, !showsFrame { drawAsItShows() }
+    }
+
+    /// Draws the frame that shows an inactive view whose layer shows none, and nothing after it until the view is
+    /// active. Its host calls this for a view in the key window that AppKit hasn't reported uncovered yet, which it
+    /// reports a few frames after the window shows.
+    func drawFirstFrame() {
+        guard !active, !showsFrame else { return }
+        drawsFirstFrame = true
+        releasesSurfaces = false
+        drawAsItShows()
+    }
+    #endif
+
     private func prepareRenderer() {
         guard let device, preparingDeviceID != device.registryID else { return }
         prepareTask?.cancel()
         preparingDeviceID = device.registryID
         renderer = nil
+        // A program another view built makes the renderer at once, so a new view draws as it shows.
+        if let pipeline = ShaderPipelines.shared.finished(for: device) {
+            do { renderer = try MetalRenderer(device: device, pipeline: pipeline) } catch {
+                preparingDeviceID = nil
+                NSLog("Thrush Metal setup failed: %@", String(describing: error))
+            }
+            return
+        }
         prepareTask = Task { [weak self] in
             do {
                 let pipeline = try await ShaderPipelines.shared.pipeline(for: device)
@@ -1108,7 +1141,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Submits the pending terminal frame when the pacer or MetalKit asks the view to draw.
     package func draw(in view: MTKView) {
-        guard active, dirty, inFlight < 3, isInOpenWindow else { return }
+        guard active || drawsFirstFrame, dirty, inFlight < 3, isInOpenWindow else { return }
         // A frame's cost runs from when the pacer scheduled it until its GPU work ends.
         let due = framePacer.due ?? CACurrentMediaTime()
         // The frame takes waiting output before it measures anything, so a held grid that the
@@ -1181,7 +1214,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 }
             }
             dirty = false
-            framePacer.drew(next: viewportFrame?.nextFrame, moves: viewportFrame?.moves ?? false)
+            showsFrame = true
+            drawsFirstFrame = false
+            // An inactive view's frame wakes nothing after it, such as a blink.
+            framePacer.drew(next: active ? viewportFrame?.nextFrame : nil, moves: active && viewportFrame?.moves == true)
             inFlight += 1
             submissionCount += 1
             #if os(iOS)

@@ -44,6 +44,9 @@ import UIKit
     public internal(set) var hasUnseenOutput = false
     /// Whether the program has turned bracketed paste on, as of the output the app last heard about.
     @ObservationIgnored var bracketsPaste = false
+    /// The mailbox of the view that last showed the client, until that view's hide. A view that takes the client from
+    /// it, as a tab moved to another window does, draws its newest screen as it shows.
+    @ObservationIgnored var output: OutputMailbox?
     /// Called once for each read of output in which the program rang the bell, however many times it rang, so an app
     /// can play a sound, flash or badge the tab. Thrush never sounds or flashes on its own, so an app that leaves this
     /// nil shows nothing. A replay never rings, so a bell rung while no client was attached isn't heard.
@@ -257,8 +260,6 @@ extension TerminalClient {
         let screen: Terminal?
         /// The shell that input typed over this screen belongs to.
         let shellRevision: UInt64
-        /// The lifetime this show began, which the view's hide names.
-        let lifetime: UInt64
     }
 }
 
@@ -287,17 +288,19 @@ extension ClientActor {
                 if output.offer(update.screen, carriesBytes: update.carriesBytes) { Task { @MainActor in notify() } }
                 continue
             }
+            output.keep(update.screen)
             guard await deliver(update) else { return }
         }
     }
 
-    func show(userInitiated: Bool, palette: Terminal.Palette, cursor: Terminal.RGB) async -> TerminalClient.Showing {
+    /// Shows the client to the view whose `lifetime` this is, or returns nil once another view attached it since.
+    func show(lifetime: UInt64, userInitiated: Bool, palette: Terminal.Palette,
+              cursor: Terminal.RGB) async -> TerminalClient.Showing? {
+        guard isNewest(lifetime) else { return nil }
         let report = terminal.setPalette(palette, cursor: cursor)
-        // The lifetime begins before anything suspends, so the hide of a view this one replaces can't land after it.
         show(userInitiated: userInitiated)
         let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
-        let showing = TerminalClient.Showing(status: status, screen: screen, shellRevision: shellRevision,
-                                              lifetime: lifetime)
+        let showing = TerminalClient.Showing(status: status, screen: screen, shellRevision: shellRevision)
         // An app's PTY kept its shell while the view was hidden, so that shell hears a new appearance now.
         if let report { try? await send(report) }
         return showing

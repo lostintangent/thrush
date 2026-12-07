@@ -12,7 +12,8 @@ import ThrushCore
     let metalView: TerminalMetalView
     var shown = true
     var selected = true
-    var visible = true
+    /// Whether the window shows the view, or nil to ask the window.
+    var visible: Bool? = true
 
     private var terminalView: some View {
         TerminalView(client, isActive: selected)
@@ -47,6 +48,8 @@ import ThrushCore
     // A client still open when the test's URL session is invalidated would make its next socket there.
     defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
+    // Its renderer is ready as it lays out, as every view's after the first is, as when 20 tabs are restored.
+    _ = try await ShaderPipelines.shared.pipeline(for: try #require(metalView.device))
     let host = NSHostingView(rootView: VisibilityHost(client: client, metalView: metalView, selected: false))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
                           styleMask: .borderless, backing: .buffered, defer: false)
@@ -236,6 +239,123 @@ import ThrushCore
     view.setDrawingVisible(false)
     view.releaseSurfaces()
     try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }
+
+    // Shown in a key window AppKit hasn't reported uncovered yet, it draws the one frame that shows it and keeps it.
+    tab.isHidden = false
+    let unreported = targets.count
+    view.drawFirstFrame()
+    #expect(targets.count == unreported + 1 && targets.last?.presentsWithTransaction == true && !view.active)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(targets.count == unreported + 1 && targets.last?.texture != nil)
+}
+
+/// The key window, as a window an active app orders front is. AppKit reports it uncovered only once it's `reported`,
+/// as it does a few frames after a window opens, and never for one that opens under another.
+@MainActor private final class KeyWindow: NSWindow {
+    private var reported = false
+    override var canBecomeKey: Bool { true }
+    override var isKeyWindow: Bool { true }
+    override var occlusionState: OcclusionState { reported ? .visible : [] }
+
+    func reportUncovered() {
+        reported = true
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self)
+    }
+}
+
+/// How a tab moves to another window: to one that already shows, as a drop on its strip does, or to one that opens,
+/// as a tear off does. SwiftUI may remove the view in the old window before or after the new one attaches.
+struct WindowMove: Sendable, CustomTestStringConvertible {
+    var opens: Bool
+    var leavesFirst: Bool
+    var width: CGFloat
+    var testDescription: String {
+        "\(opens ? "tear off" : "drop"), \(leavesFirst ? "old" : "new") view first, \(Int(width)) wide"
+    }
+}
+
+/// A tab that moves to another window draws the screen its client kept in the transaction that shows it, at the new
+/// window's grid, and keeps its shell. A window that opens draws that one frame before AppKit reports it uncovered, and
+/// no other until it does.
+@MainActor @Test(.serialized, arguments: [
+    WindowMove(opens: false, leavesFirst: true, width: 440), WindowMove(opens: false, leavesFirst: false, width: 640),
+    WindowMove(opens: true, leavesFirst: false, width: 440), WindowMove(opens: true, leavesFirst: true, width: 640),
+])
+func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let client = try await peerClient(peer, urlSession)
+    defer { await client.close() }
+    let old = TerminalMetalView(frame: .zero), new = TerminalMetalView(frame: .zero)
+    let oldHost = NSHostingView(rootView: VisibilityHost(client: client, metalView: old, visible: nil))
+    let newHost = NSHostingView(rootView: VisibilityHost(client: client, metalView: new, shown: false, visible: nil))
+    oldHost.sizingOptions = []
+    newHost.sizingOptions = []
+    let oldWindow = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
+                                    styleMask: .borderless, backing: .buffered, defer: false)
+    oldWindow.isReleasedWhenClosed = false
+    oldWindow.contentView = oldHost
+    oldWindow.orderFront(nil)
+    defer { oldWindow.close() }
+    let newWindow = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: move.width, height: 240),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+    newWindow.isReleasedWhenClosed = false
+    defer { newWindow.close() }
+    if !move.opens {
+        newWindow.contentView = newHost
+        newWindow.reportUncovered()
+        newWindow.orderFront(nil)
+    }
+    try await waitFor("the old window's shell") { await client.actor.status == .connected && peer.opens == 1 }
+    try peer.send("prompt $ ", opcode: .binary)
+    try await waitFor("the prompt") { old.viewport.shownRows.first?.text.hasPrefix("prompt") == true }
+
+    struct Frame {
+        let text: String
+        let size: Terminal.Size?
+        let presentsWithTransaction: Bool
+    }
+    var frames: [Frame] = []
+    new.onFrameSubmitted = { [unowned new] _, size, _ in
+        frames.append(Frame(text: new.viewport.shownRows.map(\.text).joined(separator: "\n"), size: size,
+                            presentsWithTransaction: new.presentsWithTransaction))
+    }
+    func leave() {
+        oldHost.rootView = VisibilityHost(client: client, metalView: old, shown: false, visible: nil)
+        oldHost.layoutSubtreeIfNeeded()
+    }
+    func arrive() {
+        newHost.rootView = VisibilityHost(client: client, metalView: new, visible: nil)
+        if move.opens {
+            newWindow.contentView = newHost
+            newWindow.makeKeyAndOrderFront(nil)
+        }
+        newHost.layoutSubtreeIfNeeded()
+    }
+    if move.leavesFirst {
+        leave()
+        arrive()
+    } else {
+        arrive()
+        leave()
+    }
+    let first = try #require(frames.first, "No frame in the transaction that shows the tab")
+    #expect(frames.count == 1 && first.presentsWithTransaction)
+    #expect(first.text.hasPrefix("prompt $"))
+    #expect(first.size != nil && first.size == new.gridSize)
+
+    try peer.send("\r\nafter the move", opcode: .binary)
+    if move.opens {
+        // Until AppKit reports the window uncovered, the shell's output draws nothing.
+        try await waitFor("the shell's output") { await client.actor.text(inRow: 1).hasPrefix("after the move") }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(frames.count == 1 && !new.active)
+        newWindow.reportUncovered()
+    }
+    try await waitFor("the moved tab's output") { frames.last?.text.contains("after the move") == true }
+    #expect(peer.opens == 1 && peer.closes == 0)
 }
 
 /// A terminal laid out in a window made with no size, which is on no screen, draws at the screen's scale once the window

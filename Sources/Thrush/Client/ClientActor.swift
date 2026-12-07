@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import ThrushCore
 import ThrushProtocol
 
@@ -100,11 +101,16 @@ package actor ClientActor {
     /// that shows none.
     private var promptWait: (attachment: Int, timer: Task<Void, Never>)?
 
-    /// Events go only to a view that shows the client. Showing or hiding it starts a new lifetime, which ends the
-    /// reads begun in an earlier one.
+    /// Each view that attaches the client begins a lifetime on the main actor, and only the newest view's show and
+    /// hide count. So a view SwiftUI removes as another takes the client, as when a tab moves to another window,
+    /// leaves the client attached whichever of the two SwiftUI updates first.
+    private let viewLifetimes = Atomic<UInt64>(0)
+
+    /// Events go only to a view that shows the client. Showing or hiding it ends the reads begun before, which carry
+    /// the count of shows and hides they began in.
     private var shown = false
     private var events: [Event] = []
-    private(set) var lifetime: UInt64 = 0
+    private var showsAndHides: UInt64 = 0
     private var reading = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -141,24 +147,29 @@ package actor ClientActor {
     /// Only a user action can reclaim a displaced shell. A closed client stays closed.
     @discardableResult
     package func show(userInitiated: Bool = false) -> Bool {
-        beginLifetime(shown: true)
+        restartReads(shown: true)
         let before = status
         handle(.show(reclaim: userInitiated))
         return status != before
     }
 
-    /// Hides the client. A view names the lifetime its show began, so a view SwiftUI removes after another view has
-    /// shown the client, as when a tab moves to another window, leaves that view's attachment alone.
-    package func hide(lifetime begun: UInt64? = nil) {
-        if let begun, begun != lifetime { return }
-        beginLifetime(shown: false)
+    /// Hides the client, unless a view other than the one whose `lifetime` this is attached it since.
+    package func hide(lifetime: UInt64? = nil) {
+        if let lifetime, !isNewest(lifetime) { return }
+        restartReads(shown: false)
         connection.hide(in: self)
     }
 
-    private func beginLifetime(shown: Bool) {
+    /// Begins the lifetime of a view that attaches the client, which its show and hide name.
+    nonisolated func beginViewLifetime() -> UInt64 { viewLifetimes.wrappingAdd(1, ordering: .relaxed).newValue }
+
+    /// Whether `lifetime` is the newest view's.
+    func isNewest(_ lifetime: UInt64) -> Bool { viewLifetimes.load(ordering: .relaxed) == lifetime }
+
+    private func restartReads(shown: Bool) {
         self.shown = shown
         events.removeAll()
-        lifetime &+= 1
+        showsAndHides &+= 1
         reading = false
         wake()
     }
@@ -167,11 +178,11 @@ package actor ClientActor {
     package func nextEvent() async throws -> Event {
         guard !reading else { throw ConnectionError.concurrentRead }
         reading = true
-        let stamp = lifetime
-        defer { if lifetime == stamp { reading = false } }
+        let stamp = showsAndHides
+        defer { if showsAndHides == stamp { reading = false } }
         while true {
             try Task.checkCancellation()
-            guard lifetime == stamp else { throw CancellationError() }
+            guard showsAndHides == stamp else { throw CancellationError() }
             if !events.isEmpty { return events.removeFirst() }
             switch status {
             case .idle, .displaced, .closed: throw ConnectionError.inactiveConnection
@@ -226,7 +237,7 @@ package actor ClientActor {
     }
 
     func releaseClient() async {
-        beginLifetime(shown: false)
+        restartReads(shown: false)
         await connection.release(in: self)
     }
 
