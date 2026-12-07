@@ -59,6 +59,8 @@ import SwiftUI
     private(set) var selection: UUID?
     package private(set) var selectionX = SpringValue(0)
     package private(set) var selectionWidth = SpringValue(0)
+    /// Whether the window has one tab, which draws no fill, since the capsule around it already says it's the tab.
+    private(set) var hasOneTab = true
     /// The tint the selection's wash is leaving, and how far it has turned to the selected tab's.
     private(set) var washFrom: Tint?
     private(set) var wash = SpringValue(1)
@@ -280,11 +282,17 @@ import SwiftUI
             go(&row.x, x)
             go(&row.width, width)
             if row.id == selection {
+                // The fill a second tab brings fades in on the selected tab, so it starts there, not where it hid.
+                if hasOneTab, live.count > 1 {
+                    selectionX.jump(to: row.x.value)
+                    selectionWidth.jump(to: row.width.value)
+                }
                 go(&selectionX, x)
                 go(&selectionWidth, width)
             }
             x += width + Self.gap
         }
+        hasOneTab = live.count < 2
         let total = max(0, x - Self.gap)
         go(&content, holds ? max(content.target, total) : total)
 

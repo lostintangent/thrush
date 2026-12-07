@@ -90,7 +90,8 @@ private struct TabsLayer: View {
     }
 }
 
-/// The selected tab's brighter fill, washed with its tint, which glides between tabs.
+/// The selected tab's brighter fill, washed with its tint, which glides between tabs. A window's only tab has none, and
+/// it fades in as a second tab opens.
 private struct SelectionFill: View {
     let motion: StripMotion
 
@@ -98,6 +99,7 @@ private struct SelectionFill: View {
         let selected = motion.rows.first { $0.id == motion.selection }
         let hidden = motion.lifted != nil && motion.lifted == motion.selection
         TabFill(from: motion.washFrom, to: selected?.tab.tint, wash: motion.wash.value)
+            .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.hasOneTab ? 0 : 1) }
             .frame(width: max(0, motion.selectionWidth.value), height: StripMotion.tabHeight)
             .offset(x: motion.selectionX.value)
             .opacity(selected == nil || hidden ? 0 : 1)

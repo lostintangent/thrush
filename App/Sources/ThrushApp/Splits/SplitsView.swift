@@ -45,6 +45,7 @@ package struct SplitsView: View {
     /// gliding.
     @State private var slab: (id: Int, split: UUID, frame: CGRect, isLanding: Bool)?
     @State private var motion = SplitsMotion()
+    private var settings = TerminalSettings()
 
     private static let space = "splits"
 
@@ -99,6 +100,17 @@ package struct SplitsView: View {
                         .position(x: frame.midX, y: frame.midY)
                         .zIndex(1)
                         .allowsHitTesting(!tab.isZoomed)
+                    // Under the strip, the terminals beside a column's divider meet as a single canvas would, so the
+                    // line takes the background of the one before it.
+                    if divider.axis == .horizontal, frame.minY > rect.value.minY,
+                       let before = terminal(before: rect.value) {
+                        let theme = settings.theme(focused: before == tab.focus)
+                        Color(theme.palette.background)
+                            .animation(.easeInOut(duration: 0.15)) { $0.opacity(theme.backgroundOpacity) }
+                            .frame(width: rect.value.width, height: frame.minY - rect.value.minY)
+                            .position(x: rect.value.midX, y: (rect.value.minY + frame.minY) / 2)
+                            .allowsHitTesting(false)
+                    }
                 }
                 ForEach(frames.corners.sorted { $0.value.x + $0.value.y < $1.value.x + $1.value.y }, id: \.key.id) {
                     corner, point in
@@ -360,6 +372,16 @@ package struct SplitsView: View {
             abs(point.x - $0.x) <= CornerHandle.size / 2 && abs(point.y - $0.y) <= CornerHandle.size / 2
         }
         return onHandle || onCorner ? nil : frames.splits.first { $0.value.contains(point) }?.key
+    }
+
+    /// The terminal whose canvas ends where a column's divider starts and runs up under the strip.
+    private func terminal(before line: CGRect) -> UUID? {
+        let canvas = motion.canvases.first { canvas in
+            let frame = canvas.frame.value
+            return !canvas.isClosing && abs(frame.maxX - line.minX) < 0.5 && frame.minY < StripMotion.height
+        }
+        guard let canvas, case .terminal = tab.splits[canvas.id]?.content else { return nil }
+        return canvas.id
     }
 
     /// A divider's line where it runs below the strip, since the canvases beside it run on up under the strip.
