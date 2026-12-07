@@ -205,8 +205,8 @@ import Thrush
         strip.sync(width: 900)
         let tab = Self.tab()
         let between = strip.frame(of: strip.slots[0]).maxX
-        strip.openGap(for: tab.id, isPinned: false, at: between)
-        strip.openGap(for: tab.id, isPinned: false, at: between + 1)
+        strip.openGap(isPinned: false, at: between)
+        strip.openGap(isPinned: false, at: between + 1)
         let gap = try #require(strip.gapFrame)
         #expect(strip.gap?.index == 1)
         #expect(gap.minX > strip.frame(of: strip.slots[0]).maxX && gap.maxX < strip.frame(of: strip.slots[1]).minX)
@@ -214,7 +214,7 @@ import Thrush
         Workspace(server: URL(string: "ws://127.0.0.1:9/")!,
                   file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"))
             .move(tab, from: Window(tabs: [tab]), to: window, at: 1)
-        strip.sync(width: 900)
+        strip.sync(width: 900, landing: tab.id)
         let landed = try #require(strip.slots.first { $0.id == tab.id })
         #expect(window.tabs.map(\.id) == [tabs[0].id, tab.id, tabs[1].id] && window.selection == tab.id)
         #expect(strip.gap == nil && strip.frame(of: landed) == gap && landed.width.value == gap.width)

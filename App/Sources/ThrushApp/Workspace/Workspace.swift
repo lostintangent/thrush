@@ -141,8 +141,8 @@ import Thrush
         self.focus = tree.contains(focus) ? focus : tree.splits[0]
     }
 
-    convenience init(_ split: Split, id: UUID = UUID()) {
-        self.init(id: id, tree: SplitTree(split.id), splits: [split], focus: split.id)
+    convenience init(_ split: Split) {
+        self.init(id: UUID(), tree: SplitTree(split.id), splits: [split], focus: split.id)
     }
 
     package var focused: Split { splits[focus]! }
@@ -546,11 +546,10 @@ import Thrush
         }
     }
 
-    /// Moves a split out of its tab into a tab of its own with the id `new` at `index`, as dropping it in the strip
-    /// does, and selects it.
-    func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int, as new: UUID = UUID()) {
+    /// Moves a split out of its tab into a tab of its own at `index`, as dropping it in the strip does, and selects it.
+    func moveToNewTab(_ id: UUID, from tab: Tab, in window: Window, at index: Int) {
         guard let split = tab.remove(id) else { return }
-        window.insert(Self.tab(holding: split, from: tab, as: new), at: index)
+        window.insert(Self.tab(holding: split, from: tab), at: index)
         save()
     }
 
@@ -562,8 +561,8 @@ import Thrush
     }
 
     /// A tab for a split that leaves another, where a page keeps the tint it had, since it has no project of its own.
-    private static func tab(holding split: Split, from tab: Tab, as id: UUID = UUID()) -> Tab {
-        let new = Tab(split, id: id)
+    private static func tab(holding split: Split, from tab: Tab) -> Tab {
+        let new = Tab(split)
         if case .page = split.content { new.inherited = tab.tint }
         return new
     }

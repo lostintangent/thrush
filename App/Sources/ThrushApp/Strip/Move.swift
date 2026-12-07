@@ -21,8 +21,6 @@ import SwiftUI
     /// Whether it has landed or gone back, after which the rest of the drag does nothing.
     private(set) var isDone = false
     private let source: WindowController
-    /// The tab a drop in a strip lands as, which is a new one for a split.
-    private let landing: UUID
     private var drop: Drop?
     private let chip = ChipPanel.shared
 
@@ -30,16 +28,16 @@ import SwiftUI
         self.tab = tab
         self.split = split
         self.source = source
-        landing = split == nil ? tab.id : UUID()
     }
 
-    /// Takes the tab torn off a window's strip in hand, where it left the strip.
-    convenience init?(from source: WindowController) {
-        guard let id = source.strip.torn, let tab = source.model.tabs.first(where: { $0.id == id }),
-              let window = source.window else { return nil }
-        self.init(tab, split: nil, from: source)
-        chip.pickUp(tab, split: nil, from: Self.screen(source.strip.tornFrame, in: window),
-                    at: Self.screen(CGRect(origin: source.strip.tornGrab, size: .zero), in: window).origin)
+    /// Takes a tab torn off a window's strip in hand, as ``StripMotion/drag(to:)`` says it left the strip.
+    convenience init?(_ torn: (tab: Tab, frame: CGRect, scale: Double, grab: CGPoint), from source: WindowController) {
+        guard let window = source.window else { return nil }
+        self.init(torn.tab, split: nil, from: source)
+        let grow = torn.scale - 1, frame = torn.frame
+        chip.pickUp(torn.tab, split: nil,
+                    from: Self.screen(frame.insetBy(dx: -frame.width * grow / 2, dy: -frame.height * grow / 2), in: window),
+                    at: Self.screen(CGRect(origin: torn.grab, size: .zero), in: window).origin)
     }
 
     /// Takes a split in hand by its handle.
@@ -73,7 +71,7 @@ import SwiftUI
         leave(for: next)
         switch next {
         case .strip(let target):
-            target.strip.openGap(for: landing, isPinned: split == nil && tab.isPinned,
+            target.strip.openGap(isPinned: split == nil && tab.isPinned,
                                  at: chip.chipFrame.midX - (target.window?.frame.minX ?? 0))
         case .edge(let target, let id, let edge):
             target.motion(of: target.model.selectedTab).showSlab(split ?? tab.focused, onto: id, at: edge)
@@ -95,15 +93,16 @@ import SwiftUI
                 return cancel()
             }
             isDone = true
-            let (tab, split, source, landing) = (tab, split, source, landing)
+            let (tab, split, source) = (tab, split, source)
             chip.settle(into: Self.screen(gap, in: window), sliding: true) {
                 if let split {
                     source.motion(of: tab).held = nil
-                    Workspace.shared.moveToNewTab(split.id, from: tab, in: target.model, at: index, as: landing)
+                    Workspace.shared.moveToNewTab(split.id, from: tab, in: target.model, at: index)
                 } else {
                     Workspace.shared.move(tab, from: source.model, to: target.model, at: index)
                 }
-                target.strip.sync(width: target.strip.width)
+                // Either move selects the tab that lands.
+                target.strip.sync(width: target.strip.width, landing: target.model.selection)
                 window.makeKeyAndOrderFront(nil)
             }
         case .edge(let target, let id, let edge):

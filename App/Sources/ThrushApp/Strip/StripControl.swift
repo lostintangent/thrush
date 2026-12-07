@@ -95,8 +95,9 @@ struct StripControl: NSViewRepresentable {
             guard closing == nil else { return }
             let controller = Workspace.shared.controller(of: model)
             if let move = controller?.move { return move.drag(to: NSEvent.mouseLocation) }
-            motion.drag(to: location(event))
-            guard motion.torn != nil, let controller, let move = Move(from: controller) else { return }
+            guard let torn = motion.drag(to: location(event)), let controller, let move = Move(torn, from: controller) else {
+                return
+            }
             controller.move = move
             move.drag(to: NSEvent.mouseLocation)
         }

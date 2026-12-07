@@ -83,12 +83,8 @@ import SwiftUI
     private(set) var lift = SpringValue(0)
     /// The tab pulled out of the strip, which keeps no width in it while it's in hand.
     private(set) var torn: UUID?
-    /// Where the torn off tab was as it left, lifted, and the point in it the pointer held, which its chip starts from.
-    @ObservationIgnored private(set) var tornFrame = CGRect.zero
-    @ObservationIgnored private(set) var tornGrab = CGPoint.zero
     /// The gap the strip opens for a tab in hand over it.
-    private(set) var gap: Gap?
-    @ObservationIgnored private var gapPlace = (x: 0.0, width: 0.0)
+    @ObservationIgnored private(set) var gap: Gap?
     /// Whether the pointer is over the strip, or left it under half a second ago, which shows a page's controls.
     private(set) var isPointerNear = false
     /// How wide the location field draws, which is 0 while it's closed. It grows out of the trailing end on Glide as
@@ -115,11 +111,11 @@ import SwiftUI
     /// Called whenever the tabs' places change, for what follows them, such as tooltips.
     @ObservationIgnored var onLayout: (() -> Void)?
 
-    /// A gap for a tab in hand, before the tab at `index` among the ones the strip shows.
-    struct Gap: Equatable {
-        let tab: UUID
+    /// A gap for a tab in hand, before the tab at `index` among the ones the strip shows, and where it's going.
+    struct Gap {
         let index: Int
         let isPinned: Bool
+        var place = (x: 0.0, width: 0.0)
     }
 
     init(window: Window) {
@@ -163,8 +159,8 @@ import SwiftUI
 
     /// Where the gap for a tab in hand is going.
     var gapFrame: CGRect? {
-        guard gap != nil else { return nil }
-        return CGRect(x: Self.tabsX + gapPlace.x - scroll.target, y: Self.tabsY, width: gapPlace.width,
+        guard let gap else { return nil }
+        return CGRect(x: Self.tabsX + gap.place.x - scroll.target, y: Self.tabsY, width: gap.place.width,
                       height: Self.tabHeight)
     }
 
@@ -203,8 +199,9 @@ import SwiftUI
     // MARK: Following the window
 
     /// Lays the strip out again for the window's tabs, selection and location field. New tabs grow from the tab before
-    /// them, closed ones close up, and a new selection and the field glide.
-    func sync(width: Double) {
+    /// them, except the one `landing` in the gap, closed ones close up, and a new selection and the field glide. The
+    /// tabs slide when they're `sliding`, as they do when one leaves the strip or comes back.
+    func sync(width: Double, landing: UUID? = nil, sliding: Bool = false) {
         let reduces = Motion.reducesMotion
         let fieldWidth = window.isLocating ? Self.fieldWidth : 0
         let located = field.target != fieldWidth
@@ -260,11 +257,11 @@ import SwiftUI
                     changed = true
                 }
                 ordered.append(slot)
-            } else if gap?.tab == tab.id {
+            } else if let gap, tab.id == landing {
                 // A tab dropped in the strip takes the gap opened for it.
-                let slot = Slot(tab, x: gapPlace.x)
-                slot.width.jump(to: gapPlace.width)
-                gap = nil
+                let slot = Slot(tab, x: gap.place.x)
+                slot.width.jump(to: gap.place.width)
+                self.gap = nil
                 ordered.append(slot)
                 changed = true
             } else {
@@ -304,7 +301,7 @@ import SwiftUI
         }
         let resized = width != self.width
         if resized { self.width = width }
-        if changed {
+        if changed || sliding {
             relayout(Motion.slide)
         } else if selected || located {
             relayout(Motion.glide)
@@ -352,7 +349,7 @@ import SwiftUI
                 go(slot, \.width, 0)
                 continue
             }
-            if let gap, gap.index == index { gapPlace = next(isPinned: gap.isPinned) }
+            if let gap, gap.index == index { self.gap?.place = next(isPinned: gap.isPinned) }
             index += 1
             let place = next(isPinned: slot.isPinned)
             go(slot, \.x, place.x)
@@ -367,7 +364,7 @@ import SwiftUI
                 go(self, \.selectionWidth, place.width)
             }
         }
-        if let gap, gap.index >= index { gapPlace = next(isPinned: gap.isPinned) }
+        if let gap, gap.index >= index { self.gap?.place = next(isPinned: gap.isPinned) }
         if hasOneTab != (count < 2) { hasOneTab = count < 2 }
         let total = max(0, x - Self.tabSpacing)
         go(self, \.content, holds ? max(content.target, total) : total)
@@ -460,13 +457,14 @@ import SwiftUI
 
     /// Lifts the pressed tab once it has traveled, then keeps it under the pointer, moving it in the window past each
     /// neighbor it covers half of, until it's pulled far enough above or below the strip, or past the window's side, to
-    /// leave it.
-    func drag(to point: CGPoint) {
+    /// leave it. Then it returns the tab, its frame and scale as it left, and the point in it the pointer held.
+    @discardableResult
+    func drag(to point: CGPoint) -> (tab: Tab, frame: CGRect, scale: Double, grab: CGPoint)? {
         guard let press, torn == nil, let slot = slots.first(where: { $0.id == press.id }), !slot.isClosing else {
-            return
+            return nil
         }
         if held == nil {
-            guard hypot(point.x - press.point.x, point.y - press.point.y) >= Self.liftDistance else { return }
+            guard hypot(point.x - press.point.x, point.y - press.point.y) >= Self.liftDistance else { return nil }
             held = slot.id
             lifted = slot.id
             lift.move(to: 1, on: Motion.reducesMotion ? Motion.fade(0.15) : Motion.lift)
@@ -475,7 +473,7 @@ import SwiftUI
         }
         // A tab stays among its own, pinned or not.
         let group = slots.filter { !$0.isClosing && $0.isPinned == slot.isPinned }
-        guard let first = group.first, let last = group.last else { return }
+        guard let first = group.first, let last = group.last else { return nil }
         let width = slot.width.target
         heldX = min(max(first.x.target, point.x - Self.tabsX + scroll.value - press.grab),
                     last.x.target + last.width.target - width)
@@ -486,7 +484,7 @@ import SwiftUI
         }
         for _ in 0..<window.tabs.count {
             let live = slots.filter { !$0.isClosing }
-            guard let index = live.firstIndex(where: { $0.id == slot.id }) else { return }
+            guard let index = live.firstIndex(where: { $0.id == slot.id }) else { return nil }
             let next = index + 1 < live.count ? live[index + 1] : nil
             let previous = index > 0 ? live[index - 1] : nil
             let neighbor: Slot
@@ -496,24 +494,24 @@ import SwiftUI
                       heldX < previous.x.target + previous.width.target / 2 {
                 neighbor = previous
             } else {
-                return
+                return nil
             }
-            guard let to = window.tabs.firstIndex(where: { $0.id == neighbor.id }) else { return }
+            guard let to = window.tabs.firstIndex(where: { $0.id == neighbor.id }) else { return nil }
             window.move(slot.tab, to: to)
             sync(width: self.width)
         }
+        return nil
     }
 
     /// Takes the held tab out of the capsule, which closes up behind it, and shows the tab the window showed before
     /// the press. When that was this tab, the window shows the one that would take its place had it closed, and a
     /// window's only tab leaves it showing nothing.
-    private func tear(_ slot: Slot, shown: UUID) {
+    private func tear(_ slot: Slot, shown: UUID) -> (tab: Tab, frame: CGRect, scale: Double, grab: CGPoint) {
         let frame = CGRect(x: Self.tabsX + heldX - scroll.value, y: Self.tabsY, width: slot.width.value,
                            height: Self.tabHeight)
-        let grow = Motion.reducesMotion ? 0 : 0.04 * lift.value
-        tornFrame = frame.insetBy(dx: -frame.width * grow / 2, dy: -frame.height * grow / 2)
-        tornGrab = CGPoint(x: frame.minX + (press?.grab ?? 0), y: press?.point.y ?? frame.midY)
-        torn = slot.id
+        let torn = (tab: slot.tab, frame: frame, scale: Motion.reducesMotion ? 1 : 1 + 0.04 * lift.value,
+                    grab: CGPoint(x: frame.minX + (press?.grab ?? 0), y: press?.point.y ?? frame.midY))
+        self.torn = slot.id
         held = nil
         lifted = nil
         lift.jump(to: 0)
@@ -524,15 +522,15 @@ import SwiftUI
         } else if tabs.count > 1, let index = tabs.firstIndex(where: { $0.id == slot.id }) {
             window.selection = tabs[index + 1 < tabs.count ? index + 1 : index - 1].id
         }
-        sync(width: width)
-        relayout(Motion.slide)
+        sync(width: width, sliding: true)
+        return torn
     }
 
-    /// Opens a gap for the tab `id` in hand whose middle is at `x` in the strip, among its own, pinned or not.
-    func openGap(for id: UUID, isPinned: Bool, at x: Double) {
-        let next = Gap(tab: id, index: index(at: x, isPinned: isPinned), isPinned: isPinned)
-        guard next != gap else { return }
-        gap = next
+    /// Opens a gap for a tab in hand whose middle is at `x` in the strip, among its own, pinned or not.
+    func openGap(isPinned: Bool, at x: Double) {
+        let index = index(at: x, isPinned: isPinned)
+        guard gap?.index != index || gap?.isPinned != isPinned else { return }
+        gap = Gap(index: index, isPinned: isPinned)
         relayout(Motion.slide)
     }
 
@@ -547,7 +545,7 @@ import SwiftUI
     private func index(at x: Double, isPinned: Bool) -> Int {
         let shown = slots.filter { !$0.isClosing && $0.id != torn }
         // The tabs after the gap measure from where they'd be without it, so the gap doesn't run from the pointer.
-        let opened = gap == nil ? 0 : gapPlace.width + Self.tabSpacing
+        let opened = gap.map { $0.place.width + Self.tabSpacing } ?? 0
         let index = shown.indices.count { i in
             let shift = i >= (gap?.index ?? shown.count) ? opened : 0
             return Self.tabsX + shown[i].x.target - shift + shown[i].width.target / 2 - scroll.target < x
@@ -562,15 +560,14 @@ import SwiftUI
         guard let id = torn, let slot = slots.first(where: { $0.id == id }) else { return nil }
         torn = nil
         press = nil
-        if let index, gap?.tab == id {
-            slot.x.jump(to: gapPlace.x)
-            slot.width.jump(to: gapPlace.width)
+        if let index, let gap {
+            slot.x.jump(to: gap.place.x)
+            slot.width.jump(to: gap.place.width)
             window.move(slot.tab, to: index)
         }
         gap = nil
         window.selection = id
-        sync(width: width)
-        relayout(Motion.slide)
+        sync(width: width, sliding: true)
         return frame(of: slot)
     }
 
