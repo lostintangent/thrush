@@ -20,7 +20,7 @@ Each round of motions ends where it began, and `--each` with a number of seconds
 
 **The build.** After the motions, the run opens tabs until there are 20, makes the window 80 columns wide, and has each tab's shell print a build's log of 10,100 colored lines, so each keeps 10,000 rows of history. Once the app is quiet, it reads:
 - **Memory:** the physical footprint of the app and of its server, the number Activity Monitor shows as Memory.
-- **Idle:** the processor time the app uses over 5 s with nothing changing, and how often its main thread wakes.
+- **Idle:** the processor time the app uses over 5 s with nothing changing, and how often its main thread wakes, counted once the main thread has slept through a quarter second. The app rests twice, first as the last tab left it, whose cursor blinks only while the app is active, then with nothing taking typing.
 - **Streaming:** the processor time the app spends each second while one tab streams the log at about 1,000 lines a second, shown and then hidden behind another tab.
 
 **The launch.** Then the script opens the app again, which restores the 20 tabs from the server. The app times each step from the moment its process started to the display frame that shows it: its window, its selected shell taking keys, and every tab's shell attached with its history replayed. Beside each wall time it records the processor time its threads used by then, which a busy Mac doesn't stretch.
@@ -84,7 +84,7 @@ One run at 49ff0e19 on the same Mac, alone behind the lock, with one-minute load
 | The app's memory with 20 tabs of 10,000 rows | **596 MiB** | 250 MiB |
 | The server's memory | 204 MiB | 250 MiB |
 | Processor time at rest | 0.27 ms a second | none |
-| Main-thread wakes at rest, counting the run's own | 6 in 5 s | none |
+| Main-thread wakes at rest | 6 in 5 s | none |
 | A streaming build, shown | 79 ms a second | |
 | The same build, hidden | 22 ms a second | less than shown |
 | The window draws | **3,793 ms**, work **356 ms** | 300 ms |
@@ -92,6 +92,10 @@ One run at 49ff0e19 on the same Mac, alone behind the lock, with one-minute load
 | Every tab restored | **4,757 ms**, work 569 ms | 1,000 ms |
 
 The server and streaming meet their bars, and the app at rest is close to nothing. An earlier run at the same commit measured 0.16 ms a second and 2 wakes.
+
+**What wakes the app at rest.** Later runs counted as many as 25 wakes in 5 s, nearly all in the first 0.2 s, because the run started counting once the app's processor time fell, while the main thread still woke at every refresh. It now waits for the main thread to sleep through a quarter second. A run with that wait and the pacer's change below, on the same Mac with the app not active, measured 0.07 ms a second and 2 wakes, then 0.22 ms and 6 wakes with nothing taking typing. Two things wake it:
+- **A blinking cursor** draws its two switches a second, as the plan allows, while the app is active and the cursor takes typing. Each switch woke the main thread 8 times: the pacer's timer, the tick that draws, the hop when its frame completes, and 4 more because a paused display link still wakes the main thread at the next 4 refreshes. Every other frame ended with the same 4. The pacer now lets its link go once nothing needs ticks, so a switch wakes it 4 times.
+- **AppKit and Core Animation** keep one-shot timers of their own. After the run takes typing from the terminal, Core Animation's timer fired three times half a second apart and AppKit's `update_quiet_safe_quit` once, some with a second wake straight after, which accounts for the second rest's wakes.
 
 **Memory missed for two reasons.** `vmmap` on the app at the end of the build showed:
 - **325 MB of IOSurface,** about 3.5 surfaces per tab at about 4.6 MB each. Each hidden tab's Metal layer kept the drawables it drew into, including the last frame it showed. A hidden view now gives them up and draws as it shows, as [rendering](../docs/rendering.md#when-a-frame-draws) explains. A run with that change measured the app at **281 MiB**, 315 MiB less. Select's frame now draws the tab it shows, and its work peaked at 7.5 ms, against 6.6 ms before.

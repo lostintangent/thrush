@@ -148,7 +148,9 @@ if build := report.get("build"):
     print(f"\n{build['tabs']} tabs of a build at {build['columns']} columns, each with 10,000 rows of history, take "
           f"{build['appMemory']:.0f} MiB in the app and {build['serverMemory']:.0f} MiB in its server, against 250 MiB "
           f"each.{'' if memory else '  over'}\nAt rest the app uses {build['idleWork']:.2f} ms of processor time a "
-          f"second, and its main thread woke {build['idleWakes']} times in 5 s, counting the run's own wake.\n"
+          f"second, and its main thread woke {build['idleWakes']} times in 5 s, "
+          f"{'with the cursor blinking' if build['idleBlinks'] else 'with no cursor blinking'}"
+          f". With nothing taking typing it uses {build['steadyWork']:.2f} ms and woke {build['steadyWakes']} times.\n"
           f"A build streaming about 1,000 lines a second costs it {build['shownStream']:.0f} ms of processor time a second "
           f"shown and {build['hiddenStream']:.0f} ms hidden.{'' if hidden else '  over'}")
 launch = report["launch"]

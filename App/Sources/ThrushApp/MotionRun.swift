@@ -123,9 +123,13 @@ import os
         var appMemory: Double
         var serverMemory: Double
         /// Over five seconds with nothing changing, the app's processor time each second in milliseconds, and the
-        /// times its main thread woke, which counts the run's own wake at the end.
+        /// times its main thread woke. The app rests first as the last tab left it, which blinks its cursor while the
+        /// app is active, then with nothing taking typing.
         var idleWork: Double
         var idleWakes: Int
+        var idleBlinks: Bool
+        var steadyWork: Double
+        var steadyWakes: Int
         /// The app's processor time each second, in milliseconds, while a tab streams the build, then while another
         /// tab is shown over it.
         var shownStream: Double
@@ -391,9 +395,12 @@ import os
                   let serverMemory = server.flatMap({ Self.footprint(of: $0.process) }) else {
                 return fail("The run couldn't read the memory the app and its server take")
             }
-            let idleStart = CACurrentMediaTime()
-            let idleWork = await processorTime(over: 5)
-            let idleWakes = stopwatch.wakes(from: idleStart, to: CACurrentMediaTime())
+            // A cursor that takes typing blinks while the app is active, so the app rests as the last tab left it,
+            // then with nothing taking typing.
+            let idleBlinks = NSApp.isActive && nsWindow.isKeyWindow && nsWindow.firstResponder is NSTextInputClient
+            let (idleWork, idleWakes) = await measureRest()
+            nsWindow.makeFirstResponder(nil)
+            let (steadyWork, steadyWakes) = await measureRest()
 
             let streaming = window.tabs[0]
             guard case .terminal(let session) = streaming.focused.content,
@@ -411,7 +418,8 @@ import os
             for _ in 0..<50 where session.program != nil { await rest(0.1) }
             guard session.program == nil else { return fail("The stream didn't end at Control-C") }
             return Build(tabs: window.tabs.count, columns: session.size?.columns ?? 0, appMemory: appMemory,
-                         serverMemory: serverMemory, idleWork: idleWork, idleWakes: idleWakes,
+                         serverMemory: serverMemory, idleWork: idleWork, idleWakes: idleWakes, idleBlinks: idleBlinks,
+                         steadyWork: steadyWork, steadyWakes: steadyWakes,
                          shownStream: shownStream, hiddenStream: hiddenStream)
         }
 
@@ -472,6 +480,21 @@ import os
                                                charactersIgnoringModifiers: ignoringModifiers ?? characters,
                                                isARepeat: false, keyCode: code) else { return }
             input.keyDown(with: event)
+        }
+
+        /// Five seconds at rest, from once the main thread sleeps through a quarter second, so the last frames have
+        /// drawn: the processor time the whole app uses each second, in milliseconds, and how often its main thread
+        /// woke.
+        private func measureRest() async -> (work: Double, wakes: Int) {
+            let deadline = CACurrentMediaTime() + 5
+            var start = CACurrentMediaTime()
+            repeat {
+                start = CACurrentMediaTime()
+                await rest(0.25)
+            } while CACurrentMediaTime() < deadline && stopwatch.wakes(from: start, to: CACurrentMediaTime()) > 0
+            start = CACurrentMediaTime()
+            let work = await processorTime(over: 5)
+            return (work, stopwatch.wakes(from: start, to: CACurrentMediaTime()))
         }
 
         /// The processor time the whole app uses each second over `seconds`, in milliseconds.
