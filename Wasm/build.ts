@@ -77,6 +77,15 @@ for (const entrypoint of ["src/index.ts", "src/core.ts"]) {
         dts: true,
     });
 }
+// Minifying leaves strings alone, so the shaders' comments and indentation come out here, and the page loads about
+// 0.7 KB less.
+const index = Bun.file("out/package/index.js");
+await Bun.write(
+    index,
+    (await index.text()).replace(/`#version 300 es\n[^`]*`/g, (shader) =>
+        shader.replace(/[ \t]*\/\/.*|^[ \t]+/gm, "").replace(/\n+/g, "\n"),
+    ),
+);
 await Bun.write("out/package/LICENSE", Bun.file("../LICENSE"));
 const manifest = await Bun.file("package.json").json();
 delete manifest.devDependencies;
