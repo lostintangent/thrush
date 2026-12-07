@@ -290,9 +290,11 @@ typealias PlatformView = UIView
         #endif
     }
 
-    /// The area outside the grid follows the program. An overlapping Mac toolbar may need the app's theme.
+    /// The area outside the grid follows the program. An overlapping Mac toolbar may need the app's theme. Behind a
+    /// translucent background, the canvas draws the background for the whole grid, at the theme's opacity.
     private func updateBacking() {
-        let background = metalView.color(.background).cgColor
+        let opacity = CGFloat(metalView.backgroundOpacity)
+        let background = metalView.color(.background).cgColor.copy(alpha: opacity)!
         #if os(macOS)
         layer?.backgroundColor = background
         #else

@@ -56,6 +56,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             if showsBlinkingText { invalidateFrame() }
         }
     }
+    /// Whether the background draws opaque whatever the theme's opacity, as it does under Reduce Transparency or
+    /// Increase Contrast.
+    private(set) var drawsOpaque = false { didSet { if drawsOpaque != oldValue { resolveTheme() } } }
     /// Whether the cursor blinks while the view takes typing. ``TerminalView`` turns it on unless the app turns it off.
     var blinksCursor = false {
         didSet { if blinksCursor != oldValue { invalidateFrame() } }
@@ -95,12 +98,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         // A resize shows the last frame until the next draws, so keep it at its own scale where the grid starts.
         layerContentsPlacement = .topLeft
         NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(followReduceMotion), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
+            self, selector: #selector(followDisplayOptions), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
-        layer?.isOpaque = true
         #else
         enableSetNeedsDisplay = true
-        isOpaque = true
         // Keep the last drawable at its native scale while UIKit animates the new bounds.
         contentMode = .topLeft
         autoResizeDrawable = false
@@ -112,10 +113,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(trimMemory),
                                                name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(followReduceMotion),
-                                               name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        for name in [UIAccessibility.reduceMotionStatusDidChangeNotification,
+                     UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+                     UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(followDisplayOptions), name: name, object: nil)
+        }
         #endif
-        followReduceMotion()
         NotificationCenter.default.addObserver(
             self, selector: #selector(followCursorPreference),
             name: AccessibilitySettings.prefersNonBlinkingTextInsertionIndicatorDidChangeNotification, object: nil
@@ -134,15 +137,20 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
         delegate = self
         prepareRenderer()
+        followDisplayOptions()
         resolveTheme()
         applyClearColor()
     }
 
-    @objc private func followReduceMotion() {
+    @objc private func followDisplayOptions() {
         #if os(macOS)
-        reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let workspace = NSWorkspace.shared
+        reducesMotion = workspace.accessibilityDisplayShouldReduceMotion
+        drawsOpaque = workspace.accessibilityDisplayShouldReduceTransparency
+            || workspace.accessibilityDisplayShouldIncreaseContrast
         #else
         reducesMotion = UIAccessibility.isReduceMotionEnabled
+        drawsOpaque = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
         #endif
     }
 
@@ -230,7 +238,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #else
         let isDark = traitCollection.userInterfaceStyle == .dark
         #endif
-        let next = theme ?? (isDark ? .dark : .light)
+        var next = theme ?? (isDark ? .dark : .light)
+        if drawsOpaque { next.backgroundOpacity = 1 }
         guard next != resolvedTheme else { return }
         resolvedTheme = next
         onThemeChange?(next)
@@ -250,11 +259,21 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         onBackgroundChange?()
     }
 
+    /// How opaque the background draws, from the theme unless the program set the background.
+    var backgroundOpacity: Float { resolvedTheme.backgroundOpacity(under: programColors) }
+
+    /// A translucent background leaves the drawable clear but for the grid's cells, and the canvas behind it draws
+    /// the background at its opacity, gaps a resize leaves included.
     private func applyClearColor() {
-        let background = color(.background)
-        (layer as? CAMetalLayer)?.backgroundColor = background.cgColor
-        let c = background.vector
-        clearColor = MTLClearColor(red: Double(c.x), green: Double(c.y), blue: Double(c.z), alpha: 1)
+        let background = color(.background), opaque = backgroundOpacity == 1
+        let layer = layer as? CAMetalLayer
+        layer?.isOpaque = opaque
+        layer?.backgroundColor = opaque ? background.cgColor : nil
+        #if os(iOS)
+        isOpaque = opaque
+        #endif
+        let c = opaque ? background.vector : .zero
+        clearColor = MTLClearColor(red: Double(c.x), green: Double(c.y), blue: Double(c.z), alpha: Double(c.w))
     }
 
     private func updateGeometry() {
@@ -453,9 +472,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func showProgramColors() {
         let colors = viewport.source?.programColors ?? .init()
         guard colors != programColors else { return }
-        let background = color(.background)
+        let background = (color(.background), backgroundOpacity)
         programColors = colors
-        if color(.background) != background { backgroundChanged() }
+        if (color(.background), backgroundOpacity) != background { backgroundChanged() }
     }
     /// Starts inactive, since only a view in a window shows output.
     private var synchronizedOutput = SynchronizedOutputGate(active: false)
@@ -713,7 +732,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     // MARK: - Visibility and drawing
 
     #if os(macOS)
-    package override var isOpaque: Bool { true }
+    package override var isOpaque: Bool { backgroundOpacity == 1 }
     #else
     /// Whether the next frame presents in the Core Animation transaction that changed the layout or took a
     /// lifted link's copy away, so the two show together.

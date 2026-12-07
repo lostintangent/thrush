@@ -37,8 +37,10 @@ extension UIColor {
 // Colors for native controls beside the canvas. The opaque backing replaces glass under Reduce Transparency.
 package extension TerminalTheme {
     var opaqueBacking: Terminal.RGB {
-        if self == .dark { return .init(red: 0x1D, green: 0x29, blue: 0x34) }
-        if self == .light { return .init(red: 0xE8, green: 0xEE, blue: 0xF1) }
+        var theme = self
+        theme.backgroundOpacity = 1
+        if theme == .dark { return .init(red: 0x1D, green: 0x29, blue: 0x34) }
+        if theme == .light { return .init(red: 0xE8, green: 0xEE, blue: 0xF1) }
         return .init(red: 0x2A, green: 0x27, blue: 0x24)
     }
 }

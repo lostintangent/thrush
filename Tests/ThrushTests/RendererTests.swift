@@ -455,6 +455,63 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
+    let host = try await OffscreenTerminal()
+    let canvas = CanvasView(metalView: host.view)
+    func canvasBackground() -> CGColor? {
+        #if os(macOS)
+        canvas.layer?.backgroundColor
+        #else
+        canvas.backgroundColor?.cgColor
+        #endif
+    }
+    func layerIsOpaque() -> Bool? { (host.view.layer as CALayer?)?.isOpaque }
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write((escape + "?25lHi" + escape + "41m x" + escape + "0m \u{2502}" + escape + "1mB" + escape + "0m").utf8)
+    for theme in [TerminalTheme.dark, .light] {
+        var glass = theme
+        glass.backgroundOpacity = 0.7
+        let opaque = try await OffscreenTerminal().draw(terminal, theme: theme)
+        let clear = try host.draw(terminal, theme: glass)
+        // The canvas draws the background at the theme's opacity, and the drawable holds only the grid's cells.
+        let backing = try #require(canvasBackground())
+        #expect(abs(backing.alpha - 0.7) < 0.001 && backing.copy(alpha: 1) == theme.palette.background.cgColor)
+        #expect(layerIsOpaque() == false && clear.bytes[3] == 0)
+        #expect(clear.bytes[((Probe.top + 1) * clear.width + Probe.edges[2] + 1) * 4 + 3] == 255)
+        // So over the theme's background, every pixel is the opaque theme's, text edges included.
+        let paper = theme.palette.background
+        var differing = 0
+        for pixel in stride(from: 0, to: clear.bytes.count, by: 4) {
+            let alpha = Int(clear.bytes[pixel + 3])
+            for (channel, under) in [paper.blue, paper.green, paper.red].enumerated() {
+                let over = Int(clear.bytes[pixel + channel]) + (Int(under) * (255 - alpha) + 127) / 255
+                if abs(over - Int(opaque.bytes[pixel + channel])) > 1 { differing += 1 }
+            }
+        }
+        #expect(differing == 0)
+    }
+
+    // A background the program sets draws opaque, even the theme's own color, once a window shows it.
+    #if os(macOS)
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 402, height: 550), styleMask: [.titled],
+                          backing: .buffered, defer: false)
+    window.contentView = canvas
+    #else
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
+    window.addSubview(canvas)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    #endif
+    defer { withExtendedLifetime(window) {} }
+    _ = terminal.write("\u{1b}]11;#fbfdfe\u{7}".utf8)
+    host.view.display(terminal.snapshot())
+    #expect(host.view.clearColor.alpha == 1 && layerIsOpaque() == true)
+    #expect(canvasBackground()?.alpha == 1)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     let host = try await OffscreenTerminal()
     let theme = TerminalTheme.dark

@@ -10,3 +10,14 @@ import Testing
         #expect(Terminal.RGB(red: gray, green: gray, blue: gray).luminance == 0.2126 * linear + 0.7152 * linear + 0.0722 * linear)
     }
 }
+
+@Test func aBackgroundTheProgramSetsDrawsOpaque() {
+    var terminal = Terminal(size: .init(columns: 4, rows: 1))
+    let glass = TerminalTheme(palette: TerminalTheme.dark.palette, cursor: TerminalTheme.dark.cursor,
+                              selection: TerminalTheme.dark.selection, backgroundOpacity: 0.7)
+    #expect(glass.backgroundOpacity(under: terminal.programColors) == 0.7)
+    _ = terminal.write("\u{1b}]11;rgb:13/1d/27\u{7}".utf8)
+    #expect(glass.backgroundOpacity(under: terminal.programColors) == 1)
+    _ = terminal.write("\u{1b}]111\u{7}".utf8)
+    #expect(glass.backgroundOpacity(under: terminal.programColors) == 0.7)
+}

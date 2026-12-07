@@ -58,7 +58,7 @@ TerminalView(
 )
 ```
 
-For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`. Find's matches draw on the palette's yellow unless it sets `match` or `currentMatch`.
+For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`. Find's matches draw on the palette's yellow unless it sets `match` or `currentMatch`. Below 1, `backgroundOpacity` lets what's behind the view show through the theme's background, such as a window's glass, while text and every other color stay opaque. A background the program sets stays opaque, and so does any under Reduce Transparency or Increase Contrast.
 
 ### Show the session's status
 

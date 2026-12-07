@@ -40,7 +40,7 @@ The Lead reviews the evidence for each requirement.
 
 ## The ontology
 
-An app imports `Thrush`, keeps one observable `TerminalSession` per tab and presents it with `TerminalView`. A session on a protocol server takes the URL where the server takes terminal sockets and optionally a stable shell ID and the app's `URLSession`, and opens that URL as given, with the ID and the measured `Terminal.Size` added to its query, on each attachment. Without an ID, its shell ends when its socket closes. An app-supplied transport factory receives the measured size and opens a local or remote shell. An app can customize `TerminalTheme` with `Terminal.Palette` and `Terminal.RGB`, and hide the iPhone key row. The session owns the terminal model and drives I/O until the app closes it or the shell ends.
+An app imports `Thrush`, keeps one observable `TerminalSession` per tab and presents it with `TerminalView`. A session on a protocol server takes the URL where the server takes terminal sockets and optionally a stable shell ID and the app's `URLSession`, and opens that URL as given, with the ID and the measured `Terminal.Size` added to its query, on each attachment. Without an ID, its shell ends when its socket closes. An app-supplied transport factory receives the measured size and opens a local or remote shell. An app can customize `TerminalTheme` with `Terminal.Palette` and `Terminal.RGB`, draw its background translucent over the window's glass, and hide the iPhone key row. The session owns the terminal model and drives I/O until the app closes it or the shell ends.
 
 | Type | Responsibility | Operations |
 | --- | --- | --- |

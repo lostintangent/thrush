@@ -19,11 +19,16 @@ public struct TerminalTheme: Equatable, Sendable {
     /// The background color of find's current match. Without one, it draws on the palette's yellow. Its text takes
     /// black or white, whichever contrasts more.
     public var currentMatch: Terminal.RGB?
+    /// How opaque the background draws, from 0 to 1. Below 1, what's behind the view shows through the background,
+    /// such as a window's glass, while text, cell backgrounds, the selection, find's matches and the cursor stay
+    /// opaque. A background the program sets draws opaque, and so does any under Reduce Transparency or Increase
+    /// Contrast.
+    public var backgroundOpacity: Double
 
     /// Creates a theme from a terminal palette and the cursor, selection and match colors.
     public init(palette: Terminal.Palette, cursor: Terminal.RGB, cursorForeground: Terminal.RGB? = nil,
                 selection: Terminal.RGB, selectionForeground: Terminal.RGB? = nil, match: Terminal.RGB? = nil,
-                currentMatch: Terminal.RGB? = nil) {
+                currentMatch: Terminal.RGB? = nil, backgroundOpacity: Double = 1) {
         self.palette = palette
         self.cursor = cursor
         self.cursorForeground = cursorForeground
@@ -31,6 +36,7 @@ public struct TerminalTheme: Equatable, Sendable {
         self.selectionForeground = selectionForeground
         self.match = match
         self.currentMatch = currentMatch
+        self.backgroundOpacity = backgroundOpacity
     }
 
     /// The default terminal theme for a dark system appearance.
@@ -51,6 +57,12 @@ public struct TerminalTheme: Equatable, Sendable {
 
     /// The color of selected text, for the controls drawn in the selection's colors too.
     package var resolvedSelectionForeground: Terminal.RGB { selectionForeground ?? selection.ink }
+
+    /// How opaque the background draws under a program's colors. A background the program set is its own, so it
+    /// draws opaque.
+    package func backgroundOpacity(under program: Terminal.ProgramColors) -> Float {
+        program[.background] == nil ? Float(min(max(backgroundOpacity, 0), 1)) : 1
+    }
 }
 
 private func rgb(_ hex: UInt32) -> Terminal.RGB {
