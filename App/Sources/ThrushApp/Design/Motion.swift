@@ -107,6 +107,9 @@ struct SpringRect {
 
 /// Calls back on every frame of the display a view is on, at that display's rate, and only while asked to.
 @MainActor final class FrameClock: NSObject {
+    /// When any clock last stepped its motion, in seconds of the system's uptime, which work that can wait keeps clear
+    /// of.
+    private(set) static var lastFrame: TimeInterval = 0
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     /// Steps the motion by a number of seconds, and returns whether anything still moves.
@@ -137,6 +140,7 @@ struct SpringRect {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
+        Self.lastFrame = ProcessInfo.processInfo.systemUptime
         let now = link.targetTimestamp
         let seconds = last == 0 ? link.targetTimestamp - link.timestamp : min(1.0 / 30, now - last)
         last = now

@@ -104,6 +104,53 @@ import Thrush
         #expect(gallery.inUse == .thrush)
     }
 
+    /// The palette makes its panel ahead of time only once the app has gone a second without a key, so the work lands
+    /// on no one's typing.
+    @Test func keysHoldOffMakingThePanelAheadOfTime() async throws {
+        let id = UUID()
+        let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+        let controller = WindowController(window: Window(tabs: [Tab(Split(id: id, content: .terminal(client)))]))
+        let window = try #require(controller.window)
+        defer { window.close() }
+        let palette = controller.palette
+        palette.prepare()
+        for _ in 0..<8 {
+            let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: window.windowNumber, context: nil, characters: "a",
+                                                    charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+            NSApp.sendEvent(key)
+            try await Task.sleep(for: .milliseconds(250))
+            #expect(!palette.isReady)
+        }
+        for _ in 0..<300 where !palette.isReady { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(palette.isReady)
+    }
+
+    /// The field stays in the window while the palette is away, out of sight, where Tab from ⌘L's field passes over it.
+    @Test func tabFromTheLocationFieldPassesOverTheHiddenField() async throws {
+        let id = UUID()
+        let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+        let controller = WindowController(window: Window(tabs: [Tab(Split(id: id, content: .terminal(client)))]))
+        let window = try #require(controller.window)
+        defer { window.close() }
+        let palette = controller.palette
+        func settles(_ condition: () -> Bool) async -> Bool {
+            for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+            return condition()
+        }
+        palette.toggle()
+        #expect(await settles { palette.hasKeyboard })
+        palette.cancel()
+        controller.strip.isLocating = true
+        let editing = { (window.firstResponder as? NSTextView)?.delegate as? NSTextField }
+        #expect(await settles { editing() != nil && editing() !== palette.field })
+        // The window works out its key-view loop as it shows.
+        window.recalculateKeyViewLoop()
+        window.selectKeyView(following: try #require(editing()))
+        #expect(!palette.hasKeyboard)
+    }
+
     @Test func theCommandsAreTheMenuBarsEnabledOnesWithTheAppsMenuLast() {
         let target = Target()
         func item(_ title: String, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command) -> NSMenuItem {

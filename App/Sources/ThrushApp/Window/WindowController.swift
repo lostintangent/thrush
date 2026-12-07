@@ -15,6 +15,9 @@ import SwiftUI
     package let strip = StripMotion()
     /// The command palette over the window.
     package private(set) lazy var palette = Palette(controller: self)
+    /// When the app last took a key, click or scroll, in seconds of the system's uptime, which work that can wait keeps
+    /// clear of.
+    private(set) static var lastInput: TimeInterval = 0
     /// Puts back what a drag under way holds, which Esc does instead of reaching the terminal.
     var cancelDrag: (() -> Void)?
     /// Where views float over the splits, such as the location field's list, which take their own clicks.
@@ -66,18 +69,24 @@ import SwiftUI
             place(window)
         }
         window.setFrameAutosaveName(name)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+        let input: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: input) { [weak self] event in
             let handled = MainActor.assumeIsolated {
+                Self.lastInput = event.timestamp
                 guard let self, event.window === self.window else { return false }
-                if event.type == .keyDown {
+                switch event.type {
+                case .keyDown:
                     // 53 is Esc.
                     if event.keyCode == 53, let cancelDrag = self.cancelDrag {
                         cancelDrag()
                         return true
                     }
                     return self.holds(event) || Self.increasesFontSize(event)
+                case .leftMouseDown:
+                    self.click(at: event.locationInWindow)
+                default:
+                    break
                 }
-                self.click(at: event.locationInWindow)
                 return false
             }
             return handled ? nil : event

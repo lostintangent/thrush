@@ -89,16 +89,44 @@ import Observation
         clock.attach(to: view)
     }
 
-    /// Makes the panel ahead of time, out of sight, so the first ⇧⌘P only shows it. Making it takes a few frames'
-    /// work, so it waits a second after the window's terminal first takes the keyboard, once the window has settled,
-    /// in the run loop's default mode, which a drag holds off.
+    /// Makes the panel ahead of time, out of sight, then lays out the rows it opens on there once, so the first ⇧⌘P
+    /// finds SwiftUI's views, the fonts and the icons ready and only shows it. Each step takes a few frames' work, so
+    /// it waits until the app has been quiet for a second, the first counting from when the window's terminal first
+    /// takes the keyboard, once the window has settled.
     func prepare() {
         guard !isReady, !isPreparing else { return }
         isPreparing = true
-        let timer = Timer(timeInterval: 1, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.isReady = true }
+        Self.whenQuiet(since: ProcessInfo.processInfo.systemUptime) { [weak self] in
+            guard let self, !isReady else { return }
+            isReady = true
+            Self.whenQuiet { [weak self] in self?.layOutRows() }
         }
-        RunLoop.main.add(timer, forMode: .default)
+    }
+
+    /// Lays out the rows the palette opens on, out of sight, then lets them go once they've been drawn, so the panel
+    /// holds no tab that might close.
+    private func layOutRows() {
+        guard !isShown else { return }
+        sections = Self.workspace(for: controller.model).sections("")
+        Self.after(0.3) { [weak self] in
+            if self?.isShown == false { self?.sections = [] }
+        }
+    }
+
+    /// Runs an action once the app has gone a second since a time with no key, click or scroll and no frame of a
+    /// motion, so its work lands on no one's typing or motion. It looks a moment from now at the soonest, so what the
+    /// last step changed has been drawn, and again whenever something has happened since.
+    private static func whenQuiet(since start: TimeInterval = 0, _ action: @escaping @MainActor () -> Void) {
+        func wait() -> TimeInterval {
+            max(start, WindowController.lastInput, FrameClock.lastFrame) + 1 - ProcessInfo.processInfo.systemUptime
+        }
+        after(max(wait(), 0.3)) { wait() > 0 ? whenQuiet(since: start, action) : action() }
+    }
+
+    /// Runs an action after a time in the run loop's default mode, which a drag holds off.
+    private static func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) {
+        RunLoop.main.add(Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated(action) },
+                         forMode: .default)
     }
 
     package var isOpen: Bool { list != nil }

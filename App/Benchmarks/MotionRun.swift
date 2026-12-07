@@ -193,7 +193,8 @@ import os
         }
 
         func play() async -> Report {
-            await rest(1)
+            // The app settles first, and makes its palette ahead of time once it has been quiet for a second.
+            await rest(2)
             guard let window = workspace.mainWindow ?? workspace.windows.first,
                   let controller = workspace.controller(of: window), let nsWindow = controller.window else {
                 return Report(frameInterval: 0, moments: [], failures: ["The run found no window to play in"])
