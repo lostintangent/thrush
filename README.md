@@ -203,7 +203,10 @@ const client = new TerminalClient({
         pty.onExit = () => terminal.close();
         return {
             write: (bytes) => pty.write(bytes), // what a person types and pastes, and the terminal's replies
-            resize: (columns, rows) => pty.resize(columns, rows), // the grid that fits the view
+            resize: (columns, rows) => {
+                pty.resize(columns, rows); // the grid that fits the view
+                terminal.resize(columns, rows); // the grid the program took
+            },
             close: () => pty.kill(), // when the app closes the client
         };
     },
@@ -212,7 +215,7 @@ const client = new TerminalClient({
 const view = new TerminalView({ element: document.getElementById("terminal")!, client });
 ```
 
-The terminal takes each new grid once `resize` returns. A program that confirms the size it took returns a promise that resolves with the confirmation, so the screen changes grid where the program's output does. A `pty` or `resize` that throws ends the program. The client keeps 1,000 rows of history, and `historyLimit` keeps up to 10,000. It keeps reading while no view shows it, so a new view shows its screen at once. It opens its PTY once, on a blank terminal, so a replay of the program's screen is just its first output, and a new client starts over.
+The client asks the PTY for the grid that fits the view, and the terminal takes a grid only when the program reports it with `terminal.resize`, in order with its output, so the screen changes grid where the program's output does. A plain PTY reports each grid once it resizes, as above. A program that comes back with a screen, such as a shell your app restores, reports the grid it had before the output it printed there. The client asks for one grid at a time, and for the latest once the program reports. A `pty` or `resize` that throws ends the program. The client keeps 1,000 rows of history, and `historyLimit` keeps up to 10,000. It keeps reading while no view shows it, so a new view shows its screen at once. It opens its PTY once, on a blank terminal, so a replay of the program's screen is just its first output, and a new client starts over.
 
 ### Bundle and serve the package
 

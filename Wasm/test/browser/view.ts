@@ -1,6 +1,7 @@
 // Checks the package's TerminalView in a page as an app uses it, along the paths a person takes, showing a client whose
 // PTY the checks open. On a desktop, the view fits its grid inside a flex container's padding from its first layout,
-// where the program opens, keeps its grid until the PTY takes the new one, and fits again as the element grows. It
+// where the program opens, keeps its grid until the program reports the new one, and fits again as the element grows.
+// A program that comes back with a screen, as a restored shell does, prints at the grid it reports first. The view
 // sends what a person types, presses, pastes and composes, and typing draws nothing before the program's echo unless it
 // lets go of a selection or returns to the latest. The app hears what the program's output changes in order after its
 // replies, and what the program writes as its PTY opens comes first. A wheel scrolls its history until typing returns
@@ -27,8 +28,8 @@ declare global {
         TerminalClient: typeof TerminalClient;
         /**
          * The views the checks made, by name. Each has the input its client sent the program's PTY, the grids it
-         * opened and resized the PTY at, what it told the app of the title, working directory, progress and find's
-         * matches, the client's terminal, where the program writes, and what finishes the PTY's resizes.
+         * opened the PTY at and asked it for, what it told the app of the title, working directory, progress and
+         * find's matches, and the client's terminal, where the program writes and reports its grid.
          */
         views: Record<
             string,
@@ -38,7 +39,6 @@ declare global {
                 fits: [number, number][];
                 told: unknown[][];
                 terminal?: Program;
-                resizing?: (() => void)[];
             }
         >;
         /** The text the last copy put on the clipboard. */
@@ -72,27 +72,19 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
     const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
     /**
      * Makes the main view in #first, which opens links itself, with a client whose PTY tells the page what the
-     * client sends it and each grid it opens and resizes at. Each resize finishes when the checks say.
+     * client sends it and each grid it opens at and asks for. The program reports the grid it took when the checks say.
      */
     const make = () =>
         tab.evaluate(() => {
             const decoder = new TextDecoder();
-            const record = {
-                sent: [] as string[],
-                fits: [] as [number, number][],
-                told: [] as unknown[][],
-                resizing: [] as (() => void)[],
-            };
+            const record = { sent: [] as string[], fits: [] as [number, number][], told: [] as unknown[][] };
             const client = new window.TerminalClient({
                 pty: (terminal) => {
                     record.fits.push([terminal.columns, terminal.rows]);
                     window.views.main!.terminal = terminal;
                     return {
                         write: (bytes) => record.sent.push(decoder.decode(bytes)),
-                        resize: (columns, rows) => {
-                            record.fits.push([columns, rows]);
-                            return new Promise<void>((done) => record.resizing.push(done));
-                        },
+                        resize: (columns, rows) => void record.fits.push([columns, rows]),
                         close: () => record.told.push(["closed"]),
                     };
                 },
@@ -123,14 +115,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
         await tab.waitForFunction(() => window.views.main!.fits.length > 0);
         return tab.evaluate(() => window.views.main!.fits.splice(0).at(-1)!);
     };
-    /** Finishes the main view's PTY's resizes, and returns the grid its terminal then has. */
-    const resize = () =>
-        tab.evaluate(async () => {
-            const { terminal, resizing } = window.views.main!;
-            for (const done of resizing!.splice(0)) done();
-            await new Promise((done) => setTimeout(done));
-            return [terminal!.columns, terminal!.rows];
-        });
+    /** Reports `grid` as the one the main view's program took, and returns the grid its terminal then has. */
+    const report = (grid: number[]) =>
+        tab.evaluate(([columns, rows]) => {
+            const terminal = window.views.main!.terminal!;
+            terminal.resize(columns!, rows!);
+            return [terminal.columns, terminal.rows];
+        }, grid);
     /** Waits for the views to draw. */
     const settled = () =>
         tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -205,12 +196,16 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             twice.every((extra) => extra <= 1 && extra >= 0),
             true,
         );
-        // The terminal keeps its grid until the PTY takes the new one, as a resize the program has yet to hear.
+        // The terminal keeps its grid until the program reports the new one, for output it wrote before it took it.
         await write(size);
-        expect("the grid before the PTY takes the one the view fits", await sent(), `\x1b[${first[1]};${first[0]}R`);
-        expect("the grid the PTY takes, as the program's terminal has it", await resize(), doubled);
+        expect(
+            "the grid before the program takes the one the view fits",
+            await sent(),
+            `\x1b[${first[1]};${first[0]}R`,
+        );
+        expect("the grid the program reports, as its terminal has it", await report(doubled), doubled);
         await write(size);
-        expect("the grid the PTY takes", await sent(), `\x1b[${doubled[1]};${doubled[0]}R`);
+        expect("the grid the program reports", await sent(), `\x1b[${doubled[1]};${doubled[0]}R`);
 
         // A person types, presses keys and pastes into the view they clicked.
         await tab.click("#first");
@@ -303,6 +298,48 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 return heard.map((said) => (said === grid ? "its grid" : said));
             }),
             ["opened", "its grid", "bell", "threw from the bell", "First", "Second"],
+        );
+        // A program that comes back with a screen, as a restored shell does, reports the grid it had before the output
+        // it printed there, so its repaint lands where it meant, and then the grid it takes. The client asks the PTY
+        // for one grid at a time, and for the latest once the program reports.
+        expect(
+            "a restored program's grid, then asking for one grid at a time",
+            await tab.evaluate(async () => {
+                const element = document.body.appendChild(document.createElement("div"));
+                Object.assign(element.style, { width: "240px", height: "120px" });
+                const asked: [number, number][] = [];
+                let terminal: Program;
+                const client = new window.TerminalClient({
+                    pty: (opened) => {
+                        terminal = opened;
+                        terminal.resize(12, 6);
+                        terminal.write(new TextEncoder().encode("KEEP\r\nabcdefghijklm\r\x1b[A\x1b[2KREPAINT"));
+                        terminal.resize(terminal.columns, terminal.rows);
+                        return { write() {}, resize: (columns, rows) => void asked.push([columns, rows]), close() {} };
+                    },
+                });
+                const view = new window.TerminalView({ element, client });
+                while (client.status !== "connected") await new Promise((done) => setTimeout(done, 10));
+                const text = view.text(Infinity);
+                /** Widens the element, and returns how many grids the client has asked for. */
+                const widen = async (width: string) => {
+                    element.style.width = width;
+                    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+                    return asked.length;
+                };
+                const counts = [await widen("360px"), await widen("480px")];
+                terminal!.resize(...asked[0]!);
+                counts.push(asked.length);
+                const grids = [
+                    asked[0]![0] < asked[1]![0],
+                    [terminal!.columns, terminal!.rows].join() === asked[0]!.join(),
+                ];
+                view.dispose();
+                client.close();
+                element.remove();
+                return [text, counts, grids];
+            }),
+            ["KEEP\nREPAINT\nm", [1, 1, 2], [true, true]],
         );
 
         // A screen with a word and a link over two screens of history, once the program clears the screen and its
@@ -766,7 +803,10 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                     window.views.main!.terminal = terminal;
                     return {
                         write: (bytes) => record.sent.push(decoder.decode(bytes)),
-                        resize: (columns, rows) => void record.fits.push([columns, rows]),
+                        resize: (columns, rows) => {
+                            record.fits.push([columns, rows]);
+                            terminal.resize(columns, rows);
+                        },
                         close() {},
                     };
                 },

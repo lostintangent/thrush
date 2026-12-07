@@ -2,9 +2,9 @@
 // PTY an app opens for either.
 
 /**
- * A program's PTY, which an app opens. Its `write` takes the program's input, `resize` the grid the program takes, and
- * `close` ends the program, as closing a PTY does. A server waits for a promise `close` returns as it's disposed. The
- * terminal the app opens it for takes the program's side, its output and its exit.
+ * A program's PTY, which an app opens. Its `write` takes the program's input, `resize` asks the program to take a grid,
+ * and `close` ends the program, as closing a PTY does. A server waits for a promise `close` returns as it's disposed.
+ * The terminal the app opens it for takes the program's side, its output and its exit.
  */
 export type PTY = {
     write(bytes: Uint8Array<ArrayBuffer>): unknown;

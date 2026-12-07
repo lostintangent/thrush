@@ -252,14 +252,18 @@ console.log(`thrush works in ${navigator.userAgent}`);
 
 /**
  * What a page does with thrush, whose module needs a page, so this only type-checks it. It shows a program the page
- * reaches over its own socket.
+ * reaches over its own socket, which says the grid the program took in order with its output.
  */
 export function show(Client: typeof TerminalClient, View: typeof TerminalView, element: HTMLElement): TerminalView {
     const client = new Client({
         pty: (terminal) => {
             const socket = new WebSocket(`/program?cols=${terminal.columns}&rows=${terminal.rows}`);
             socket.binaryType = "arraybuffer";
-            socket.onmessage = ({ data }) => terminal.write(new Uint8Array(data));
+            socket.onmessage = ({ data }) => {
+                if (typeof data !== "string") return terminal.write(new Uint8Array(data));
+                const { columns, rows } = JSON.parse(data) as { columns: number; rows: number };
+                terminal.resize(columns, rows);
+            };
             socket.onclose = () => terminal.close();
             return {
                 write: (bytes) => socket.send(bytes),

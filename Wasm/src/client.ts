@@ -56,15 +56,19 @@ export interface TerminalClientOptions {
      *
      * Write each chunk the PTY reads to the terminal, and close the terminal when the program ends by itself. Output
      * written before the PTY returns reaches the terminal once it does, in order. The client writes what a person types
-     * and pastes and the terminal's replies to the PTY, resizes it to each grid that fits the view, and closes it when
-     * the app closes the client. The terminal takes each grid once the PTY's `resize` returns, or the promise it
-     * returns resolves, and its `columns` and `rows` follow. A PTY that fails, at once or in a promise, ends the
-     * program.
+     * and pastes and the terminal's replies to the PTY, asks it to resize to the grid that fits the view, and closes it
+     * when the app closes the client. It asks for one grid at a time, and for the latest once the program reports.
+     *
+     * The terminal takes a grid only when the program reports it with `resize`, in order with its output, and its
+     * `columns` and `rows` follow. So a plain PTY reports each grid once it resizes, and a program that comes back
+     * from elsewhere, as a restored shell does, reports the grid it last had before the output it printed there. A
+     * PTY that fails, at once or in a promise, ends the program.
      */
     pty?(terminal: {
         readonly columns: number;
         readonly rows: number;
         write(bytes: Uint8Array): void;
+        resize(columns: number, rows: number): void;
         close(): void;
     }): PTY | Promise<PTY>;
     /**
@@ -206,8 +210,9 @@ export class Driver {
     #attachment = 0;
     /** The terminal's end of the PTY, which the program writes to. */
     #program: { columns: number; rows: number } | undefined;
-    /** The PTY's resizes, which the terminal answers in order. */
-    #resized = Promise.resolve<unknown>(undefined);
+    /** Whether the PTY has a resize the program has yet to report, and the grid to ask for once it does. */
+    #asking = false;
+    #wanted: [number, number] | undefined;
     #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
     /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
     #heard: [string, string, number] = ["", "", 0];
@@ -342,12 +347,8 @@ export class Driver {
             case 11: // sendResize
                 if (this.#socket) this.#socket.send(JSON.stringify({ type: "resize", cols: x, rows: y }));
                 else {
-                    // The grid a PTY takes is the program's answer, in the order it took them.
-                    const attachment = this.#attachment,
-                        resized = this.#call((pty) => pty.resize(x, y));
-                    this.#resized = this.#resized
-                        .then(() => resized)
-                        .then((took) => took && this.#handle(Event.answer, attachment, x, y));
+                    this.#wanted = [x, y];
+                    this.#ask();
                 }
                 break;
             case 12: // sendExit, which a PTY hears as its close
@@ -453,7 +454,7 @@ export class Driver {
     }
 
     /**
-     * Opens the app's PTY at `columns` by `rows`. Opening it starts a fresh program, a resize it takes is the program's
+     * Opens the app's PTY at `columns` by `rows`. Opening it starts a fresh program, a grid the program reports is its
      * answer, and its close or a failure ends it, as in a native client's PTY.
      */
     async #open(attachment: number, columns: number, rows: number) {
@@ -470,6 +471,13 @@ export class Driver {
                 const later = waiting || this.#events.handling ? bytes.slice() : bytes;
                 if (later.length) hear(() => this.#handle(Event.binary, attachment, 0, 0, later));
             },
+            resize: (columns: number, rows: number) =>
+                hear(() => {
+                    this.#handle(Event.answer, attachment, columns, rows);
+                    // Any grid answers the resize the PTY had, since a program may take another than it was asked.
+                    this.#asking = false;
+                    this.#ask();
+                }),
             close: () =>
                 hear(() => {
                     // The program ended, so its PTY needs no close.
@@ -512,22 +520,24 @@ export class Driver {
         else this.#call((pty) => pty.write(bytes));
     }
 
-    /**
-     * Calls the PTY at once, and resolves whether the call succeeded once any promise it returned settles. A failure
-     * ends the program, as a native client's PTY does.
-     */
-    #call(use: (pty: PTY) => unknown): Promise<boolean> {
+    /** Calls the PTY at once. A failure, at once or in a promise it returns, ends the program, as a native one does. */
+    #call(use: (pty: PTY) => unknown) {
         const pty = this.#pty,
             attachment = this.#attachment;
-        if (!pty) return Promise.resolve(false);
-        return (async () => use(pty))().then(
-            () => true,
-            (error) => {
-                reportError(error);
-                this.#handle(Event.exit, attachment);
-                return false;
-            },
-        );
+        if (!pty) return;
+        (async () => use(pty))().catch((error) => {
+            reportError(error);
+            this.#handle(Event.exit, attachment);
+        });
+    }
+
+    /** Asks the PTY for the grid the view wants, once the program has reported the grid it took for the last ask. */
+    #ask() {
+        if (this.#asking || !this.#wanted) return;
+        const [columns, rows] = this.#wanted;
+        this.#wanted = undefined;
+        this.#asking = true;
+        this.#call((pty) => pty.resize(columns, rows));
     }
 
     /** Tries again after `milliseconds`, or at once when the page comes back into view, since a hidden page's timers slow. */
