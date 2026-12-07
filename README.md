@@ -73,6 +73,8 @@ A program rings the bell to get attention and posts notifications with OSC 9 or 
 
 A shell whose integration marks its commands with OSC 133 says as each one starts and ends, as fish 4 does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app). Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
 
+A dev server prints the address of the pages it serves as it starts. `client.localAddresses` lists the `http` and `https` addresses on the shell's own computer that its programs printed, such as `http://localhost:5173/`, as text or as links, newest first and each once, up to eight, so an app can offer to open them. One on `0.0.0.0` or `[::]`, which a browser can't open, reads as `localhost`. Only a local shell's addresses are on the app's device, and Thrush doesn't check that anything answers there.
+
 ```swift
 TerminalView(client)
     .toolbar {

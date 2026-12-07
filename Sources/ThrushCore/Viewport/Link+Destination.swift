@@ -44,6 +44,32 @@ extension Terminal.Link {
         return isScheme("javascript") || isScheme("data") ? .inert : .app
     }
 
+    /// The URI of a web page on the computer the program runs on, such as a dev server's `http://localhost:5173/`,
+    /// or `nil` for any other link. Its host is `localhost`, a name that ends in `.localhost`, a `127` address or
+    /// `[::1]`. A server that listens on every address names its host `0.0.0.0` or `[::]`, which a browser can't
+    /// open, so either reads as `localhost`.
+    package var localAddress: String? {
+        guard case .web = destination else { return nil }
+        let bytes = Array(uri.utf8)
+        let start = bytes.firstIndex(of: UInt8(ascii: ":"))! + 3
+        let end = bytes[start...].firstIndex { "/?#".utf8.contains($0) } ?? bytes.endIndex
+        var hostEnd = end
+        if let colon = bytes[start..<end].lastIndex(of: UInt8(ascii: ":")),
+           !bytes[colon..<end].contains(UInt8(ascii: "]")) {
+            hostEnd = colon
+        }
+        let host = bytes[start..<hostEnd].map { isLetter($0) ? $0 | 0x20 : $0 }
+        func isHost(_ name: String) -> Bool { host.elementsEqual(name.utf8) }
+        if isHost("0.0.0.0") || isHost("[::]") {
+            return String(decoding: bytes[..<start] + Array("localhost".utf8) + bytes[hostEnd...], as: UTF8.self)
+        }
+        // A web host whose last label starts with a digit is a dotted quad.
+        let isLoopback = host.starts(with: "127.".utf8) && isDigit(host[(host.lastIndex(of: UInt8(ascii: "."))! + 1)])
+        let isLocal = isHost("localhost") || host.reversed().starts(with: ".localhost".utf8.reversed())
+            || isLoopback || isHost("[::1]")
+        return isLocal ? uri : nil
+    }
+
     /// What Copy Link puts on the pasteboard, or for a file link, what Copy Path does.
     package var copiedText: String {
         if case .file(let path) = destination { return path }

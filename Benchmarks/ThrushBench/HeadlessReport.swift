@@ -39,6 +39,7 @@ struct HeadlessReport: Encodable {
     let accessibleText: AccessibleTextTiming
     let finds: [FindTiming]
     let commands: CommandTiming
+    let localAddresses: [LocalAddressTiming]
 
     init(environment: Environment) throws {
         self.environment = environment
@@ -71,6 +72,7 @@ struct HeadlessReport: Encodable {
         accessibleText = try AccessibleTextTiming.measure()
         finds = try FindTiming.measure()
         commands = try CommandTiming.measure()
+        localAddresses = try LocalAddressTiming.measure()
     }
 
     func printTable() {
@@ -169,6 +171,13 @@ struct HeadlessReport: Encodable {
                        Double(commands.jump.p50Nanoseconds) / 1e3, Double(commands.jump.p95Nanoseconds) / 1e3,
                        commands.selections, Double(commands.select.p50Nanoseconds) / 1e3,
                        Double(commands.select.p95Nanoseconds) / 1e3))
+        print("\nLocal addresses      Grid       Listed   p50 µs   p95 µs   Instructions")
+        for sample in localAddresses {
+            print(columns(sample.workload, sample.grid)
+                  + String(format: "%9d %8.3f %8.3f ", sample.listed, Double(sample.read.p50Nanoseconds) / 1e3,
+                           Double(sample.read.p95Nanoseconds) / 1e3)
+                  + (sample.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
+        }
     }
 
     private func columns(_ name: String, _ grid: BenchmarkGrid) -> String {

@@ -105,6 +105,33 @@ import ThrushCore
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed", "bell"])
 }
 
+@MainActor @Test func aClientListsTheLocalAddressesItsProgramsPrintAMomentAfterOutput() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    let urlSession = URLSession(configuration: .ephemeral)
+    defer { urlSession.invalidateAndCancel() }
+    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
+    func output(_ text: String) async throws {
+        try peer.send(text, opcode: .binary)
+        #expect(try await client.actor.nextEvent() == .output)
+    }
+    func listed(_ expected: [String]) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while client.localAddresses.map(\.absoluteString) != expected, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(client.localAddresses.map(\.absoluteString) == expected)
+    }
+
+    try #require(await client.actor.show())
+    try #require(try await client.actor.nextEvent() == .ready(resumed: false))
+    try await output("  Local:   http://localhost:5173/\r\n  Network: http://192.168.1.20:5173/\r\n")
+    try await output("\u{1b}]8;;http://0.0.0.0:8000/docs\u{7}docs\u{1b}]8;;\u{7}\r\n")
+    try await listed(["http://localhost:8000/docs", "http://localhost:5173/"])
+    try await output("again at http://localhost:5173/\r\n")
+    try await listed(["http://localhost:5173/", "http://localhost:8000/docs"])
+}
+
 /// A client types its command once the shell's line editor reads its first line: once it draws the prompt after the
 /// prompt's mark, or once it turns on bracketed paste. A mark a hook prints before the line editor starts isn't
 /// enough, since the terminal would still echo the command above the prompt.

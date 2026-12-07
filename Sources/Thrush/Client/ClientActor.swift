@@ -114,6 +114,11 @@ package actor ClientActor {
     /// The status last sent the moment it changed, before ``publishMetadata()`` waits for the app to have it.
     private var publishedStatus = TerminalClient.Status.disconnected
     private var metadataRevision: UInt64 = 0
+    /// The local addresses programs print. Reading the screen for them costs more than a read of a flood's output, so
+    /// the client reads it a moment after output arrives, at most ten times a second.
+    private var localAddresses = LocalAddresses()
+    private var localAddressURLs: [URL] = []
+    private var addressRead: Task<Void, Never>?
 
     init(connection: any Connection, size: Terminal.Size? = nil, palette: Terminal.Palette = .default,
          historyLimit: Int = 1_000, command: String? = nil,
@@ -311,6 +316,7 @@ package actor ClientActor {
             if !reply.isEmpty { start(connection.write(.reply(reply), in: self)) }
             emit(replay == nil ? .output : .replay)
             checkForPrompt()
+            readAddressesSoon()
         case .resizeTerminal(let size):
             terminal.resize(to: size)
             emit(.output)
@@ -423,14 +429,15 @@ package actor ClientActor {
         inputTrace = inputWrites
     }
 
-    /// Tells the app the terminal's title, working directory, progress and grid, the running program, the client's
-    /// status, any text the program copied, whether it rang the bell or posted notifications, and which commands
-    /// started and ended. Once this returns for a closed client, the app has heard that it closed.
+    /// Tells the app the terminal's title, working directory, progress, grid and local addresses, the running program,
+    /// the client's status, any text the program copied, whether it rang the bell or posted notifications, and which
+    /// commands started and ended. Once this returns for a closed client, the app has heard that it closed.
     func publishMetadata() async {
         guard let observer else { return }
         let metadata = TerminalClient.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
                                                 progress: terminal.progress, program: program,
-                                                size: hasScreen ? terminal.size : nil)
+                                                size: hasScreen ? terminal.size : nil,
+                                                localAddresses: localAddressURLs)
         let status = TerminalClient.Status(status, full: state.full)
         let copiedText = copiedText.take()
         let rang = rang, notifications = notifications, commandEvents = commandEvents
@@ -445,6 +452,23 @@ package actor ClientActor {
         await observer.apply(metadata, status: status, copiedText: copiedText, rang: rang, notifications: notifications,
                              commandEvents: commandEvents, revision: metadataRevision)
         reportedStatus = status
+    }
+
+    private func readAddressesSoon() {
+        guard observer != nil, addressRead == nil else { return }
+        addressRead = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            await self?.readAddresses()
+        }
+    }
+
+    private func readAddresses() async {
+        addressRead = nil
+        let listed = localAddresses.addresses
+        localAddresses.read(terminal)
+        guard localAddresses.addresses != listed else { return }
+        localAddressURLs = localAddresses.addresses.compactMap { URL(string: $0) }
+        await publishMetadata()
     }
 
     /// Each change of status reaches the app at once, not with the client's next output.

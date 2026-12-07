@@ -179,6 +179,15 @@ A build or an agent rings the bell and posts notifications as its output streams
 | --- | --- | ---: | ---: | ---: | ---: |
 | Build log, 1,389,476 bytes | 80 × 24 | 703.85 | 5.250 | 8.542 | 32,874,699 |
 
+## Listing local addresses
+
+A client lists the pages on the shell's computer that programs print, such as a dev server's `http://localhost:5173/`, by reading the screen a moment after output, at most ten times a second. A read looks only at the rows that changed since the last one. The runner reads the 200 × 60 build log above, whose 30 lines each name one page on `localhost` among five other URLs. Cold, every row is new to the reader, as after a program redraws the screen, and the read must list the eight newest addresses, lowest first. As output streams, each pass prints one more line with a dev server's addresses at the bottom, which scrolls the screen, and the read must list the new one first. The table gives p50 and p95 for one read over 50 cold passes after three warmups and 500 streaming passes after 20, and the fewest instructions one read retired. Finding the URLs in the rows that changed takes most of each read. These ran on the Mac above with a one-minute load near 52, so the times are rough, and the instructions aren't.
+
+| Read | Grid | Listed | p50 (µs) | p95 (µs) | Instructions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Cold | 200 × 60 | 8 | 528.125 | 557.959 | 8,787,472 |
+| Output streams | 200 × 60 | 8 | 46.209 | 51.167 | 542,948 |
+
 ## Run the benchmark
 
 From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.

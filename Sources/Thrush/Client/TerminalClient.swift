@@ -29,6 +29,14 @@ import UIKit
     /// The terminal's grid in columns and rows, or nil until the client has a screen. A resize changes it where the
     /// program's answer lands, with the screen that shows it, so it never runs ahead of the text.
     public private(set) var size: Terminal.Size?
+    /// The web pages on the shell's computer that its programs printed, such as a dev server's `http://localhost:5173/`,
+    /// newest first and each once, up to eight, so an app can offer to open them. Each is an `http` or `https` address
+    /// on `localhost`, a name that ends in `.localhost`, a `127` address or `[::1]`, printed as text or as a program's
+    /// link, and one that names every address, `0.0.0.0` or `[::]`, reads as `localhost`. An address stays listed after
+    /// it leaves the screen, and printing it again brings it to the front. The client reads the screen a moment after
+    /// output, so an address that scrolls past sooner isn't listed. Only a local shell's addresses are on this device,
+    /// and Thrush doesn't check that anything answers there.
+    public private(set) var localAddresses: [URL] = []
     /// Whether the client can reach its shell, or has closed. A new client starts disconnected.
     public private(set) var status = Status.disconnected
     /// Whether the program wrote while the ``TerminalView`` was hidden or its window covered, since the view last
@@ -175,6 +183,7 @@ import UIKit
         var progress: TerminalProgress?
         var program: String?
         var size: Terminal.Size?
+        var localAddresses: [URL] = []
     }
 
     /// A read can finish after the app releases the client.
@@ -194,6 +203,7 @@ import UIKit
                 if client.progress != metadata.progress { client.progress = metadata.progress }
                 if client.program != metadata.program { client.program = metadata.program }
                 if client.size != metadata.size { client.size = metadata.size }
+                if client.localAddresses != metadata.localAddresses { client.localAddresses = metadata.localAddresses }
                 if client.status != status { client.status = status }
             }
             // Like a copy, a bell, a notification or a command happened whether or not a later status overtook it.

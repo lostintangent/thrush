@@ -384,3 +384,57 @@ private func link(_ uri: String) -> Terminal.Link { Terminal.Link(id: nil, uri: 
     #expect(long.unicodeScalars.count == 160 && long.hasPrefix("https://example.com/aa") && long.hasSuffix("aa/end"))
     #expect(long.contains("a…a"))
 }
+
+@Test func aLocalAddressIsAWebPageOnTheShellsComputer() {
+    for (uri, address) in [("http://localhost:5173/", "http://localhost:5173/"),
+                           ("HTTP://LocalHost:3000", "HTTP://LocalHost:3000"),
+                           ("https://app.localhost:8443/x?y#z", "https://app.localhost:8443/x?y#z"),
+                           ("http://127.0.0.1:8000/", "http://127.0.0.1:8000/"), ("http://[::1]:4000", "http://[::1]:4000"),
+                           ("http://0.0.0.0:8000/a", "http://localhost:8000/a"),
+                           ("http://[::]:8000/", "http://localhost:8000/")] {
+        #expect(link(uri).localAddress == address, "\(uri)")
+    }
+    for uri in ["http://192.168.1.20:3000", "https://example.com", "http://localhost.example.com/", "http://127.evil.com/",
+                "http://127.1/", "https://user@localhost/", "ssh://localhost", "file://localhost/tmp", "localhost:3000"] {
+        #expect(link(uri).localAddress == nil, "\(uri)")
+    }
+}
+
+@Test func localAddressesListWhatProgramsPrintNewestFirstAndOutlastTheScreen() {
+    var terminal = Terminal(size: .init(columns: 80, rows: 12))
+    var addresses = LocalAddresses()
+    func print(_ text: String) {
+        _ = terminal.write(text.utf8)
+        addresses.read(terminal)
+    }
+    let vite = "\r\n  \(esc)[32m\(esc)[1mVITE\(esc)[22m v5.4.10\(esc)[39m  "
+        + "\(esc)[2mready in \(esc)[0m\(esc)[1m312\(esc)[22m ms\r\n\r\n"
+        + "  \(esc)[32m➜\(esc)[39m  \(esc)[1mLocal\(esc)[22m:   "
+        + "\(esc)[36mhttp://localhost:\(esc)[1m5173\(esc)[22m/\(esc)[39m\r\n"
+        + "  \(esc)[32m➜\(esc)[39m  \(esc)[1mNetwork\(esc)[22m: "
+        + "\(esc)[2muse \(esc)[22m\(esc)[1m--host\(esc)[22m\(esc)[2m to expose\(esc)[22m\r\n"
+    let next = "   \(esc)[1m\(esc)[38;2;173;127;168m▲ Next.js 15.0.3\(esc)[39m\(esc)[22m\r\n"
+        + "   - Local:        http://localhost:3000\r\n   - Network:      http://192.168.1.20:3000\r\n\r\n"
+        + " \(esc)[32m\(esc)[1m✓\(esc)[22m\(esc)[39m Ready in 1201ms\r\n"
+    print(vite)
+    #expect(addresses.addresses == ["http://localhost:5173/"])
+    print(next)
+    #expect(addresses.addresses == ["http://localhost:3000", "http://localhost:5173/"])
+    // What's already listed stays put while other rows change and the screen scrolls or clears.
+    print("\(esc)[1;1Hupdated\r\n\n\n\n\n\n\n\n\n\n\n\n")
+    print("\(esc)[H\(esc)[2J\(esc)[3J")
+    #expect(addresses.addresses == ["http://localhost:3000", "http://localhost:5173/"])
+    print(vite)
+    #expect(addresses.addresses == ["http://localhost:5173/", "http://localhost:3000"])
+    // A program's link counts by where it goes, whatever its text says, and the lower of two rows printed later.
+    print("Serving HTTP on :: port 8000 (http://[::]:8000/) ...\r\n"
+        + "\(open("http://127.0.0.1:4000/docs"))Open the docs\(close)\r\n")
+    #expect(addresses.addresses == ["http://127.0.0.1:4000/docs", "http://localhost:8000/", "http://localhost:5173/",
+                                    "http://localhost:3000"])
+    // Leaving the alternate screen brings back rows that didn't change, which aren't printed again.
+    print("\(esc)[?1049h\(esc)[Hhttp://localhost:9000")
+    print("\(esc)[?1049l$ ")
+    #expect(addresses.addresses.first == "http://localhost:9000")
+    for port in 1...8 { print("http://localhost:\(port)\r\n") }
+    #expect(addresses.addresses == (1...8).reversed().map { "http://localhost:\($0)" })
+}
