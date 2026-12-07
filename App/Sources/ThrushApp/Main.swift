@@ -8,6 +8,7 @@ enum Main {
         if CommandLine.arguments.contains(Server.argument) {
             Server.serve()
         } else {
+            MotionRun.installIfRequested()
             ThrushApp.main()
         }
     }
