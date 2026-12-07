@@ -99,14 +99,14 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - WebKit, with back, forward, reload and the address in the toolbar, out of the way until the pointer reaches it, and the Web Inspector one shortcut away.
 - It browses as Safari does. Sites see Safari, sign-ins last across quits and restarts, a link that opens a window opens a tab beside its page, and a sign-in window opens over its page and closes when it's done.
 - Downloads go to the Downloads folder, a site asks before it uses the camera, microphone or location, video plays full screen, and protected music and video play.
-- A terminal opens a link on ⌘-click. `localhost` links and addresses open in a web tab of the same window. Other links open in the default browser, and ⇧⌘-click opens them in a web tab instead.
+- A terminal opens a link on ⌘-click, in a web tab of the same window. ⇧⌘-click opens it in the default browser instead.
 - A web tab beside the terminal that serves it reloads on demand, without taking focus from the terminal.
 
 ### The app
 
 - One app, signed and notarized, attached to each Thrush release on GitHub, that updates itself from those releases.
 - A hotkey quick terminal that drops from the top of the screen, from a menu bar item.
-- A command palette (⇧⌘P) for every action, open tab and recent folder.
+- A command palette (⇧⌘P) for every action, open tab, and favorite or recent folder.
 - Settings in a native settings window, saved like any Mac app's.
 - New Thrush Tab Here in Finder's Services menu, and folders dropped on the Dock icon open in a new tab.
 - Full VoiceOver, keyboard navigation and Dynamic Type for the chrome.

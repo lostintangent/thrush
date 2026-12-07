@@ -99,7 +99,7 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 
 **A local address.** When a terminal in the selected tab prints an address on this Mac, such as a dev server's `http://localhost:5173/`, the strip's trailing end offers it as a glass button with `globe` and the host and port. A click opens it in a tab beside the terminal and an Option-click opens it in a split. The button leaves once the page is open or the server stops answering, and it shows the globe alone when the row is short of room.
 
-**A tab's menu** has New Tab After, Split Right, Split Down, Pin Tab, Tab Color, Move Tab to New Window, Close Tab and Close Other Tabs.
+**A tab's menu** has New Tab After, Split Right, Split Down, Pin Tab, Tab Color, Add to Favorites, Move Tab to New Window, Close Tab and Close Other Tabs.
 
 ## Tabs in motion
 
@@ -133,7 +133,9 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 
 ![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload. The page runs up under the strip.](web.png)
 
-A page has no second row either, and its tab is a tab like any other, with the page's icon and title. What the page needs sits at the strip's trailing end in one glass capsule, up to 268 pt wide: back and forward, the favicon and the address's host, and reload. While the page loads, reload becomes stop and a 2 pt line in the accent color fills along the capsule's bottom edge. When the row is short of room the capsule drops the address and keeps its three buttons. It fades in over 0.15 s as a page is selected and out as a terminal is, and no tab moves for it. A two-finger swipe goes back and forward, as in Safari.
+A page has no second row either, and its tab is a tab like any other, with the page's icon and title. What the page needs sits at the strip's trailing end in one glass capsule, up to 268 pt wide: back and forward, the favicon and the address's host, and reload. When the row is short of room the capsule drops the address and keeps its three buttons. A two-finger swipe goes back and forward, as in Safari.
+
+The capsule stays out of the way, so over a page the strip shows only its tabs. It fades in over 0.15 s when the pointer enters the strip's row, and fades out 0.5 s after the pointer leaves, so passing through on the way to a tab doesn't flicker it. It also shows while the page loads, with reload turned to stop and a 2 pt line in the accent color filling along its bottom edge, so a click on a link always answers. No tab moves for it, and with Reduce Motion it still fades. VoiceOver and Full Keyboard Access reach its buttons whether it shows or not, and it shows while one of them has the keyboard. In a tab of several splits it belongs to the focused split, so it acts on the page that has the keyboard, and the pointer over another split changes nothing.
 
 The page fills the window and scrolls under the strip, with the system's scroll edge effect keeping the tabs readable over it. At rest its content starts below the strip.
 
@@ -149,10 +151,12 @@ A local address that doesn't answer yet is common, since the page often opens be
 
 - For a page the field holds the page's full address, selected. Return loads there.
 - For a terminal the field starts empty and the terminal's cursor goes hollow. Return opens a tab beside it: a page for an address, a terminal in that folder for a folder, and a terminal running it for a command. ⌥Return opens the same in a split.
-- A glass list hangs under the field and filters as you type: addresses this window's terminals printed, then recent pages, then folders, which complete as paths do in Go to Folder. Up and Down move through it and the field completes inline.
+- A glass list hangs under the field and filters as you type: your favorites, then addresses this window's terminals printed, then recent pages and folders, the latest first. Folders complete as paths do in Go to Folder. With nothing typed it lists your favorites and the five pages and folders opened last. Up and Down move through it and the field completes inline.
+- A favorite is a page or a folder you keep. Each row has a star at its trailing end, filled for a favorite and shown for the rest on the selected row or under the pointer. A click on the star keeps the row as a favorite or lets it go. A tab's menu does the same for its page or folder, with Add to Favorites or Remove from Favorites.
+- Recents are the last 50 pages and folders opened in any window, kept across launches. Clear Recents, in the File menu and the palette, forgets them and keeps your favorites.
 - Esc closes the field and gives the keyboard back.
 
-Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location and recent folders. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
+Holding New Tab, or a secondary click on it, shows a menu with New Terminal Tab, Open Location, your favorites and the five pages and folders opened last. New Tab stays one circle with no chevron, as a Mac toolbar button with a menu does, and its tooltip, “New Tab. Hold for more”, tells people the menu is there.
 
 The field grows from the trailing edge with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. No tab moves for it. If the row lacks room, the tabs it would cover fade out while it's open. With Reduce Motion it fades in at full width.
 
@@ -322,7 +326,7 @@ The quick terminal is one shell that's a keystroke away from any app. It's a she
 
 ## The command palette
 
-⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a recent folder.
+⇧⌘P opens a panel of regular glass over the window that runs every action, goes to any open tab and opens a favorite or recent folder.
 
 | Part | Size |
 | --- | --- |
@@ -382,7 +386,7 @@ An update never interrupts. The app looks at Thrush's releases when it opens and
 | --- | --- |
 | New Thrush Tab Here, in Finder's Services menu for a folder or a file | A tab opens in the folder, or in the file's folder, in the window used last, and Thrush comes forward. With no window open, one opens. |
 | Folders dropped on the Dock icon | The same, with a tab for each and the last one selected. Nothing dropped is ever run. |
-| The Dock icon's menu | New Window and New Tab, then the recent folders New Tab's menu lists |
+| The Dock icon's menu | New Window and New Tab, then the favorites and recents New Tab's menu lists |
 
 The tab arrives as any new tab does, at the end of the capsule. The Dock icon's badge is [the count of marked tabs](#notifications).
 
