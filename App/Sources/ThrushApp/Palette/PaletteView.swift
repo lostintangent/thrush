@@ -109,6 +109,8 @@ private struct Rows: View {
                                 .onTapGesture {
                                     palette.act(row, option: NSEvent.modifierFlags.contains(.option))
                                 }
+                                // VoiceOver and Full Keyboard Access press a row as a click does.
+                                .accessibilityAction { palette.act(row) }
                         }
                     }
                 }
@@ -241,6 +243,7 @@ private struct Field: NSViewRepresentable {
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.delegate = context.coordinator
+        field.setAccessibilityLabel(Palette.command)
         palette.field = field
         return field
     }
