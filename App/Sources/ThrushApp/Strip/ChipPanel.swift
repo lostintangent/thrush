@@ -58,7 +58,7 @@ import SwiftUI
         pickUps += 1
         let reduces = Motion.reducesMotion
         let scale = split == nil && !reduces ? Self.lift : 1
-        size = split == nil ? CGSize(width: from.width / scale, height: StripMotion.tabHeight) : Self.splitSize
+        size = split == nil ? CGSize(width: from.width / scale, height: from.height / scale) : Self.splitSize
         let chip = split == nil ? from
             : CGRect(x: pointer.x - size.width / 2, y: pointer.y - size.height / 2, width: size.width,
                      height: size.height)
