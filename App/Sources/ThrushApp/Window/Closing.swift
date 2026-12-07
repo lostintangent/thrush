@@ -36,6 +36,8 @@ extension WindowController {
         if let quick = workspace.quickTerminal { splits.append(quick) }
         let programs = splits.compactMap(\.program)
         guard !programs.isEmpty else { return close() }
+        // A sheet that's up already answers for the window, this one included when ⌥⌘Q is pressed again.
+        guard window?.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Quit and close every terminal?"
         alert.informativeText = running(programs) + " Closing ends them, and nothing brings them back."
@@ -53,7 +55,7 @@ extension WindowController {
             escape.map(NSEvent.removeMonitor)
             if response == .alertSecondButtonReturn { close() }
         }
-        if let window, window.attachedSheet == nil {
+        if let window {
             alert.beginSheetModal(for: window, completionHandler: answer)
         } else {
             answer(alert.runModal())

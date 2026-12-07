@@ -113,16 +113,22 @@ import Observation
             keyboard = Self.keeper(of: window.firstResponder)
         }
         controller.cancelFocus()
-        // The last list and what was typed for it go first, so the new list starts on its own row and previews
-        // nothing else on the way.
+        // The last list puts back what it changed and goes first, with what was typed for it, so the new list starts
+        // on its own row and previews nothing else on the way.
+        let outgoing = self.list
         self.list = nil
+        outgoing?.cancel?()
         typed = ""
         selection = nil
         self.list = list
         refresh(selecting: list.selection)
         appearance.move(to: 1, on: Motion.fade(0.12))
         clock.start()
-        if let field, field.window === window { window.makeFirstResponder(field) }
+        if let field, field.window === window {
+            // A field still fading out holds the last text, which would show selected for a moment.
+            field.stringValue = ""
+            window.makeFirstResponder(field)
+        }
     }
 
     /// Closes the palette, puts back what the list changed, and gives the keyboard back.
