@@ -74,12 +74,14 @@ import AppKit
     }
 
     /// The paste in the terminal's font at 12 pt, in a box 8 lines tall that scrolls, with lines that don't wrap.
-    private static func box(showing lines: [String], fontFamily: String?) -> NSView {
+    static func box(showing lines: [String], fontFamily: String?) -> NSView {
         let font = fontFamily.flatMap { NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: 12) }
             ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
-        let inset = CGSize(width: 6, height: 5)
-        let height = (NSLayoutManager().defaultLineHeight(for: font) * 8 + inset.height * 2).rounded(.up)
-        let frame = CGRect(x: 0, y: 0, width: 360, height: height)
+        // The box shows 8 whole lines, and its margins hold the space above and below them, since a text container's
+        // inset scrolls with the text and would leave room for a sliver of the ninth line under the eighth.
+        let line = NSLayoutManager().defaultLineHeight(for: font)
+        let inset = CGSize(width: 6, height: 5), border: CGFloat = 1
+        let frame = CGRect(x: 0, y: 0, width: 360, height: line * 8 + (inset.height + border) * 2)
 
         let scroll = NSTextView.scrollableTextView()
         scroll.frame = frame
@@ -94,7 +96,7 @@ import AppKit
         // A box that took the keyboard would take Return from Cancel and scroll to its selection.
         text.isEditable = false
         text.isSelectable = false
-        text.textContainerInset = inset
+        text.textContainerInset = CGSize(width: inset.width, height: 0)
         text.isHorizontallyResizable = true
         text.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = false
@@ -104,11 +106,12 @@ import AppKit
         let box = NSBox(frame: frame)
         box.boxType = .custom
         box.cornerRadius = 6
+        box.borderWidth = border
         box.borderColor = .separatorColor
         box.fillColor = NSColor(name: nil) { appearance in
             .black.withAlphaComponent(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.18 : 0.04)
         }
-        box.contentViewMargins = .zero
+        box.contentViewMargins = CGSize(width: 0, height: inset.height)
         box.contentView = scroll
         return box
     }
