@@ -37,8 +37,8 @@ import Testing
         #expect(workspace.windows.count == 1 && workspace.mainWindow === saved && saved.id == window.id)
         #expect(saved.tabs.map(\.id) == tabs.map(\.id) && saved.selection == tabs[1].id)
         let (first, second) = (saved.tabs[0], saved.tabs[1])
-        #expect(first.isPinned && first.color == .green && first.focused.location == Location(folder))
-        #expect(!second.isPinned && second.color == nil && second.inherited == .green)
+        #expect(first.isPinned && first.chosenTint == .green && first.focused.location == Location(folder))
+        #expect(!second.isPinned && second.chosenTint == nil && second.inherited == .green)
         #expect(second.tree == tree && second.focus == terminal)
         #expect(second.splits[page]?.location?.url == address && second.splits[terminal]?.fontSizeOffset == 2)
     }

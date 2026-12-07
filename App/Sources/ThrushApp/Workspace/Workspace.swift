@@ -124,7 +124,7 @@ import Thrush
     /// Whether the tab sits with the pinned tabs at the start of the strip, as an icon.
     package var isPinned = false
     /// The tint a person chose from the tab's menu, over the one its project gives it.
-    var color: Tint?
+    var chosenTint: Tint?
     /// The tint of the tab that opened this one, which a page keeps since it has no project of its own.
     var inherited: Tint?
     /// Whether the focused split fills the tab, covering the others.
@@ -150,7 +150,7 @@ import Thrush
 
     /// The tab's hue: the one chosen for it, or its project's, or the one it took from the tab that opened it.
     var tint: Tint? {
-        if let color { return color }
+        if let chosenTint { return chosenTint }
         for split in [focused] + orderedSplits {
             if let tint = Tint.project(of: split.folder) { return tint }
         }
@@ -465,8 +465,8 @@ import Thrush
         save()
     }
 
-    func color(_ tab: Tab, _ tint: Tint?) {
-        tab.color = tint
+    func tint(_ tab: Tab, _ tint: Tint?) {
+        tab.chosenTint = tint
         save()
     }
 
@@ -808,6 +808,7 @@ import Thrush
             /// Each terminal's step from the Settings size, for those that have one.
             var fontSizeOffsets: [UUID: Double]?
             var pinned: Bool?
+            /// The tint a person chose, under the name saves have always given it.
             var color: Tint?
             var inherited: Tint?
 
@@ -843,7 +844,7 @@ import Thrush
                 }
                 return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, locations: locations,
                                  fontSizeOffsets: offsets.isEmpty ? nil : offsets, pinned: tab.isPinned ? true : nil,
-                                 color: tab.color, inherited: tab.inherited)
+                                 color: tab.chosenTint, inherited: tab.inherited)
             }, selection: window.selection)
         }, front: mainWindow?.id, favorites: favorites, recents: recents, quickTerminal: quickTerminal.map { split in
             Saved.Split(id: split.id, location: split.location?.url,
@@ -877,7 +878,7 @@ import Thrush
                     return split
                 }, focus: saved.focus)
                 tab.isPinned = saved.pinned ?? false
-                tab.color = saved.color
+                tab.chosenTint = saved.color
                 tab.inherited = saved.inherited
                 return tab
             }
