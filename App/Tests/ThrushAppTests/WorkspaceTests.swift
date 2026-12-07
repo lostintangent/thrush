@@ -89,7 +89,8 @@ import Testing
     }
 
     /// A tab dropped on a split's edge in another window brings its splits there arranged as they were, and its window
-    /// closes as its last tab leaves. A split dropped on another tab's edge leaves its own tab for that one.
+    /// closes as its last tab leaves. A split dropped on another tab's edge leaves its own tab for that one, and one
+    /// dropped on its own tab's edge moves there.
     @Test func aTabOrSplitDroppedOnAnotherTabsEdgeJoinsThatTab() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
@@ -118,6 +119,9 @@ import Testing
         workspace.move(b, from: target, onto: d, at: .left, in: beside)
         #expect(target.tree.splits == [a, c] && target.splits[b] == nil)
         #expect(beside.tree.splits == [b, d] && beside.focus == b && beside.splits[b] != nil)
+
+        workspace.move(c, from: target, onto: a, at: .up, in: target)
+        #expect(target.tree.splits == [c, a] && target.focus == c)
         await workspace.saved()
     }
 

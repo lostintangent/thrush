@@ -114,12 +114,7 @@ import SwiftUI
             target.motion(of: over).landSlab()
             if let split {
                 withAnimation(.easeOut(duration: 0.1)) { source.motion(of: tab).held = nil }
-                if over === tab {
-                    tab.move(split.id, onto: id, at: edge)
-                    Workspace.shared.save()
-                } else {
-                    Workspace.shared.move(split.id, from: tab, onto: id, at: edge, in: over)
-                }
+                Workspace.shared.move(split.id, from: tab, onto: id, at: edge, in: over)
             } else {
                 Workspace.shared.move(tab, from: source.model, onto: id, at: edge, in: over)
             }
@@ -128,17 +123,14 @@ import SwiftUI
             guard let window = source.window else { return cancel() }
             isDone = true
             let (tab, split, source) = (tab, split, source)
-            if let split {
-                return chip.open(splitSize) { frame in
+            chip.open(split == nil ? window.frame.size : splitSize) { frame in
+                if let split {
                     source.motion(of: tab).held = nil
                     Workspace.shared.moveToNewWindow(split.id, from: tab, frame: frame)
-                }
-            }
-            // A window's only tab takes its window along, which opens where the tab was dropped.
-            chip.open(window.frame.size) { frame in
-                if source.model.tabs.count > 1 {
+                } else if source.model.tabs.count > 1 {
                     Workspace.shared.moveToNewWindow(tab, from: source.model, frame: frame)
                 } else {
+                    // A window's only tab takes its window along, which opens where the tab was dropped.
                     window.setFrame(frame, display: false)
                     _ = source.strip.putBack(at: nil)
                     source.strip.settled(tab.id)
@@ -185,19 +177,21 @@ import SwiftUI
                                bounds: CGRect(origin: .zero, size: size))
     }
 
-    /// Where the split in hand's handle is in its window.
-    private var handle: CGRect? {
-        guard let split, let canvas = source.motion(of: tab).canvases.first(where: { $0.id == split.id }) else {
-            return nil
-        }
-        return SplitsView.handle(on: canvas.frame.target)
+    /// Where the split in hand is in its window.
+    private var splitFrame: CGRect? {
+        split.flatMap { split in source.motion(of: tab).canvases.first { $0.id == split.id }?.frame.target }
     }
 
-    /// The size of a window for the split in hand: the split's, with a strip of its own.
+    /// Where the split in hand's handle is in its window.
+    private var handle: CGRect? { splitFrame.map(SplitsView.handle(on:)) }
+
+    /// The size of a window for the split in hand: the split's, with a strip of its own, and never smaller than a
+    /// window can be.
     private var splitSize: CGSize {
-        let frame = split.flatMap { split in source.motion(of: tab).canvases.first { $0.id == split.id } }
-            .map { SplitsView.belowStrip($0.frame.target) } ?? .zero
-        return CGSize(width: max(frame.width, 420), height: max(frame.height + StripMotion.height, 200))
+        let frame = splitFrame.map(SplitsView.belowStrip) ?? .zero
+        let least = source.window?.minSize ?? .zero
+        return CGSize(width: max(frame.width, least.width),
+                      height: max(frame.height + StripMotion.height, least.height))
     }
 
     private func putBack(at index: Int?) {

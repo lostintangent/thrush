@@ -435,10 +435,15 @@ import Thrush
 
     /// Opens a window with one terminal, in `folder` when there is one.
     func newWindow(in folder: URL? = nil) {
-        let window = Window(tabs: [Tab(terminal(in: folder))])
+        newWindow(with: Tab(terminal(in: folder)))
+    }
+
+    /// Opens a window holding `tab`, which fills `frame` on the screen when there is one.
+    private func newWindow(with tab: Tab, frame: CGRect? = nil) {
+        let window = Window(tabs: [tab])
         windows.append(window)
         save()
-        show(window)
+        show(window, frame: frame)
     }
 
     /// Opens a terminal at the end of the strip in the selected tab's folder, or right after `tab` in its folder, as
@@ -486,10 +491,7 @@ import Thrush
     /// this one.
     func moveToNewWindow(_ tab: Tab, from window: Window, frame: CGRect? = nil) {
         guard window.tabs.count > 1, window.remove(tab) != nil else { return }
-        let new = Window(tabs: [tab])
-        windows.append(new)
-        save()
-        show(new, frame: frame)
+        newWindow(with: tab, frame: frame)
     }
 
     /// Moves a tab into another window's strip at `index` and selects it there. A window whose last tab leaves closes,
@@ -509,10 +511,14 @@ import Thrush
         save()
     }
 
-    /// Moves a split out of its tab onto the edge of a split in another tab, as dropping it there by its handle does.
+    /// Moves a split onto the edge of a split in its own tab or another, as dropping it there by its handle does.
     func move(_ id: UUID, from tab: Tab, onto split: UUID, at edge: SplitTree.Direction, in target: Tab) {
-        guard tab !== target, target.tree.contains(split), let moved = tab.remove(id) else { return }
-        target.take(Tab(moved), onto: split, at: edge)
+        guard target.tree.contains(split) else { return }
+        if tab === target {
+            tab.move(id, onto: split, at: edge)
+        } else if let moved = tab.remove(id) {
+            target.take(Tab(moved), onto: split, at: edge)
+        }
         save()
     }
 
@@ -552,10 +558,7 @@ import Thrush
     /// every window does.
     func moveToNewWindow(_ id: UUID, from tab: Tab, frame: CGRect) {
         guard let split = tab.remove(id) else { return }
-        let new = Window(tabs: [Self.tab(holding: split, from: tab)])
-        windows.append(new)
-        save()
-        show(new, frame: frame)
+        newWindow(with: Self.tab(holding: split, from: tab), frame: frame)
     }
 
     /// A tab for a split that leaves another, where a page keeps the tint it had, since it has no project of its own.
