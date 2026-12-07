@@ -262,6 +262,18 @@ struct SplitTreeTests {
         #expect(tree.frames(in: bounds, spacing: 1).splits[b]?.height == 50)
     }
 
+    @Test func theSplitsAlongTheTopKeepTheirFloorBelowWhatCoversThem() {
+        var tree = SplitTree(a)
+        tree.insert(c, beside: a, on: .vertical)
+        tree.insert(b, beside: a, on: .horizontal)
+        let row = SplitTree.Divider(axis: .vertical, next: c)
+        tree.move(row, by: -1000, in: bounds, spacing: 1, minimum: 50, covered: 52)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[a]?.height == 102)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[b]?.height == 102)
+        tree.move(row, by: 1000, in: bounds, spacing: 1, minimum: 50, covered: 52)
+        #expect(tree.frames(in: bounds, spacing: 1).splits[c]?.height == 50)
+    }
+
     @MainActor @Test func theFocusFollowsTheKeyboardIntoTheSelectedTabsSplits() async throws {
         func terminal(_ id: UUID) -> Split {
             Split(id: id, content: .terminal(TerminalSession(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))

@@ -17,7 +17,7 @@ struct SplitsView: View {
     static let snap: CGFloat = 8
 
     /// The least width or height a divider leaves a split, which is 20 columns or 4 rows of the default font with the
-    /// grid's padding.
+    /// grid's padding. A split along the top keeps its rows below the strip.
     static func minimum(on axis: SplitTree.Axis) -> CGFloat {
         switch axis {
         case .horizontal: ceil(20 * columnWidth) + 24
@@ -122,7 +122,8 @@ struct SplitsView: View {
                         .zIndex(4)
                         .allowsHitTesting(false)
                         .transition(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                                    ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
+                                    ? .opacity.animation(.easeInOut(duration: 0.15))
+                                    : .opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -151,7 +152,7 @@ struct SplitsView: View {
                 var held = resize ?? Resize(dividers: dividers, start: tab.tree)
                 let snap = NSEvent.modifierFlags.contains(.command) ? 0 : Self.snap
                 tab.resize(held.dividers, from: held.start, by: drag.translation, in: bounds, spacing: Self.spacing,
-                           minimum: Self.minimum, snap: snap)
+                           minimum: Self.minimum, covered: StripMotion.height, snap: snap)
                 let snapped = snap > 0 ? Set(held.dividers.filter(tab.tree.halves)) : []
                 if !snapped.isSubset(of: held.snapped) {
                     NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)

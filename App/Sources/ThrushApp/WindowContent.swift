@@ -21,7 +21,8 @@ struct WindowContent: View {
                         // shows. Without one, each change of opacity moves them into or out of a container, and
                         // every move lays out the window again.
                         .compositingGroup()
-                        .opacity(isSelected ? 1 : 0)
+                        // The canvas changes in the frame the selection does, even inside a motion's animation.
+                        .animation(nil) { $0.opacity(isSelected ? 1 : 0) }
                         .allowsHitTesting(isSelected)
                         .accessibilityHidden(!isSelected)
                         .zIndex(isSelected ? 1 : 0)

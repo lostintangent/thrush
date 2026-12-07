@@ -74,6 +74,8 @@ import XCTest
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         app.typeText("/tmp")
         XCTAssertEqual(field.value as? String, "/tmp", "⌘L's field should take the keyboard.")
+        // The field covers the last tab and New Tab, which fade out while it's open.
+        save("field-over-tabs")
         app.typeText("\n")
         let fourth = run("echo four", notIn: [first, second, third])
         app.typeText("pwd\n")

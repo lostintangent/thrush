@@ -141,8 +141,7 @@ struct WorkspaceCommands: Commands {
     /// Fills the tab with its focused split, whose dividers travel to the tab's edges over the others.
     private func zoom() {
         guard let tab = window?.selectedTab, tab.splits.count > 1 else { return }
-        let reduces = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        withAnimation(reduces ? nil : Motion.animation(Motion.settle)) { tab.isZoomed.toggle() }
+        withAnimation(Motion.animation(Motion.settle)) { tab.isZoomed.toggle() }
     }
 
     /// ⌘1 through ⌘8 show those tabs, and ⌘9 shows the last, as in Safari.

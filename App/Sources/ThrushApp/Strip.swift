@@ -138,6 +138,7 @@ private struct TabRow: View {
             .background { if isHovered && !isSelected { Capsule().fill(.primary.opacity(0.07)) } }
             .clipShape(Capsule())
             .opacity(row.ink.value * (motion.lifted == row.id ? 0 : 1))
+            .animation(.easeInOut(duration: 0.15)) { $0.opacity(motion.isUnderField(motion.frame(of: row)) ? 0 : 1) }
             .offset(x: row.x.value)
     }
 }
@@ -324,6 +325,7 @@ private struct NewTabButton: View {
     let motion: StripMotion
 
     var body: some View {
+        let isCovered = motion.isUnderField(motion.newTabFrame)
         Menu {
             items
         } label: {
@@ -343,6 +345,8 @@ private struct NewTabButton: View {
         .accessibilityLabel("New Tab")
         .help("New Tab. Hold for more")
         .contextMenu { items }
+        .animation(.easeInOut(duration: 0.15)) { $0.opacity(isCovered ? 0 : 1) }
+        .allowsHitTesting(!isCovered)
         .offset(x: motion.newTabX, y: StripMotion.capsuleY)
     }
 
@@ -449,13 +453,32 @@ private struct LocationField: View {
     let window: Window
     let motion: StripMotion
     let controller: WindowController
+    @State private var width: CGFloat
+
+    init(window: Window, motion: StripMotion, controller: WindowController) {
+        self.window = window
+        self.motion = motion
+        self.controller = controller
+        // It grows from the trailing end's controls, or from a circle where there are none. With Reduce Motion it
+        // only fades in, at its own width.
+        let reduces = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        _width = State(initialValue: reduces ? StripMotion.fieldWidth
+                                             : max(StripMotion.capsuleHeight, motion.trailingFrame.width))
+    }
 
     var body: some View {
-        Field(text: address, open: open, close: close)
-            .padding(.horizontal, 13)
-            .frame(width: 300, height: StripMotion.capsuleHeight)
-            .surface(Capsule())
-            .overlay(Capsule().stroke(Color.accentColor.opacity(0.75), lineWidth: 3).padding(-1.5))
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Field(text: address, open: open, close: close)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: width, height: StripMotion.capsuleHeight, alignment: .leading)
+        .clipShape(Capsule())
+        .surface(Capsule())
+        .overlay(Capsule().stroke(Color.accentColor.opacity(0.75), lineWidth: 3).padding(-1.5))
+        .onAppear { withAnimation(Motion.animation(Motion.glide)) { width = StripMotion.fieldWidth } }
     }
 
     /// The field's text. It takes the keyboard as it lands in the window, with its text selected. It opens what it holds
@@ -671,6 +694,7 @@ private struct StripControl: NSViewRepresentable {
                 closing = nil
                 if let row = motion.rows.first(where: { $0.id == id && !$0.isClosing }),
                    motion.closeFrame(of: row).contains(point) {
+                    motion.holdForClose()
                     Workspace.shared.close(row.tab, in: model)
                 }
                 return

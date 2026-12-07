@@ -147,20 +147,22 @@ struct SplitTree: Equatable, Codable, Sendable {
                after: edge == .right || edge == .down)
     }
 
-    /// Moves a divider `distance` points from where it is in `bounds`, keeping each split at least `minimum` long. A
-    /// divider that lands within `snap` points of halving the two splits beside it halves them.
+    /// Moves a divider `distance` points from where it is in `bounds`, keeping each split at least `minimum` long, and
+    /// a split along the top `covered` points taller still, for what covers the top of `bounds`. A divider that lands
+    /// within `snap` points of halving the two splits beside it halves them.
     mutating func move(_ divider: Divider, by distance: CGFloat, in bounds: CGRect, spacing: CGFloat, minimum: CGFloat,
-                       snap: CGFloat = 0) {
-        root = root.moving(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum, snap: snap)
+                       covered: CGFloat = 0, snap: CGFloat = 0) {
+        root = root.moving(divider, by: distance, in: bounds, spacing: spacing, minimum: minimum, covered: covered,
+                           snap: snap)
     }
 
     /// Moves each divider by the translation along its own axis, as a drag where dividers meet does, each holding at an
     /// even division on its own.
     mutating func move(_ dividers: [Divider], by translation: CGSize, in bounds: CGRect, spacing: CGFloat,
-                       minimum: (Axis) -> CGFloat, snap: CGFloat = 0) {
+                       minimum: (Axis) -> CGFloat, covered: CGFloat = 0, snap: CGFloat = 0) {
         for divider in dividers {
             move(divider, by: divider.axis == .horizontal ? translation.width : translation.height, in: bounds,
-                 spacing: spacing, minimum: minimum(divider.axis), snap: snap)
+                 spacing: spacing, minimum: minimum(divider.axis), covered: covered, snap: snap)
         }
     }
 
@@ -277,26 +279,31 @@ extension SplitTree.Node {
         }
     }
 
+    /// Moves a divider in the tree that fills `rect`, `covered` being how far the top of `rect` is covered.
     fileprivate func moving(_ divider: SplitTree.Divider, by distance: CGFloat, in rect: CGRect, spacing: CGFloat,
-                            minimum: CGFloat, snap: CGFloat) -> Self {
+                            minimum: CGFloat, covered: CGFloat, snap: CGFloat) -> Self {
         guard case .stack(let axis, var parts) = self else { return self }
         if axis == divider.axis, let next = parts.firstIndex(where: { $0.node.splits.first == divider.next }), next > 0 {
             let length = rect.length(on: axis) - spacing * CGFloat(parts.count - 1)
             guard length > 0 else { return self }
             let pair = parts[next - 1].share + parts[next].share
-            let leadingLeast = min(parts[next - 1].node.minimumLength(on: axis, minimum, spacing) / length, pair / 2)
-            let trailingLeast = min(parts[next].node.minimumLength(on: axis, minimum, spacing) / length, pair / 2)
-            var leading = min(max(parts[next - 1].share + distance / length, leadingLeast), pair - trailingLeast)
+            func least(_ index: Int) -> Double {
+                let covered = Self.covered(covered, part: index, of: axis)
+                return min(parts[index].node.minimumLength(on: axis, minimum, spacing, covered: covered) / length,
+                           pair / 2)
+            }
+            var leading = min(max(parts[next - 1].share + distance / length, least(next - 1)), pair - least(next))
             if abs(leading - pair / 2) * length <= snap { leading = pair / 2 }
             parts[next - 1].share = leading
             parts[next].share = pair - leading
             return .stack(axis, parts)
         }
         let rects = SplitTree.rects(of: parts, on: axis, in: rect, spacing: spacing)
-        return .stack(axis, zip(parts, rects).map { part, rect in
-            SplitTree.Part(node: part.node.moving(divider, by: distance, in: rect, spacing: spacing, minimum: minimum,
-                                                  snap: snap),
-                           share: part.share)
+        return .stack(axis, parts.indices.map { index in
+            let covered = Self.covered(covered, part: index, of: axis)
+            let node = parts[index].node.moving(divider, by: distance, in: rects[index], spacing: spacing,
+                                                minimum: minimum, covered: covered, snap: snap)
+            return SplitTree.Part(node: node, share: parts[index].share)
         })
     }
 
@@ -333,15 +340,26 @@ extension SplitTree.Node {
         return .stack(axis, parts.map { SplitTree.Part(node: $0.node.evening(divider), share: $0.share) })
     }
 
-    /// The least length this tree can take on `axis` with each split at least `minimum` long.
-    private func minimumLength(on axis: SplitTree.Axis, _ minimum: CGFloat, _ spacing: CGFloat) -> CGFloat {
+    /// The least length this tree can take on `axis` with each split at least `minimum` long, and those along a top
+    /// covered `covered` points taller still.
+    private func minimumLength(on axis: SplitTree.Axis, _ minimum: CGFloat, _ spacing: CGFloat,
+                               covered: CGFloat) -> CGFloat {
         switch self {
-        case .split: minimum
+        case .split: minimum + (axis == .vertical ? covered : 0)
         case .stack(let own, let parts) where own == axis:
-            parts.reduce(spacing * CGFloat(parts.count - 1)) { $0 + $1.node.minimumLength(on: axis, minimum, spacing) }
+            parts.indices.reduce(spacing * CGFloat(parts.count - 1)) {
+                $0 + parts[$1].node.minimumLength(on: axis, minimum, spacing,
+                                                  covered: Self.covered(covered, part: $1, of: own))
+            }
         case .stack(_, let parts):
-            parts.map { $0.node.minimumLength(on: axis, minimum, spacing) }.max() ?? minimum
+            parts.map { $0.node.minimumLength(on: axis, minimum, spacing, covered: covered) }.max() ?? minimum
         }
+    }
+
+    /// How far the top of a stack's part is covered when the top of the stack is covered `covered` points. Only the
+    /// first of a column's parts lies along its top.
+    private static func covered(_ covered: CGFloat, part index: Int, of axis: SplitTree.Axis) -> CGFloat {
+        axis == .vertical && index > 0 ? 0 : covered
     }
 
     fileprivate func place(in rect: CGRect, spacing: CGFloat, into frames: inout SplitTree.Frames) {

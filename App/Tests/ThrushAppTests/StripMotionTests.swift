@@ -49,6 +49,39 @@ import Thrush
         #expect(strip.row(at: start)?.id == tabs[0].id)
     }
 
+    @Test func onlyAClickOnACloseButtonKeepsTheTabsTheirSize() throws {
+        let (window, tabs) = Self.window(tabs: 6)
+        let strip = StripMotion()
+        strip.sync(window, width: 700)
+        func width(_ tab: Tab) throws -> Double { try #require(strip.rows.first { $0.id == tab.id }).width.target }
+        let start = try width(tabs[5])
+        let frame = strip.frame(of: strip.rows[5])
+        strip.pointerMoved(to: CGPoint(x: frame.midX, y: frame.midY))
+
+        _ = window.remove(tabs[0])
+        strip.sync(window, width: 700)
+        let grown = try width(tabs[5])
+        #expect(grown > start)
+
+        strip.holdForClose()
+        _ = window.remove(tabs[1])
+        strip.sync(window, width: 700)
+        #expect(try width(tabs[5]) == grown)
+    }
+
+    @Test func theLocationFieldHidesTheTabsItCovers() throws {
+        let (window, tabs) = Self.window(tabs: 4)
+        let strip = StripMotion()
+        strip.sync(window, width: 900)
+        let last = strip.frame(of: strip.rows[3]), before = strip.frame(of: strip.rows[2])
+        strip.isLocating = true
+        #expect(strip.row(at: CGPoint(x: last.minX + 1, y: last.midY)) == nil)
+        #expect(strip.row(at: CGPoint(x: before.midX, y: before.midY))?.id == tabs[2].id)
+        #expect(strip.isUnderField(strip.newTabFrame))
+        strip.isLocating = false
+        #expect(strip.row(at: CGPoint(x: last.minX + 1, y: last.midY))?.id == tabs[3].id)
+    }
+
     @Test func choosingAnotherTabClosesTheLocationField() {
         let (window, tabs) = Self.window(tabs: 2)
         let strip = StripMotion()

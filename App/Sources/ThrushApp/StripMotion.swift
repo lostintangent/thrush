@@ -28,6 +28,8 @@ import SwiftUI
     static let newTabSize: CGFloat = 36
     /// The row's end the tabs never enter, which holds what the selected tab offers.
     static let trailing: CGFloat = 128
+    /// The location field's width at the trailing end.
+    static let fieldWidth: CGFloat = 300
     /// How far a pressed tab travels before it lifts.
     static let liftDistance: CGFloat = 4
 
@@ -76,13 +78,13 @@ import SwiftUI
     /// closes it.
     var isLocating = false
     /// Where SwiftUI put the trailing end's controls, which take their own clicks.
-    var trailingFrame = CGRect.zero
+    @ObservationIgnored var trailingFrame = CGRect.zero
 
     @ObservationIgnored private var pointer: CGPoint?
     /// Set when a tab arrives until the pointer moves, so a second click on New Tab can't close the new tab.
     @ObservationIgnored private var quiet = false
-    /// Set by a close while the pointer is on the strip, which keeps every tab and the capsule their size until it
-    /// leaves, so the next tab's close button slides under it.
+    /// Set by a click on a close button, which keeps every tab and the capsule their size until the pointer leaves the
+    /// strip, so the next tab's close button slides under it.
     @ObservationIgnored private var holds = false
     @ObservationIgnored private var heldWidth: Double?
     @ObservationIgnored private var release: Task<Void, Never>?
@@ -135,7 +137,16 @@ import SwiftUI
     func row(at point: CGPoint) -> Row? {
         let visible = capsuleFrame.insetBy(dx: Self.inset, dy: 0)
         guard visible.contains(point) else { return nil }
-        return rows.first { !$0.isClosing && frame(of: $0).minX <= point.x && point.x < frame(of: $0).maxX }
+        return rows.first {
+            let frame = frame(of: $0)
+            return !$0.isClosing && frame.minX <= point.x && point.x < frame.maxX && !isUnderField(frame)
+        }
+    }
+
+    /// Whether the open location field covers part of a frame in the strip. What it covers fades out while it's open
+    /// and takes no clicks.
+    func isUnderField(_ frame: CGRect) -> Bool {
+        isLocating && frame.maxX > width - Self.spacing - Self.fieldWidth
     }
 
     /// Where a tab's close button takes clicks, around the icon it replaces.
@@ -165,10 +176,6 @@ import SwiftUI
         var changed = false
         let live = Set(window.tabs.map(\.id))
         for row in rows where !row.isClosing && !live.contains(row.id) {
-            if isPointerOnStrip, !holds {
-                holds = true
-                heldWidth = rows.first { !$0.isPinned && !$0.isClosing }?.width.target
-            }
             row.isClosing = true
             row.ink.move(to: 0, on: Motion.fade(reduces ? 0.15 : 0.1))
             if reduces { row.fadeWidth = row.width.value }
@@ -296,6 +303,14 @@ import SwiftUI
     private var isPointerOnStrip: Bool {
         guard let pointer else { return false }
         return pointer.y >= 0 && pointer.y <= Self.height
+    }
+
+    /// Keeps every tab and the capsule their size until the pointer leaves the strip, for a click on a close button.
+    /// A close by any other means, such as ⌘W, lets the rest close up at once.
+    func holdForClose() {
+        guard !holds else { return }
+        holds = true
+        heldWidth = rows.first { !$0.isPinned && !$0.isClosing }?.width.target
     }
 
     /// Follows the pointer over the strip, or nil once it leaves.
