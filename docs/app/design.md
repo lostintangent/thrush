@@ -254,9 +254,9 @@ Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider m
 
 A split is never narrower than 20 columns or shorter than 4 rows, counted below the strip, and a divider stops there.
 
-![A tab of three splits. In Dark the pointer is on the divider beside Vim, which shows as a gray line 2 pt wide down the window. In Light the pointer is four arrows where the two dividers meet, and both show as gray lines.](dividers.png)
+![A tab of three splits. In Dark the pointer is on the divider beside Vim, which shows as a gray line 2 pt wide that runs up through the strip's empty row and dissolves short of the window's top and bottom. In Light the pointer is four arrows where the two dividers meet, and both show as gray lines, the row's dissolving short of the window's trailing edge.](dividers.png)
 
-![A tab of three splits in Light with a divider held where the splits beside it are equal. The line is drawn in the accent color, and a glass badge in each terminal that's changing reads its size.](arranging.png)
+![A tab of three splits in Light with a divider held where the splits beside it are equal. The line is drawn in the accent color and passes under the tabs' capsule, and a glass badge in each of the three terminals reads its size.](arranging.png)
 
 ### Moving
 
@@ -362,7 +362,7 @@ A tab, split or window whose terminals are all at their prompts closes at once. 
 | Buttons | Close, which Return presses, and Cancel, which Esc presses |
 | Checkbox | The alert's own, "Don't ask again". Settings turns it back on with "Ask before closing a running program". |
 
-![A tab of three splits in Dark and Light under the system's alert. The window is dimmed, and the alert shows the title Close "vite — site"?, the two programs still running and how long they keep running, a "Don't ask again" checkbox, Cancel, and Close in the accent color at the trailing end.](closing.png)
+![A tab of three splits in Dark and Light under the system's alert. The window is dimmed, and the alert shows the title Close "vite"?, the two programs still running and how long they keep running, a "Don't ask again" checkbox, Cancel, and Close in the accent color at the trailing end.](closing.png)
 
 Close is the default and isn't drawn as destructive, because for 30 s it can be undone. Quit never asks, since every terminal outlives the app. Quit and Close All Terminals does, in an alert that counts the programs it would end, with Close All drawn as destructive and Cancel as the default, because nothing brings those back.
 
@@ -399,7 +399,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 | The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a header 28 pt tall, in 11 pt semibold in the secondary label color. |
 | The selected row | A fill of the label color at 14% in Dark and 10% in Light, in a 7 pt rounded rectangle inset 6 pt from the panel's edges. The row's text and icon keep their colors, so a tab's tint and mark still read on it. It starts on the first row. |
 
-![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs, each with its tab's icon, and then actions with their shortcuts, with a quiet fill behind the first row. In Light "sp" is typed, and it lists three actions and two folders with their paths, with the matched letters in bold. The first tab shows the Finished mark in the strip and in its row.](palette.png)
+![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs, each with its tab's icon, and then actions with their shortcuts, with a quiet fill behind the first row. In Light "sp" is typed, and it lists three actions and two folders with their paths, with the matched letters in bold. The first tab shows the Finished mark in the strip and in its row, and the palette's button holds its fill.](palette.png)
 
 With nothing typed it lists the other open tabs, most recently used first, then the actions used last, so ⇧⌘P and Return go back to the tab you were last in, the way ⌘Tab goes back to an app. Typing matches letters in order, and a match at the start of a word ranks above one inside it. The letters a row matched draw bold. When nothing matches, the list is one centered row that reads "No matches" in the secondary label color, and Return does nothing. ↑ and ↓ move the selection, Return acts and Esc, ⇧⌘P or a click outside closes. A click on a row acts on it, and the pointer alone never moves the selection. Return on a tab selects it, in any window. On a folder it opens a tab there, and with ⌥ a split. On an action it runs it on the focused split.
 
