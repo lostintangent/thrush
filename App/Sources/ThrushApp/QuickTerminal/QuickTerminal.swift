@@ -335,6 +335,9 @@ private final class Sheet: NSPanel {
     /// The sheet's view, whose grid starts at its top. The hidden title bar keeps a safe area there, which it gives
     /// back.
     private final class HostingView: NSHostingView<SheetContent> {
+        /// VoiceOver finds the terminal in the sheet itself, not in a nameless group that spans it.
+        override func isAccessibilityElement() -> Bool { false }
+
         override func layout() {
             let top = additionalSafeAreaInsets.top - safeAreaInsets.top
             if additionalSafeAreaInsets.top != top { additionalSafeAreaInsets.top = top }

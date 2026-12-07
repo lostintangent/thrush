@@ -355,6 +355,9 @@ import SwiftUI
 
     /// The window's SwiftUI view, which takes every press itself.
     private final class HostingView: NSHostingView<WindowContent> {
+        /// VoiceOver finds the strip and the splits in the window itself, not in a nameless group that spans it.
+        override func isAccessibilityElement() -> Bool { false }
+
         /// The strip places its tabs for a new width before SwiftUI lays the window out for it, so a resize lays the
         /// strip out once.
         override func setFrameSize(_ size: NSSize) {
@@ -385,6 +388,9 @@ import SwiftUI
 
         required init(rootView: PaletteView) { fatalError() }
         required init?(coder: NSCoder) { nil }
+
+        /// VoiceOver finds the open palette in the window itself, not in a nameless group that spans it.
+        override func isAccessibilityElement() -> Bool { false }
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             palette.isOpen ? super.hitTest(point) : nil
