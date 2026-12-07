@@ -1,18 +1,18 @@
 # Thrush for Mac
 
-Thrush for Mac is the terminal we build on Thrush and use every day. It aims to be the most beautiful, modern and powerful terminal on the Mac, and to show what Thrush makes possible. It's one app you download from this repository's releases, with the server that runs your shells bundled inside it.
+Thrush for Mac is the terminal we build on Thrush and use every day. It aims to be the most beautiful, modern and powerful terminal on the Mac, and to show what Thrush makes possible. It's one app you download from this repository's releases, with the server that keeps your terminals bundled inside it.
 
 It's also Thrush's most demanding consumer. Living in it every day finds what no test does, and each thing that gets in the way becomes a workflow the library serves. [The design](design.md) shows how it looks.
 
 ## What makes it Thrush's
 
-Every Mac terminal runs a shell in a window. Thrush for Mac is built around what only Thrush does.
+Every Mac terminal runs programs in a window. Thrush for Mac is built around what only Thrush does.
 
-- **Your shells outlive the app.** The bundled server keeps every shell running when you quit, when the app crashes and when it updates. Open the app again and every window, tab and split comes back with its shell still running, its history included, through [replay](../emulator.md). You get what tmux gives you without learning tmux.
+- **Your terminals outlive the app.** The bundled server keeps every terminal running when you quit, when the app crashes and when it updates. Open the app again and every window, tab and split comes back with its terminal still running, its history included, through [replay](../emulator.md). You get what tmux gives you without learning tmux.
 - **A workspace, not just a terminal.** A tab is a terminal or a web page. Run a dev server in one tab and its page opens in the next, or beside it in a split. A link a program prints opens in a tab of the same window, and the address a dev server prints becomes a button that opens it.
-- **Fast everywhere it counts.** Thrush's core outruns the cores other terminals use. The app launches straight into live shells, scrolls at the display's rate and sits at zero frames when nothing changes.
+- **Fast everywhere it counts.** Thrush's core outruns the cores other terminals use. The app launches straight into live terminals, scrolls at the display's rate and sits at zero frames when nothing changes.
 - **Motion that means something.** Copied text glows, a find match pops and deleted text fades, so you see what happened without looking for it. Tabs move like things you can hold.
-- **Your shells anywhere, later.** The same server can show your Mac's shells in any browser, through Thrush's browser view, and on your iPhone. That comes after the Mac app is a daily driver.
+- **Your terminals anywhere, later.** The same server can show your Mac's terminals in any browser, through Thrush's browser view, and on your iPhone. That comes after the Mac app is a daily driver.
 
 ## The bar
 
@@ -21,8 +21,8 @@ People who live in a terminal on a Mac choose between Terminal, iTerm2 and Ghost
 | Area | The bar | Where Thrush goes further |
 | --- | --- | --- |
 | Look | Terminal's Liquid Glass themes and Ghostty's native tabs | Glass through the whole window, with text as legible as on an opaque theme |
-| Tabs | Safari's tab bar and Ghostty's draggable splits | Every tab change animates, and closing a terminal by mistake brings back its live shell |
-| Persistence | Window restoration that starts fresh shells | Shells that keep running across quit, crash and update |
+| Tabs | Safari's tab bar and Ghostty's draggable splits | Every tab change animates, and closing a terminal by mistake brings it back still running |
+| Persistence | Window restoration that starts every terminal afresh | Terminals that keep running across quit, crash and update |
 | Shell integration | Ghostty's prompt marks, inherited folders and click to move the cursor | The same, plus a finished command's output to select and copy in one click |
 | Navigation | Native tabs and splits, a command palette and a hotkey quick terminal | Web tabs beside terminals in one workspace |
 | Speed | Ghostty's GPU rendering | A faster core, and zero idle frames |
@@ -32,12 +32,12 @@ People who live in a terminal on a Mac choose between Terminal, iTerm2 and Ghost
 
 These define what's correct for the app, as the shell, Vim and Codex workflows do for the library.
 
-1. **Work in a shell.** Open the app and land in a shell in your home folder, with your login shell, your path and your prompt. Open a tab in the same folder. Run commands, scroll back through a long build, find an error and copy it.
+1. **Work in a terminal.** Open the app and land in your login shell in your home folder, with your path and your prompt. Open a tab in the same folder. Run commands, scroll back through a long build, find an error and copy it.
 2. **Edit and code.** Edit in Vim or Neovim, and run Codex, in tabs and splits. Every key, chord and Option combination does what it does in other Mac terminals.
 3. **Develop for the web.** Start a dev server, open the page it serves in a web tab, split it beside the terminal, change the code and see the page reload.
 4. **Arrange the work.** Open a dozen tabs across two windows, reorder them, drag one out into its own window and back, split two side by side, close the ones you're done with and bring back one you closed by mistake.
 5. **Come back.** Quit, or restart the app for an update, with a build running. Open it again and the build is still running, with all its output.
-6. **Restart the Mac.** Log back in and every window, tab and split returns in the folder it was in, with fresh shells and the last history it showed.
+6. **Restart the Mac.** Log back in and every window, tab and split returns in the folder it was in, with a fresh login shell in each terminal and the last history it showed.
 
 ## Version one
 
@@ -46,9 +46,9 @@ Version one is everything the workflows need to be a daily driver, and nothing t
 ### The window
 
 - One window holds tabs in a glass strip in its toolbar, and each tab holds one terminal or web page, or a split of several.
-- New Tab (⌘T) opens a shell in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L opens a field in the toolbar that takes a URL, a folder or a command.
+- New Tab (⌘T) opens a terminal in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L opens a field in the toolbar that takes a URL, a folder or a command.
 - A tab's title is the program's title or the running program and its folder, with the program's progress (`OSC 9;4`) as a ring and a bell as a badge.
-- A shell that exits with status 0 closes its tab or split, as in any terminal. A shell that ends any other way leaves its last output to read, and a glass bar at the bottom of its tab says how it ended and offers a new shell in the same folder.
+- When a terminal's program ends, however it ends, its split closes, so typing `exit` closes it. A tab closes with its last split, and a window with its last tab.
 - Closing a tab or window that runs something other than a shell at its prompt asks first, and names what it would end.
 
 ### Tabs
@@ -56,8 +56,8 @@ Version one is everything the workflows need to be a daily driver, and nothing t
 Adding, arranging and closing tabs is where people feel a terminal most, so it gets the most care. [The design](design.md) specifies every motion.
 
 - **Adding.** A new tab grows into place from where it was asked for, and its neighbors make room for it. A tab opened from a link or a dev server's address lands beside the tab that opened it.
-- **Arranging.** Dragging a tab lifts it, and its neighbors slide aside as it passes. Drop it in another window, drag it out to make a window of its own, or drop it on a tab's edge to split that tab. Splits move the same way by a handle, and a shell keeps running through every move.
-- **Closing.** A closing tab shrinks away and its neighbors close the gap, without the strip jumping under the pointer, so closing several in a row hits each in turn. ⇧⌘T brings back the last closed tab. A closed terminal's shell keeps running for a short while, so bringing it back returns the live shell, not a fresh one.
+- **Arranging.** Dragging a tab lifts it, and its neighbors slide aside as it passes. Drop it in another window, drag it out to make a window of its own, or drop it on a tab's edge to split that tab. Splits move the same way by a handle, and a terminal keeps running through every move.
+- **Closing.** A closing tab shrinks away and its neighbors close the gap, without the strip jumping under the pointer, so closing several in a row hits each in turn. ⇧⌘T brings back the last closed tab. A closed terminal keeps running for a short while, so bringing it back returns it as it was, not a fresh one.
 - **Color.** Each tab takes a subtle tint in one of the theme's hues, drawn from its project, the nearest folder above it with a `.git`, so a project's tabs read as a group. Tab Color sets one by hand. A tab in the background shows quiet activity when output arrives, and a stronger mark when a command that ran for 10 s or more finishes, when a command fails or when the bell rings.
 - **Pinning.** Pinned tabs keep a compact place at the start of the strip, for the dev server and the page it serves.
 
@@ -111,26 +111,26 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 
 These make Thrush for Mac more powerful, and each waits for the app to be a daily driver first.
 
-- **Update without losing a shell.** The server hands its shells to its new version as it updates, each terminal carried across by replay, so even an update to the server keeps every shell.
-- **Your shells anywhere.** The server serves Thrush's browser view, so any browser you pair can show your Mac's tabs, and then an iPhone app does too.
+- **Update without losing a terminal.** The server hands its terminals to its new version as it updates, each carried across by replay, so even an update to the server keeps every terminal running.
+- **Your terminals anywhere.** The server serves Thrush's browser view, so any browser you pair can show your Mac's tabs, and then an iPhone app does too.
 - **Images.** Programs show images inline with the Kitty graphics protocol.
 - **Ligatures,** for fonts that have them.
 - **Shortcuts actions** to open a tab in a folder, run a command or find a tab.
 
-These are out of scope: a config file language, plugins, an AI chat, a connection manager for SSH, and tmux's control mode, since shells that outlive the app do what people use tmux for on their own Mac.
+These are out of scope: a config file language, plugins, an AI chat, a connection manager for SSH, and tmux's control mode, since terminals that outlive the app do what people use tmux for on their own Mac.
 
 ## How it's built
 
 The app is a separate Swift package in `App`, beside the sample. It imports only Thrush's public products, as any app would, so anything it needs from Thrush becomes a library feature that every app gets. CI checks that it imports nothing else from Thrush.
 
-**One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so shells keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
+**One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so terminals keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
-The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their sessions retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and End All Shells, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Shells run under Thrush's name, so a shell that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
+The app picks the server's port and secret the first time it runs and keeps them in `Server.json`, so its windows attach at once and their sessions retry until the server answers. launchd starts the login item at login and after a crash, but not after Quit and Close All Terminals, so the next launch starts it again. When the system won't run the login item, as in a development build, the app runs the server as a process of its own that outlives it. Programs run under Thrush's name, so a program that opens a folder macOS protects, such as Desktop, waits on the system's prompt to allow it.
 
-**The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each shell as the user's login shell with their environment, in their home folder or a folder the app names. It keeps detached shells until they end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
+**The server.** The server is `TerminalHost`, a library product with a small public API, so the app and any other Mac app can embed it. It starts each terminal with the user's login shell and environment, in their home folder or a folder the app names. It keeps detached terminals until their programs end, and accepts only the user who owns it, through a secret the app keeps in a file only they can read. The app still needs it to:
 
-- report each shell's running program, so a tab can show it and closing can name it
-- recreate a shell under its ID after a restart, in its last folder
+- report each terminal's running program, so a tab can show it and closing can name it
+- recreate a terminal under its ID after a restart, in its last folder
 
 **What Thrush adds.** Each of these lands in the library with its own tests and benchmarks, and helps every app.
 
@@ -145,7 +145,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key or both, as `optionAsMeta` on the Mac's `TerminalView`, and dragging files to type their paths. iPhone hardware keyboards and the browser view keep Option for typing until someone needs Meta there | Demo |
 | Server | `TerminalHost` in a `ThrushHost` product, with login shells, chosen folders, no idle expiry, the owner's secret and the running program | Connection |
-| Ended shells | How a shell ended, as an exit status or a signal, reported on `TerminalSession` | Connection |
+| Ended terminals | That a terminal's program ended, and how, reported on `TerminalSession` | Connection |
 
 Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, so the app routes them to its web tabs.
 
@@ -154,7 +154,7 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 - **We use it.** The team and the user use Thrush for Mac as their only terminal for two weeks before its first public release, and every annoyance becomes a task.
 - **The workflows pass.** Each workflow above runs end to end in a few smoke tests of the app, and in a dogfooding pass before each release.
 - **It's fast.** The app's own benchmark measures it on the reference Mac. It plays a scripted run of every motion from the command line, at real speed with a half-second rest between motions, and reads the app's own frame timestamps:
-  - The app draws its restored windows in under 300 ms, their shells take keys in under half a second, and 20 tabs of 10,000 rows each restore in under a second.
+  - The app draws its restored windows in under 300 ms, their terminals take keys in under half a second, and 20 tabs of 10,000 rows each restore in under a second.
   - A key, click or shortcut changes the screen in the next frame, and a keystroke's echo draws within the library's budget.
   - Every tab and split motion, divider drag and window resize finishes each frame's work in under 8.3 ms, so it holds 120 Hz, with no dropped frame in a scripted minute of each. The reference Mac's display runs at 60 Hz, so the user confirms 120 Hz on a ProMotion display before each release, as with the iPhone passes.
   - With 20 tabs open and nothing changing, the app draws no frames and uses no CPU, and a hidden tab streaming a build costs less than a shown one.
@@ -165,13 +165,13 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 
 ## Milestones
 
-1. **Live in it.** The bundled server with login shells that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a signed build the team installs.
+1. **Live in it.** The bundled server with terminals that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a signed build the team installs.
 2. **Love it.** Prompt marks and the commands around them, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, paste protection and self-update. The first public release follows two weeks of use.
-3. **Everywhere.** Update without losing a shell, your shells in any browser, and then on iPhone.
+3. **Everywhere.** Update without losing a terminal, your terminals in any browser, and then on iPhone.
 
 ## Decisions for the user
 
 - **The name.** The app is called Thrush, as the download and the Dock show it, and the library keeps its name too.
 - **Signing.** Publishing a notarized app needs an Apple Developer ID and its notarization credentials as GitHub secrets.
-- **Quitting.** Quit leaves shells running, and Quit and End All Shells (⌥⌘Q) ends them.
+- **Quitting.** Quit leaves terminals running, and Quit and Close All Terminals (⌥⌘Q) closes them.
 - **Glass.** [Glass in Thrush](../design/glass.md) keeps the library's grid opaque, because a window showing through made text hard to read. The app puts glass behind the grid, and [the design](design.md#glass) measures every ink at 4.5:1 or better over the worst backdrop.
