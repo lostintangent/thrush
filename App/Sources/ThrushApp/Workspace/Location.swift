@@ -200,6 +200,9 @@ struct LocationList: View {
         .padding(6)
         .frame(width: StripMotion.fieldWidth)
         .surface(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // Glass this small barely blurs, so a terminal's text would read through it. A material under the glass frosts
+        // it as the palette's larger panel is frosted.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         // A soft shadow, as the palette's, lifts the list off the terminal beneath it.
         .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
     }
