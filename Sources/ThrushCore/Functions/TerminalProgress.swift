@@ -1,6 +1,6 @@
 // OSC 9;4 lets a long task, such as a build, report how far it has come, for an app to show on a tab or in the
-// Dock. cargo and coding agents send it, as do the terminals of Windows. Other OSC 9 payloads, such as iTerm2's
-// notifications, aren't progress, and Thrush ignores them.
+// Dock. cargo and coding agents send it, as do the terminals of Windows. It's one of ConEmu's OSC 9 commands, and
+// Thrush performs no other. OSC 9 with text that doesn't start with a number posts a notification instead.
 
 /// How far a program says a long task has come, which it reports with OSC 9;4.
 public struct TerminalProgress: Equatable, Sendable {

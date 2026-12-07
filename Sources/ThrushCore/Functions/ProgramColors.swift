@@ -101,7 +101,8 @@ extension Terminal {
             case .restoreForegroundColor: set(.foreground, nil)
             case .restoreBackgroundColor: set(.background, nil)
             case .restoreCursorColor: set(.cursor, nil)
-            case .setIconAndWindowTitle, .setWindowTitle, .workingDirectory, .hyperlink, .progress, .pasteboard: break
+            case .setIconAndWindowTitle, .setWindowTitle, .workingDirectory, .hyperlink, .notification, .pasteboard,
+                 .extensionCommand: break
             }
             return changed
         }

@@ -626,6 +626,32 @@ for (const [subject, sequence] of Object.entries(strings)) {
 probe('OSC 0', 'by C1 controls', positions.middle, '\u009d0;window\u009c', 'after');
 add('OSC 2', 'first, after a byte order mark', `\uFEFF${OSC}2;build 界e\u0301${BEL}`, { checkpoint: 'subject' }, '*');
 
+// Bells and notifications, which reach the app rather than the screen. BEL rings wherever a control executes, and
+// not where it ends or fills a string. OSC 9 posts its text unless a number starts it, and OSC 777 posts `notify`.
+const reachingTheApp = {
+  'BEL inside CSI': `${CSI}3${BEL};4H`, 'BEL inside an escape sequence': `${ESC}(${BEL}0lqk`,
+  'BEL inside DCS parameters': `${DCS}1${BEL}q${ST}`, 'BEL inside a DCS payload': `${DCS}q#0${BEL}~${ST}`,
+  'BEL inside APC': `${ESC}_a${BEL}b${ST}`, 'BEL three times': `${BEL}${BEL}${BEL}`,
+  'BEL then RIS': `${BEL}${ESC}c`, 'BEL ending an OSC 9': `${OSC}9;done${BEL}${BEL}`,
+  'OSC 9 with ST': `${OSC}9;done${ST}`, 'OSC 9 UTF-8': `${OSC}9;界 ✓${BEL}`, 'OSC 9 with semicolons': `${OSC}9;a;b${BEL}`,
+  'OSC 9 empty': `${OSC}9;${BEL}`, 'OSC 9 without a payload separator': `${OSC}9${BEL}`,
+  'OSC 9 progress': `${OSC}9;4;1;50${BEL}`, 'OSC 9 working directory': `${OSC}9;9;C:\\${BEL}`,
+  'OSC 9 number alone': `${OSC}9;42${BEL}`, 'OSC 9 text starting with a digit': `${OSC}9;3 tests failed${BEL}`,
+  'OSC 9 cancelled by CAN': `${OSC}9;ab\x18cd${BEL}`, 'OSC 9 then RIS': `${OSC}9;done${BEL}${ESC}c`,
+  'OSC 9 twice': `${OSC}9;one${BEL}${OSC}9;two${ST}`,
+  'OSC 777 with ST': `${OSC}777;notify;a;b${ST}`, 'OSC 777 UTF-8': `${OSC}777;notify;構築;界 ✓${BEL}`,
+  'OSC 777 title only': `${OSC}777;notify;title${BEL}`, 'OSC 777 body only': `${OSC}777;notify;;body${BEL}`,
+  'OSC 777 empty': `${OSC}777;notify;;${BEL}`, 'OSC 777 notify alone': `${OSC}777;notify${BEL}`,
+  'OSC 777 body with semicolons': `${OSC}777;notify;t;a;b;c${BEL}`, 'OSC 777 another command': `${OSC}777;preexec${BEL}`,
+};
+for (const [subject, sequence] of Object.entries(reachingTheApp)) {
+  const [name, ...rest] = subject.split(' ');
+  probe(name === 'OSC' ? `OSC ${rest.shift()}` : name, rest.join(' '), positions.middle, sequence, 'after');
+}
+add('BEL', 'in two writes', canvas + positions.middle, BEL, BEL, { checkpoint: 'subject' }, '*');
+add('OSC 9', 'split across writes', canvas + positions.middle, `${OSC}9;do`, `ne${ESC}`, '\\', { checkpoint: 'subject' }, '*');
+add('OSC 777', 'split across writes', canvas + positions.middle, `${OSC}777;noti`, 'fy;a;', `b${BEL}`, { checkpoint: 'subject' }, '*');
+
 // Links. Each one opens on a target, and the marker shows whether the pen still carries it.
 const link = (target = 'https://a.example', parameters = '') => `${OSC}8;${parameters};${target}${BEL}`;
 const unlink = `${OSC}8;;${BEL}`;

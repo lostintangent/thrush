@@ -1,8 +1,10 @@
 // The canonical terminal state both emulators report, and how it is stored.
 //
-// A checkpoint is { name, size, cursor, buffer, modes, title, replies, active, normal?, links? }.
+// A checkpoint is { name, size, cursor, buffer, modes, title, replies, bells?, notifications?, active, normal?, links? }.
 // A screen is { history?, visible } and a line is { wrapped, cells } where each cell is
-// [text, width, style]. Trailing blank cells are omitted. Replies are bytes in a latin1 string.
+// [text, width, style]. Trailing blank cells are omitted. Replies are bytes in a latin1 string. Bells count the
+// times the bell rang since the last checkpoint, and notifications are what programs posted since, each as
+// [title, body]. Both are left out when there are none.
 // A style's `link=n` names the nth entry of links, each an `id;uri` numbered by first appearance.
 // Tests/Fixtures/Checkpoint.swift decodes the same shape, and Tests/Fixtures/Difference.swift compares two of them.
 

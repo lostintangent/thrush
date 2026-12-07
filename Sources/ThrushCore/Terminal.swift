@@ -130,6 +130,13 @@ public struct Terminal: Sendable {
     /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
     /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
     package var copiedText: String?
+    /// How many times the last write rang the bell with BEL. Each write starts over, so an app that reads it after
+    /// every write hears each ring once, and a terminal nobody asks holds nothing.
+    package private(set) var bells = 0
+    /// The notifications the last write posted with OSC 9 or OSC 777, in order, as each one's title and then its body
+    /// in UTF-8, each ended by a NUL, which a string's text never holds. The browser's view hands it to JavaScript as
+    /// it is, and ``notifications`` reads it natively. Each write starts over.
+    package internal(set) var notificationText: [UInt8] = []
     private(set) var screen: Screen
     private(set) var pen = Style()
     private(set) var characterSets = CharacterSets()
@@ -195,6 +202,8 @@ public struct Terminal: Sendable {
     ///
     /// The parser reads the chunk as text to print and functions to perform.
     package mutating func write(_ bytes: Span<UInt8>) -> [UInt8] {
+        bells = 0
+        notificationText = []
         var reply: [UInt8] = []
         var index = 0
         while let token = parser.next(in: bytes, from: &index) {
@@ -338,6 +347,9 @@ public struct Terminal: Sendable {
 
     private mutating func perform(_ function: ControlFunction.C0) {
         switch function {
+        case .bell:
+            bells += 1
+            return
         case .backspace: backspace()
         case .horizontalTab: tab(1, forward: true)
         case .lineFeed, .verticalTab, .formFeed:
@@ -560,7 +572,15 @@ public struct Terminal: Sendable {
             // Only a file URL names a directory, so any other scheme, or none, changes nothing.
             let url = parser.payload.bytes
             if url.isEmpty || url.starts(with: "file:".utf8) { workingDirectory = parser.payload.text }
-        case .progress: progress = Self.progress(parser.payload.bytes, after: progress)
+        case .notification:
+            let payload = parser.payload.bytes
+            if Self.isCommand(payload) {
+                progress = Self.progress(payload, after: progress)
+            } else if !payload.isEmpty {
+                post(title: [], body: payload[...])
+            }
+        case .extensionCommand:
+            if let (title, body) = Self.notification(parser.payload.bytes) { post(title: title, body: body) }
         case .hyperlink:
             switch Link.command(parser.payload.bytes) {
             case .open(let link): pen.link = screen.number(for: link, pen: pen)

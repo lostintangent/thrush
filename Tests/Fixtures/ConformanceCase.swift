@@ -35,19 +35,19 @@ package struct ConformanceCase: Decodable, Sendable {
     /// A frame can draw after any step, so each step also draws the screen the way the renderer does.
     package func run() -> [Checkpoint] {
         var terminal = Terminal(size: Terminal.Size(columns: size[0], rows: size[1]), palette: thrushPalette)
-        var replies: [UInt8] = []
+        var sent = Checkpoint.Sent()
         var drawing = Drawing()
         var checkpoints: [Checkpoint] = []
         for step in steps {
             if case .checkpoint(let name, let includesHistory) = step {
-                var checkpoint = Checkpoint(terminal, name: name, includesHistory: includesHistory, replies: replies)
+                var checkpoint = Checkpoint(terminal, name: name, includesHistory: includesHistory, sent: sent)
                 checkpoint.misdrawn = drawing.misdrawn
                 checkpoints.append(checkpoint)
                 drawing.misdrawn = nil
-                replies = []
+                sent = Checkpoint.Sent()
                 continue
             }
-            replies += terminal.perform(step)
+            sent += terminal.perform(step)
             drawing.draw(terminal)
         }
         return checkpoints
@@ -97,20 +97,21 @@ package struct ConformanceCase: Decodable, Sendable {
 }
 
 extension Terminal {
-    /// Performs a step as the host would and returns the replies. A checkpoint performs nothing.
-    mutating func perform(_ step: ConformanceCase.Step) -> [UInt8] {
+    /// Performs a step as the host would and returns what it sent. A checkpoint performs nothing.
+    mutating func perform(_ step: ConformanceCase.Step) -> Checkpoint.Sent {
         switch step {
         case .write(let bytes):
-            return write(bytes)
+            let replies = write(bytes)
+            return Checkpoint.Sent(replies: replies, bells: bells, notifications: notifications)
         case .resize(let size):
             resize(to: size)
         case .focus(let focused) where focused != isFocused:
             isFocused = focused
-            return encode(.focus(focused))
+            return Checkpoint.Sent(replies: encode(.focus(focused)))
         case .focus, .checkpoint:
             break
         }
-        return []
+        return Checkpoint.Sent()
     }
 }
 

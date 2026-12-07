@@ -187,9 +187,12 @@ function referenceDivergences({ steps, size, palette, unicode }, { replays, show
     const error = perform(resumed, { write: Buffer.from(replay.bytes, 'base64') });
     // Turning focus reporting on reports focus, so the program hears the resumed client's focus.
     const report = replay.live.modes.sendFocus ? `${CSI}${focus.get(replay.step) ? 'I' : 'O'}` : '';
-    const sent = replies();
+    // A client hears a bell or a notification only as the program sends it, never again from a replay.
+    const { replies: sent, bells, notifications } = replies();
     const differences = [...(error ? [`error: ${error}`] : []),
       ...(sent !== report ? [`replies: live ${printable(report)}, resumed ${printable(sent)}`] : []),
+      ...(bells ? [`bells: live none, resumed ${bells}`] : []),
+      ...(notifications ? [`notifications: live none, resumed ${notifications.length}`] : []),
       ...unexplained([replay.live], [shown.get(replay.step)], [full(resumed, 'replay')])];
     if (differences.length) return { at: 'replay', differences };
     const carried = carriedFrom(replay.live, shown.get(replay.step));
@@ -294,7 +297,7 @@ function shownAfter(t, error, index, replies) {
   return { ...state(t, `step ${index}`, 'visible', replies()), ...(error && { error }) };
 }
 
-function full(t, name) { return state(t, name, undefined, ''); }
+function full(t, name) { return state(t, name); }
 
 /** The full state at the end, then what each part of the probe shows. */
 function finish(t, replies) {

@@ -37,6 +37,14 @@ extension Checkpoint {
             result.append(Difference(checkpoint: reference.name, path: "replies", reference: Self.printable(expectedReplies),
                                      thrush: Self.printable(actualReplies)))
         }
+        compare("bells", "\(reference.bells ?? 0)", "\(bells ?? 0)")
+        let expectedNotifications = reference.notifications ?? [], actualNotifications = notifications ?? []
+        for index in 0..<max(expectedNotifications.count, actualNotifications.count) {
+            func notification(_ notifications: [[String]]) -> String {
+                index < notifications.count ? notifications[index].debugDescription : "none"
+            }
+            compare("notifications[\(index)]", notification(expectedNotifications), notification(actualNotifications))
+        }
         result += Self.differences(in: "active", reference.active, active, checkpoint: reference.name)
         if let expected = reference.normal {
             result += Self.differences(in: "normal", expected, normal ?? Screen(history: [], visible: []),

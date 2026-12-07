@@ -157,9 +157,17 @@ A program can copy up to 10 MB to the clipboard with OSC 52, and the session han
 | --- | --- | ---: | ---: | ---: | ---: |
 | OSC 52, 10,000,004 bytes | 80 × 24 | 418.92 | 0.625 | 0.833 | 325,227,743 |
 
+## Hearing bells and notifications
+
+A build or an agent rings the bell and posts notifications as its output streams, and the session reads what each write rang and posted before the next starts them over. The runner writes a 1,389,476-byte build log of 20,000 styled lines to an 80 × 24 terminal in 4 KiB chunks. It rings the bell after every eighth line, 2,500 in all, and posts a notification after every 64th, 312 in all, with OSC 9 and OSC 777 by turns. After each chunk it reads the bells and notifications, as the session does. Every one must reach the app in order. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 720, so the times are rough, and the instructions aren't.
+
+| Log | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Build log, 1,389,476 bytes | 80 × 24 | 703.85 | 5.250 | 8.542 | 32,874,699 |
+
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

@@ -2,6 +2,8 @@
 /// function Thrush performs with its wire bytes, and the parser names a function by looking those up.
 enum ControlFunction: Equatable {
     enum C0: UInt8 {
+        /// BEL, 0x07, rings the bell.
+        case bell = 0x07
         /// BS, 0x08.
         case backspace = 0x08
         /// HT, 0x09.
@@ -172,8 +174,9 @@ enum ControlFunction: Equatable {
         case workingDirectory = 7
         /// OSC 8 makes the text after it a link, or ends the link with an empty URI.
         case hyperlink = 8
-        /// OSC 9;4 reports a long task's progress. Other OSC 9 payloads, such as iTerm2's notifications, do nothing.
-        case progress = 9
+        /// OSC 9 posts its text as a notification. A payload that starts with a number is a ConEmu command instead,
+        /// and only 9;4, a long task's progress, does anything.
+        case notification = 9
         /// OSC 10 sets or queries the default foreground, then the colors after it.
         case foregroundColor = 10
         /// OSC 11 sets or queries the default background, then the cursor color.
@@ -190,6 +193,9 @@ enum ControlFunction: Equatable {
         case restoreBackgroundColor = 111
         /// OSC 112 restores the cursor color.
         case restoreCursorColor = 112
+        /// OSC 777 runs one of urxvt's extensions. Only `notify`, which posts a notification with a title and body,
+        /// does anything.
+        case extensionCommand = 777
     }
 
     /// Device control strings, named by their intermediates and final byte. Parameters are ignored.

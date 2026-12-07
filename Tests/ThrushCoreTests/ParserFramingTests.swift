@@ -89,9 +89,9 @@ private func reads(bytes chunks: [[UInt8]]) -> [Read] {
 }
 
 @Test func unsupportedStringsDiscardTextAndEndAtTheirTerminators() {
-    #expect(reads("\u{9D}777;ignored界", "\u{07}A", "\u{1B}Pzpayload\u{07}", "\u{1B}", "\\B",
-                  "\u{9D}999;partial\u{9B}2m", "\u{9D}777;x\u{18}C", "\u{90}qz\u{1A}D",
-                  "\u{9D}777;x\u{85}E", "\u{9D}777;x\u{9C}F", "\u{9D}777\u{07}G") == [
+    #expect(reads("\u{9D}666;ignored界", "\u{07}A", "\u{1B}Pzpayload\u{07}", "\u{1B}", "\\B",
+                  "\u{9D}999;partial\u{9B}2m", "\u{9D}666;x\u{18}C", "\u{90}qz\u{1A}D",
+                  "\u{9D}666;x\u{85}E", "\u{9D}666;x\u{9C}F", "\u{9D}666\u{07}G") == [
         .function(.unsupported), .text("A"),
         .function(.unsupported), .function(.unsupported), .text("B"),
         .function(.unsupported), .csi(.graphicRendition, "2"),

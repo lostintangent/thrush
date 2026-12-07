@@ -103,6 +103,11 @@ package struct Checkpoint: Codable, Equatable, Sendable {
     /// The bytes the terminal sent back since the previous checkpoint, one character per byte.
     /// Absent in recordings, whose events carry their own replies.
     package var replies: String?
+    /// How many times the bell rang since the previous checkpoint. Absent when it didn't, and in recordings.
+    package var bells: Int?
+    /// The notifications posted since the previous checkpoint, each as its title and body. Absent without any, and in
+    /// recordings.
+    package var notifications: [[String]]?
     package var active: Screen
     /// The normal screen while the alternate screen is active, as the user returns to it.
     package var normal: Screen?
@@ -131,7 +136,20 @@ package struct Checkpoint: Codable, Equatable, Sendable {
 }
 
 extension Checkpoint {
-    package init(_ terminal: Terminal, name: String, includesHistory: Bool, replies: [UInt8]? = nil) {
+    /// What a terminal sent between two checkpoints: replies to the program, and bells and notifications to the app.
+    package struct Sent {
+        var replies: [UInt8] = []
+        var bells = 0
+        var notifications: [TerminalNotification] = []
+
+        static func += (sent: inout Sent, more: Sent) {
+            sent.replies += more.replies
+            sent.bells += more.bells
+            sent.notifications += more.notifications
+        }
+    }
+
+    package init(_ terminal: Terminal, name: String, includesHistory: Bool, sent: Sent? = nil) {
         let modes = terminal.modes
         self.name = name
         size = [terminal.size.columns, terminal.size.rows]
@@ -152,7 +170,9 @@ extension Checkpoint {
         normal = terminal.isAlternate && includesHistory
             ? Screen(rows: terminal.normalRows, history: terminal.normalHistory, in: terminal, styles: &styles) : nil
         links = styles.links.isEmpty ? nil : styles.links
-        self.replies = replies.map { String(String.UnicodeScalarView($0.map(Unicode.Scalar.init))) }
+        replies = sent.map { String(String.UnicodeScalarView($0.replies.map(Unicode.Scalar.init))) }
+        bells = sent.flatMap { $0.bells > 0 ? $0.bells : nil }
+        notifications = sent.flatMap { $0.notifications.isEmpty ? nil : $0.notifications.map { [$0.title, $0.body] } }
     }
 
     /// Names styles as checkpoints write them. Links are numbered in the order they first appear, so

@@ -46,6 +46,7 @@ Besides the screen, the terminal keeps what a program sets about itself and its 
 - the colors a program set over the app's theme
 - the program's title, working directory and progress
 - text a program copied with OSC 52, until the app takes it
+- the bells and notifications of the last write, which the next starts over, since they're events for the app rather than state
 
 ### The parser
 

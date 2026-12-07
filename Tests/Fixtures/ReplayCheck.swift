@@ -47,8 +47,8 @@ extension ConformanceCase {
         var live: [(step: Int, terminal: Terminal, shown: Checkpoint)] = []
         for (index, step) in steps.enumerated() {
             if case .checkpoint = step { continue }
-            let replies = terminal.perform(step)
-            live.append((index, terminal, Checkpoint(terminal, name: "step \(index)", includesHistory: false, replies: replies)))
+            let sent = terminal.perform(step)
+            live.append((index, terminal, Checkpoint(terminal, name: "step \(index)", includesHistory: false, sent: sent)))
         }
         let end = Self.state(of: terminal, at: "end", probe: probe)
 
@@ -68,11 +68,16 @@ extension ConformanceCase {
             func divergence() -> Divergence? {
                 var differences = replies == report ? [] :
                     ["replies: live \(Checkpoint.printable(report)), resumed \(Checkpoint.printable(replies))"]
+                // A client hears a bell or a notification only as the program sends it, never again from a replay.
+                if resumed.bells > 0 { differences.append("bells: live none, resumed \(resumed.bells)") }
+                if !resumed.notifications.isEmpty {
+                    differences.append("notifications: live none, resumed \(resumed.notifications.count)")
+                }
                 differences += Self.differences(Self.state(of: resumed, at: "replay", probe: probe), from: state)
                 if !differences.isEmpty { return Divergence(at: "replay", differences: differences) }
                 for later in live[(position + 1)...] {
-                    let replies = resumed.perform(steps[later.step])
-                    let shown = Checkpoint(resumed, name: later.shown.name, includesHistory: false, replies: replies)
+                    let sent = resumed.perform(steps[later.step])
+                    let shown = Checkpoint(resumed, name: later.shown.name, includesHistory: false, sent: sent)
                     let differences = shown == later.shown ? [] : Self.differences([shown], from: [later.shown])
                     if !differences.isEmpty { return Divergence(at: later.shown.name, differences: differences) }
                 }
@@ -87,9 +92,9 @@ extension ConformanceCase {
     /// A terminal's full checkpoint, then the checkpoint each part of `probe` leaves on a copy.
     private static func state(of terminal: Terminal, at name: String, probe: [[UInt8]]) -> [Checkpoint] {
         var probed = terminal
-        return [Checkpoint(terminal, name: name, includesHistory: true, replies: [])] + probe.indices.map { part in
-            let replies = probed.write(probe[part])
-            return Checkpoint(probed, name: "probe \(part + 1)", includesHistory: false, replies: replies)
+        return [Checkpoint(terminal, name: name, includesHistory: true, sent: Checkpoint.Sent())] + probe.indices.map { part in
+            let sent = probed.perform(.write(probe[part]))
+            return Checkpoint(probed, name: "probe \(part + 1)", includesHistory: false, sent: sent)
         }
     }
 

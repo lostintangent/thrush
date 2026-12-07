@@ -40,13 +40,13 @@ export function registered() {
  */
 export function run(testCase, { observe = false } = {}) {
   const t = create(testCase.size, testCase.palette, testCase.unicode);
-  const replies = collect(t);
+  const sent = collect(t);
   let error;
   const identities = observe ? instrument(t) : undefined;
   const checkpoints = [];
   for (const step of withEnd(testCase.steps)) {
     if (step.checkpoint) {
-      checkpoints.push({ ...state(t, step.checkpoint, step.scope, replies()), ...(error && { error }) });
+      checkpoints.push({ ...state(t, step.checkpoint, step.scope, sent()), ...(error && { error }) });
       error = undefined;
       continue;
     }
@@ -76,12 +76,36 @@ function write(t, bytes) {
   }
 }
 
-/** Collects what the terminal sends back, and returns a function that takes it, one character per byte. */
+/**
+ * Collects what the terminal sends back, one character per byte, and the bells and notifications it hears, and
+ * returns a function that takes them as `{ replies, bells?, notifications? }`.
+ *
+ * The reference rings the bell but leaves OSC 9 and OSC 777 to its app, as Thrush's do, so these handlers read the
+ * payloads it hands over as iTerm2 and urxvt define them. OSC 9's text is the body, unless it starts with a number,
+ * alone or before a semicolon, which makes it a ConEmu command. OSC 777's `notify` takes a title, then a body that
+ * runs to the end. A notification with nothing to say posts nothing.
+ */
 export function collect(t) {
-  let replies = '';
+  let replies = '', bells = 0, notifications = [];
   t.onData(data => replies += Buffer.from(data, 'utf8').toString('latin1'));
   t.onBinary(data => replies += data);
-  return () => { const taken = replies; replies = ''; return taken; };
+  t.onBell(() => bells++);
+  t.parser.registerOscHandler(9, text => {
+    if (text && !/^\d+(;|$)/.test(text)) notifications.push(['', text]);
+    return true;
+  });
+  t.parser.registerOscHandler(777, payload => {
+    const [, title, body = ''] = /^notify;([^;]*)(?:;(.*))?$/s.exec(payload) ?? [];
+    if (title || body) notifications.push([title, body]);
+    return true;
+  });
+  return () => {
+    const taken = { replies, ...(bells && { bells }), ...(notifications.length && { notifications }) };
+    replies = '';
+    bells = 0;
+    notifications = [];
+    return taken;
+  };
 }
 
 // Record which registered handlers run. Each observer runs first and declines, so the real handler still runs.
@@ -181,8 +205,8 @@ function screen(t, buffer, withHistory, links) {
   return { ...(withHistory && { history: lines(0, buffer.baseY) }), visible: lines(buffer.baseY, t.rows) };
 }
 
-/** The canonical checkpoint. See state.mjs. */
-export function state(t, name, scope, replies) {
+/** The canonical checkpoint, with what `collect` took since the last one. See state.mjs. */
+export function state(t, name, scope, { replies = '', bells, notifications } = {}) {
   const core = t._core, modes = t.modes, dec = core.coreService.decPrivateModes;
   const buffer = t.buffer.active;
   const alternate = buffer.type === 'alternate';
@@ -207,6 +231,8 @@ export function state(t, name, scope, replies) {
     },
     title: core._inputHandler._windowTitle,
     replies,
+    ...(bells && { bells }),
+    ...(notifications && { notifications }),
     active,
     ...(normal && { normal }),
     ...(links.targets.length && { links: links.targets }),
