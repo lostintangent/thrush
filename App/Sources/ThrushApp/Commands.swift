@@ -57,6 +57,9 @@ struct WorkspaceCommands: Commands {
             }
             .keyboardShortcut("t", modifiers: [.command, .shift])
             .disabled(!workspace.canReopen)
+            Divider()
+            Button("Clear Recents") { workspace.clearRecents() }
+                .disabled(workspace.recents.isEmpty)
         }
         CommandGroup(after: .toolbar) {
             // The window's monitor takes ⌘= for ⌘+, since they share a key.

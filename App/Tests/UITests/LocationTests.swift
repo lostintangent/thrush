@@ -1,0 +1,139 @@
+import AppKit
+import XCTest
+
+/// Takes Thrush for Mac's favorites and recents through the location field, a tab's menu, New Tab's menu and Clear
+/// Recents.
+@MainActor final class LocationTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    func testFavoritesAndRecents() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        // The test server's shells have a home of their own, so the folder is named from the root.
+        app.typeText("mkdir -p project/alpha project/beta; echo \"folder=$(pwd -P)/project.\"\n")
+        var folder = ""
+        XCTAssertTrue(wait(timeout: 20) {
+            let text = self.app.textViews.firstMatch.value as? String ?? ""
+            guard let match = text.firstMatch(of: /folder=(\/\S+)\./) else { return false }
+            // The app shows a path in /private/var as the system names it, from /var.
+            folder = String(match.1).replacing(/^\/private\/var\//, with: "/var/")
+            return true
+        }, app.debugDescription)
+        let folderTabs = window.staticTexts.matching(NSPredicate(format: "value == %@", "project"))
+
+        // Opening a folder and a page from the field makes them recents, the latest first.
+        open(folder)
+        XCTAssertTrue(folderTabs.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        open("localhost:8999")
+        XCTAssertTrue(window.staticTexts["Waiting for localhost:8999"].waitForExistence(timeout: 20), app.debugDescription)
+        let newTab = window.menuButtons["New Tab"]
+        newTab.rightClick()
+        XCTAssertNotNil(shown("localhost:8999"), "New Tab's menu should list a page opened last. \(app.debugDescription)")
+        XCTAssertNotNil(shown(folder), "New Tab's menu should list a folder opened last.")
+        save("new-tab-menu", screen: true)
+        app.typeKey(.escape, modifierFlags: [])
+
+        // A tab's menu keeps its folder as a favorite, and New Tab's menu opens it.
+        let folderTab = folderTabs.firstMatch
+        folderTab.rightClick()
+        try XCTUnwrap(shown("Add to Favorites"), app.debugDescription).click()
+        folderTab.rightClick()
+        XCTAssertNotNil(shown("Remove from Favorites"), "A favorite's tab should offer to let it go.")
+        app.typeKey(.escape, modifierFlags: [])
+
+        // Clear Recents forgets the page and keeps the favorite.
+        app.menuBars.menuBarItems["File"].click()
+        try XCTUnwrap(shown("Clear Recents"), app.debugDescription).click()
+        newTab.rightClick()
+        XCTAssertNotNil(shown(folder), "Clearing recents should keep the favorites.")
+        XCTAssertNil(shown("localhost:8999", timeout: 2), "Clearing recents should forget the page.")
+        save("cleared", screen: true)
+        try XCTUnwrap(shown(folder)).click()
+        XCTAssertTrue(wait { folderTabs.count == 2 },
+                      "A favorite in New Tab's menu should open a terminal there. \(app.debugDescription)")
+
+        // With nothing typed the field lists the favorites and the recents.
+        app.typeKey("l", modifierFlags: .command)
+        let field = window.textFields.firstMatch
+        XCTAssertTrue(window.staticTexts[folder].waitForExistence(timeout: 10), "The field should list its favorites.")
+        save("list")
+        // A path completes to the folders in it, inline, and Return opens the completed folder.
+        app.typeText(folder + "/a")
+        XCTAssertEqual(field.value as? String, folder + "/alpha", "A path should complete to the folder it starts.")
+        XCTAssertTrue(window.staticTexts[folder + "/alpha"].exists, "The list should show the folder it completes to.")
+        save("completed")
+        app.typeText("\n")
+        let alpha = window.staticTexts.matching(NSPredicate(format: "value == %@", "alpha"))
+        XCTAssertTrue(alpha.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        // A recent page completes too.
+        open("localhost:8999")
+        app.typeKey("l", modifierFlags: .command)
+        app.typeText("loc")
+        XCTAssertEqual(field.value as? String, "localhost:8999", "Typing should complete to a recent page.")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        // Down moves through the list, the field shows the selected row, and its star keeps it as a favorite while
+        // the field stays open.
+        app.typeKey("l", modifierFlags: .command)
+        XCTAssertTrue(window.staticTexts["localhost:8999"].waitForExistence(timeout: 10), app.debugDescription)
+        var row = 0
+        while field.value as? String != "localhost:8999", row < 4 {
+            app.typeKey(.downArrow, modifierFlags: [])
+            row += 1
+        }
+        XCTAssertEqual(field.value as? String, "localhost:8999", "Down should move to the page's row.")
+        let page = window.staticTexts["localhost:8999"]
+        let star = try XCTUnwrap(window.buttons.matching(NSPredicate(format: "label == %@", "Add to Favorites"))
+            .allElementsBoundByIndex.first { abs($0.frame.midY - page.frame.midY) < 6 }, app.debugDescription)
+        star.click()
+        XCTAssertTrue(wait { window.buttons.matching(NSPredicate(format: "label == %@", "Remove from Favorites")).count == 2 },
+                      "The star should keep the page as a favorite. \(app.debugDescription)")
+        XCTAssertTrue(field.exists, "The field should stay open after a star.")
+        save("starred")
+        // A click on a row opens it.
+        window.staticTexts[folder + "/alpha"].click()
+        XCTAssertTrue(wait { alpha.count == 2 }, "A click on a row should open it. \(app.debugDescription)")
+    }
+
+    /// Opens a page or folder from ⌘L's field.
+    private func open(_ entry: String) {
+        app.typeKey("l", modifierFlags: .command)
+        let field = app.windows.firstMatch.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(entry + "\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// A menu item on screen, rather than its namesake in the menu bar.
+    private func shown(_ title: String, timeout: TimeInterval = 10) -> XCUIElement? {
+        let items = app.menuItems.matching(NSPredicate(format: "title == %@", title))
+        _ = wait(timeout: timeout) { items.allElementsBoundByIndex.contains { $0.isHittable } }
+        return items.allElementsBoundByIndex.first { $0.isHittable }
+    }
+
+    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
+    }
+
+    private func save(_ name: String, screen: Bool = false) {
+        Thread.sleep(forTimeInterval: 0.4)
+        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
+        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "thrush-e2e__app-location-\(name)__"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

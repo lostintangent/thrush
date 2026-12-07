@@ -1,0 +1,161 @@
+import Foundation
+import SwiftUI
+
+/// A page's address or a folder, as the location field opens them, with the title the page showed last.
+struct Location: Codable, Hashable {
+    let url: URL
+    var title: String?
+
+    /// The most recents the workspace keeps.
+    static let recentsLimit = 50
+    /// The most rows the field's list shows.
+    static let listLimit = 8
+
+    init(_ url: URL, title: String? = nil) {
+        // A site's root reads the same with or without its slash, and a folder with or without its own.
+        if url.isFileURL {
+            self.url = URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory).standardizedFileURL
+        } else if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.path.isEmpty {
+            parts.path = "/"
+            self.url = parts.url ?? url
+        } else {
+            self.url = url
+        }
+        self.title = title?.isEmpty == true ? nil : title
+    }
+
+    var isFolder: Bool { url.isFileURL }
+
+    /// What the field shows for it: a page's address without its scheme, or a folder's path from home.
+    var text: String {
+        if isFolder {
+            var path = url.path(percentEncoded: false)
+            if path.count > 1, path.hasSuffix("/") { path.removeLast() }
+            let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+            if path + "/" == home { return "~" }
+            return path.hasPrefix(home) ? "~/" + path.dropFirst(home.count) : path
+        }
+        var text = url.absoluteString
+        if let scheme = url.scheme, text.hasPrefix(scheme + "://") { text.removeFirst(scheme.count + 3) }
+        if text.hasSuffix("/"), url.path() == "/", url.query() == nil, url.fragment() == nil { text.removeLast() }
+        return text
+    }
+
+    /// Puts a location first among recents, once, keeping the title it had when this one has none.
+    static func remembering(_ location: Location, in recents: [Location]) -> [Location] {
+        var location = location
+        if location.title == nil { location.title = recents.first { $0.url == location.url }?.title }
+        return Array(([location] + recents.filter { $0.url != location.url }).prefix(recentsLimit))
+    }
+
+    /// The field's list for what's typed. With nothing typed it's the favorites and the five pages and folders opened
+    /// last. Typing filters the favorites, then the recents, the latest first, then the folders a path completes to,
+    /// and puts first the rows that start with what's typed, which the field completes inline.
+    static func list(for typed: String, favorites: [Location], recents: [Location]) -> [Location] {
+        let others = recents.filter { recent in !favorites.contains { $0.url == recent.url } }
+        guard !typed.isEmpty else { return favorites + others.prefix(5) }
+        var seen = Set<URL>()
+        let rows = (favorites + others + folders(completing: typed)).filter { location in
+            guard seen.insert(location.url).inserted else { return false }
+            return [location.text, location.url.absoluteString, location.title ?? ""].contains {
+                $0.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+        }
+        let leading = rows.filter { $0.completes(typed) }
+        return Array((leading + rows.filter { !$0.completes(typed) }).prefix(listLimit))
+    }
+
+    /// Whether the field can complete what's typed to this row's text.
+    func completes(_ typed: String) -> Bool {
+        text.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
+    /// The folders a path names the start of, as Go to Folder completes them: the folders in its parent whose names
+    /// start with its last part, by name, with hidden ones only once the part starts with a dot.
+    static func folders(completing typed: String) -> [Location] {
+        guard typed.hasPrefix("/") || typed.hasPrefix("~") else { return [] }
+        let path = (typed as NSString).expandingTildeInPath
+        let parent = typed.hasSuffix("/") ? path : (path as NSString).deletingLastPathComponent
+        let start = typed.hasSuffix("/") ? "" : (path as NSString).lastPathComponent
+        let files = FileManager.default
+        guard let names = try? files.contentsOfDirectory(atPath: parent) else { return [] }
+        return names
+            .filter { name in
+                (start.hasPrefix(".") || !name.hasPrefix("."))
+                    && (start.isEmpty || name.range(of: start, options: [.anchored, .caseInsensitive]) != nil)
+            }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .compactMap { name in
+                var isFolder: ObjCBool = false
+                let full = (parent as NSString).appendingPathComponent(name)
+                guard files.fileExists(atPath: full, isDirectory: &isFolder), isFolder.boolValue else { return nil }
+                return Location(URL(filePath: full, directoryHint: .isDirectory))
+            }
+    }
+}
+
+extension Split {
+    /// Where a split is: a terminal's folder, or a page's address with the title it shows there.
+    var location: Location? {
+        switch content {
+        case .page(let page): Location(page.address, title: page.problem == nil ? page.web.title : nil)
+        case .terminal: folder.map { Location($0) }
+        }
+    }
+}
+
+/// The glass list under the location field: a row for each location, with its kind's symbol, its text, a page's title,
+/// and a star that keeps it as a favorite. The star shows on favorites, and on the selected row or the one under the
+/// pointer.
+struct LocationList: View {
+    let rows: [Location]
+    let selection: Int?
+    let open: (Location) -> Void
+    let toggle: (Location) -> Void
+    @State private var hovered: URL?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.url) { index, row in
+                let isSelected = index == selection
+                let isFavorite = Workspace.shared.isFavorite(row.url)
+                HStack(spacing: 8) {
+                    Image(systemName: row.isFolder ? "folder" : "globe")
+                        .frame(width: 16)
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    Text(row.text)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
+                    Text(row.isFolder ? "New terminal here" : row.title ?? "")
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button { toggle(row) } label: {
+                        Image(systemName: isFavorite ? "star.fill" : "star")
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .opacity(isFavorite || isSelected || hovered == row.url ? 1 : 0)
+                    .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                }
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background {
+                    if isSelected { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.accentColor) }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { open(row) }
+                .onHover { hovered = $0 ? row.url : (hovered == row.url ? nil : hovered) }
+            }
+        }
+        .font(.system(size: 13))
+        .padding(6)
+        .frame(width: StripMotion.fieldWidth)
+        .surface(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}

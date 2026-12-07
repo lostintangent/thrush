@@ -100,12 +100,18 @@ private struct PageControls: View {
 
 /// The field ⌘L opens, which takes an address, a folder or a command. A page loads an address in place, and a
 /// terminal opens what's typed in a tab beside it, or with ⌥Return in a split. A command runs in a new terminal in
-/// the focused one's folder.
+/// the focused one's folder. Under the field hangs the list of favorites and recents that match what's typed, which Up
+/// and Down move through and the field completes inline.
 private struct LocationField: View {
     let window: Window
     let motion: StripMotion
     let controller: WindowController
     @State private var width: CGFloat
+    /// What's been typed, which the list filters by. A page's address the field starts with isn't typed.
+    @State private var typed = ""
+    @State private var rows: [Location] = []
+    /// The row Up and Down moved to, or the one the field completed to.
+    @State private var selection: Int?
 
     init(window: Window, motion: StripMotion, controller: WindowController) {
         self.window = window
@@ -123,14 +129,62 @@ private struct LocationField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Field(text: address, open: open, close: close, begin: controller.cancelFocus) { motion.isLocating = false }
+            Field(text: address, open: open, close: close, change: change, move: move, begin: controller.cancelFocus) {
+                motion.isLocating = false
+            }
         }
         .padding(.horizontal, 12)
         .frame(width: width, height: StripMotion.capsuleHeight, alignment: .leading)
         .clipShape(Capsule())
         .surface(Capsule())
         .overlay(Capsule().stroke(Color.accentColor.opacity(0.75), lineWidth: 3).padding(-1.5))
-        .onAppear { withAnimation(Motion.animation(Motion.glide)) { width = StripMotion.fieldWidth } }
+        .overlay(alignment: .topTrailing) {
+            if !rows.isEmpty {
+                LocationList(rows: rows, selection: selection) { row in
+                    open(row, inSplit: NSEvent.modifierFlags.contains(.option))
+                    close()
+                } toggle: { row in
+                    Workspace.shared.toggleFavorite(row)
+                    refresh()
+                }
+                .offset(y: StripMotion.capsuleHeight + 6)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: rows.isEmpty)
+        .onAppear {
+            refresh()
+            withAnimation(Motion.animation(Motion.glide)) { width = StripMotion.fieldWidth }
+        }
+    }
+
+    private func refresh() {
+        let workspace = Workspace.shared
+        rows = Location.list(for: typed, favorites: workspace.favorites, recents: workspace.recents)
+        if let index = selection, !rows.indices.contains(index) { selection = nil }
+    }
+
+    /// Takes what's typed, and returns the field's text completed to the first row when that row starts with it and
+    /// the typing didn't delete.
+    private func change(_ text: String, deleting: Bool) -> String? {
+        typed = text
+        selection = nil
+        refresh()
+        guard !deleting, !text.isEmpty, let first = rows.first, first.completes(text) else { return nil }
+        selection = 0
+        return text + first.text.dropFirst(text.count)
+    }
+
+    /// Moves the selection up or down the list, and returns what the field shows for it: the row's text, or what was
+    /// typed once the selection leaves the top.
+    private func move(by step: Int) -> String? {
+        guard !rows.isEmpty else { return nil }
+        switch (selection, step > 0) {
+        case (nil, true): selection = 0
+        case (nil, false): return nil
+        case (let index?, _): selection = index + step < 0 ? nil : min(index + step, rows.count - 1)
+        }
+        return selection.map { rows[$0].text } ?? typed
     }
 
     /// The field's text. It takes the keyboard as it lands in the window, with its text selected, ahead of a split the
@@ -140,6 +194,8 @@ private struct LocationField: View {
         let text: String
         let open: (String, Bool) -> Void
         let close: () -> Void
+        let change: (String, Bool) -> String?
+        let move: (Int) -> String?
         let begin: () -> Void
         let end: () -> Void
 
@@ -173,6 +229,8 @@ private struct LocationField: View {
 
         final class Coordinator: NSObject, NSTextFieldDelegate {
             var field: Field
+            /// Set while a key deletes, so the field doesn't complete what was just deleted.
+            private var deleting = false
 
             init(field: Field) { self.field = field }
 
@@ -181,12 +239,32 @@ private struct LocationField: View {
                 case #selector(NSResponder.insertNewline(_:)): field.open(control.stringValue, false)
                 case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): field.open(control.stringValue, true)
                 case #selector(NSResponder.cancelOperation(_:)): field.close()
-                default: return false
+                case #selector(NSResponder.moveUp(_:)): show(field.move(-1), in: textView)
+                case #selector(NSResponder.moveDown(_:)): show(field.move(1), in: textView)
+                default:
+                    deleting = NSStringFromSelector(selector).hasPrefix("delete")
+                    return false
                 }
                 return true
             }
 
+            func controlTextDidChange(_ notification: Notification) {
+                guard let editor = (notification.object as? NSTextField)?.currentEditor() as? NSTextView else { return }
+                let text = editor.string
+                let completed = field.change(text, deleting)
+                deleting = false
+                guard let completed, completed.utf16.count > text.utf16.count else { return }
+                editor.string = completed
+                editor.selectedRange = NSRange(location: text.utf16.count, length: completed.utf16.count - text.utf16.count)
+            }
+
             func controlTextDidEndEditing(_ notification: Notification) { field.end() }
+
+            @MainActor private func show(_ text: String?, in editor: NSTextView) {
+                guard let text else { return }
+                editor.string = text
+                editor.selectedRange = NSRange(location: text.utf16.count, length: 0)
+            }
         }
     }
 
@@ -196,29 +274,26 @@ private struct LocationField: View {
         return page.address.absoluteString
     }
 
+    /// Opens the selected row while the field still shows it, or else the address, folder or command typed.
     private func open(_ text: String, inSplit: Bool) {
         let workspace = Workspace.shared
-        let terminal: Split
-        switch Workspace.entry(text) {
-        case nil: return close()
-        case .folder(let folder): terminal = workspace.terminal(in: folder)
-        case .command(let command): terminal = workspace.terminal(in: window.selectedTab.focused.folder, command: command)
-        case .address(let url):
-            if inSplit {
-                workspace.openSplit(workspace.page(url), in: window)
-            } else if case .page(let page) = window.selectedTab.focused.content {
-                page.load(url)
-                workspace.save()
-            } else {
-                workspace.openPage(url, in: window)
+        if let index = selection, rows.indices.contains(index), rows[index].text == text.trimmingCharacters(in: .whitespaces) {
+            open(rows[index], inSplit: inSplit)
+        } else {
+            switch Workspace.entry(text) {
+            case nil: break
+            case .folder(let url), .address(let url): open(Location(url), inSplit: inSplit)
+            case .command(let command):
+                let terminal = workspace.terminal(in: window.selectedTab.focused.folder, command: command)
+                workspace.open(terminal, in: window, inSplit: inSplit)
             }
-            return close()
-        }
-        if inSplit { workspace.openSplit(terminal, in: window) } else {
-            window.insert(Tab(terminal))
-            workspace.save()
         }
         close()
+    }
+
+    /// Opens a location beside this tab or split, or a page in place over a page.
+    private func open(_ location: Location, inSplit: Bool) {
+        Workspace.shared.open(location, in: window, inSplit: inSplit, inPlace: true)
     }
 
     /// Gives the keyboard back to the focused split, or to the one the field just opened. The field fades out after

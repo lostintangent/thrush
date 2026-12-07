@@ -147,6 +147,11 @@ struct StripControl: NSViewRepresentable {
             let color = NSMenuItem(title: "Tab Color", action: nil, keyEquivalent: "")
             color.submenu = colors
             menu.addItem(color)
+            if let location = tab.focused.location {
+                menu.addItem(Item(workspace.isFavorite(location.url) ? "Remove from Favorites" : "Add to Favorites") {
+                    workspace.toggleFavorite(location)
+                })
+            }
             menu.addItem(.separator())
             let move = Item("Move Tab to New Window") { workspace.moveToNewWindow(tab, from: model) }
             move.isEnabled = model.tabs.count > 1

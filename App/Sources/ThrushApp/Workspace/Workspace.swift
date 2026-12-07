@@ -204,7 +204,8 @@ import WebKit
     }
 }
 
-/// Every window, the tabs and splits closed a moment ago, and the server their terminals run on.
+/// Every window, the tabs and splits closed a moment ago, the favorite and recent pages and folders, and the server the
+/// terminals run on.
 @MainActor @Observable package final class Workspace {
     package static let shared = Workspace(server: Server.url())
 
@@ -217,6 +218,10 @@ import WebKit
     /// Where terminals attach, with the server's secret.
     let server: URL
     package private(set) var windows: [Window] = []
+    /// The pages and folders kept as favorites, in the order they were kept.
+    private(set) var favorites: [Location] = []
+    /// The last pages and folders opened in any window, the latest first.
+    private(set) var recents: [Location] = []
     /// The window in front, which the menus act on.
     package var mainWindow: Window?
     @ObservationIgnored private var controllers: [UUID: WindowController] = [:]
@@ -255,8 +260,11 @@ import WebKit
         return Split(id: id, content: .terminal(TerminalClient(url: url.url!, id: id.uuidString, command: command)))
     }
 
-    func page(id: UUID = UUID(), _ url: URL) -> Split {
-        Split(id: id, content: .page(Page(url)))
+    /// A split at a location: a terminal in a folder, or a page at any other address. With no location it's a
+    /// terminal in the home folder.
+    func split(id: UUID = UUID(), at location: Location?) -> Split {
+        guard let location, !location.isFolder else { return terminal(id: id, in: location?.url) }
+        return Split(id: id, content: .page(Page(location.url)))
     }
 
     // MARK: Windows and tabs
@@ -486,29 +494,80 @@ import WebKit
         }
     }
 
+    // MARK: Favorites and recents
+
+    /// The five pages and folders opened last that aren't favorites, which New Tab's menu and the Dock's menu list.
+    var lastOpened: [Location] { Array(Location.list(for: "", favorites: favorites, recents: recents).dropFirst(favorites.count)) }
+
+    func isFavorite(_ url: URL) -> Bool { favorites.contains { $0.url == Location(url).url } }
+
+    /// Keeps a page or folder as a favorite, or lets it go.
+    func toggleFavorite(_ location: Location) {
+        if isFavorite(location.url) {
+            favorites.removeAll { $0.url == location.url }
+        } else {
+            var location = location
+            location.title = location.title ?? recents.first { $0.url == location.url }?.title
+            favorites.append(location)
+        }
+        save()
+    }
+
+    /// Names a page's row after the title it shows at that address.
+    func retitle(_ url: URL, _ title: String) {
+        let url = Location(url).url
+        let stale = { (location: Location) in location.url == url && location.title != title && !title.isEmpty }
+        guard favorites.contains(where: stale) || recents.contains(where: stale) else { return }
+        for index in favorites.indices where stale(favorites[index]) { favorites[index].title = title }
+        for index in recents.indices where stale(recents[index]) { recents[index].title = title }
+        save()
+    }
+
+    func clearRecents() {
+        recents = []
+        save()
+    }
+
+    /// Opens a location, wherever it comes from: a terminal for a folder and a page for anything else, in a tab beside
+    /// the selected one or a split beside the focused one, or a page in the focused page's place. With no window it
+    /// opens in a window of its own. It becomes the latest recent.
+    func open(_ location: Location, in window: Window?, inSplit: Bool = false, inPlace: Bool = false) {
+        recents = Location.remembering(location, in: recents)
+        guard let window else {
+            let window = Window(tabs: [Tab(split(at: location))])
+            windows.append(window)
+            save()
+            return show(window)
+        }
+        if !inSplit, inPlace, !location.isFolder, case .page(let page) = window.selectedTab.focused.content {
+            page.load(location.url)
+            save()
+        } else {
+            open(split(at: location), in: window, inSplit: inSplit)
+        }
+    }
+
+    /// Opens a new split in a tab beside the selected one, or beside the focused split.
+    func open(_ split: Split, in window: Window, inSplit: Bool) {
+        let tab = window.selectedTab
+        if inSplit {
+            tab.insert(split, beside: tab.focus, on: .horizontal)
+        } else {
+            let new = Tab(split)
+            if case .page = split.content { new.inherited = tab.tint }
+            window.insert(new)
+        }
+        save()
+    }
+
     // MARK: Links
 
     /// Opens a web link a terminal printed in a web tab beside the current one, unless it goes to the default browser.
     /// Returns false for the system to open it, as it does every other kind of link.
     func open(_ url: URL, from window: Window, inBrowser: Bool) -> Bool {
         guard !inBrowser, ["http", "https"].contains(url.scheme?.lowercased()) else { return false }
-        openPage(url, in: window)
+        open(Location(url), in: window)
         return true
-    }
-
-    /// Opens a page in a tab after the selected one, taking its tint.
-    func openPage(_ url: URL, in window: Window) {
-        let tab = Tab(page(url))
-        tab.inherited = window.selectedTab.tint
-        window.insert(tab)
-        save()
-    }
-
-    /// Opens a page or a terminal in a split beside the focused one.
-    func openSplit(_ split: Split, in window: Window) {
-        let tab = window.selectedTab
-        tab.insert(split, beside: tab.focus, on: .horizontal)
-        save()
     }
 
     static func isLocal(_ url: URL) -> Bool {
@@ -518,7 +577,7 @@ import WebKit
 
     // MARK: Saving
 
-    private struct Saved: Codable {
+    struct Saved: Codable {
         struct Window: Codable {
             var id: UUID
             var tabs: [Tab]
@@ -528,37 +587,43 @@ import WebKit
             var id: UUID
             var tree: SplitTree
             var focus: UUID
-            /// The page each web split shows. Every other split is a terminal.
-            var pages: [UUID: URL]
-            /// The folder each terminal was in, for a terminal started again after the Mac restarts.
-            var folders: [UUID: URL]
+            /// Where each split is: a terminal's folder, for a terminal started again after the Mac restarts, or a
+            /// page's address.
+            var locations: [UUID: URL]?
+            /// Where a save from before locations kept its pages and its terminals' folders.
+            var pages: [UUID: URL]?
+            var folders: [UUID: URL]?
             /// Each terminal's step from the Settings size, for those that have one.
             var fontSizeOffsets: [UUID: Double]?
             var pinned: Bool?
             var color: Tint?
             var inherited: Tint?
+
+            /// Where each split is, from this save or one from before locations.
+            var savedLocations: [UUID: URL] {
+                locations ?? (pages ?? [:]).merging(folders ?? [:]) { page, _ in page }
+            }
         }
         var windows: [Window]
         /// The window that was in front.
         var front: UUID?
+        var favorites: [Location]?
+        var recents: [Location]?
     }
 
     func save() {
         let saved = Saved(windows: windows.map { window in
             Saved.Window(id: window.id, tabs: window.tabs.map { tab in
-                var pages: [UUID: URL] = [:], folders: [UUID: URL] = [:], offsets: [UUID: Double] = [:]
+                var locations: [UUID: URL] = [:], offsets: [UUID: Double] = [:]
                 for split in tab.splits.values {
-                    switch split.content {
-                    case .page(let page): pages[split.id] = page.address
-                    case .terminal: folders[split.id] = split.folder
-                    }
+                    locations[split.id] = split.location?.url
                     if split.fontSizeOffset != 0 { offsets[split.id] = split.fontSizeOffset }
                 }
-                return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, pages: pages, folders: folders,
+                return Saved.Tab(id: tab.id, tree: tab.tree, focus: tab.focus, locations: locations,
                                  fontSizeOffsets: offsets.isEmpty ? nil : offsets, pinned: tab.isPinned ? true : nil,
                                  color: tab.color, inherited: tab.inherited)
             }, selection: window.selection)
-        }, front: mainWindow?.id)
+        }, front: mainWindow?.id, favorites: favorites, recents: recents)
         do {
             try JSONEncoder().encode(saved).write(to: Self.file, options: .atomic)
         } catch {
@@ -571,13 +636,11 @@ import WebKit
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         windows = saved.windows.compactMap { window in
             let tabs = window.tabs.map { saved in
+                let locations = saved.savedLocations
                 let tab = Tab(id: saved.id, tree: saved.tree, splits: saved.tree.splits.map { id in
-                    guard let url = saved.pages[id] else {
-                        let split = terminal(id: id, in: saved.folders[id])
-                        split.fontSizeOffset = saved.fontSizeOffsets?[id] ?? 0
-                        return split
-                    }
-                    return page(id: id, url)
+                    let split = split(id: id, at: locations[id].map { Location($0) })
+                    split.fontSizeOffset = saved.fontSizeOffsets?[id] ?? 0
+                    return split
                 }, focus: saved.focus)
                 tab.isPinned = saved.pinned ?? false
                 tab.color = saved.color
@@ -587,5 +650,7 @@ import WebKit
             return tabs.isEmpty ? nil : Window(id: window.id, tabs: tabs, selection: window.selection)
         }
         mainWindow = windows.first { $0.id == saved.front }
+        favorites = saved.favorites ?? []
+        recents = saved.recents ?? []
     }
 }

@@ -65,6 +65,7 @@ import WebKit
                             }
                             problem = nil
                         case .finished:
+                            Workspace.shared.retitle(address, web.title)
                             await loadIcon()
                         default: break
                         }
