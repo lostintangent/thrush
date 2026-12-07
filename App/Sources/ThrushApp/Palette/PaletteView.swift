@@ -115,6 +115,9 @@ private struct Rows: View {
                     }
                 }
                 .padding(Palette.inset)
+                // The rows read as one list, as the field names it.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(palette.list?.placeholder ?? Palette.command)
             }
             .scrollBounceBehavior(.basedOnSize)
             // The selection says where the list is, so it never draws a scroller, as a menu doesn't.
