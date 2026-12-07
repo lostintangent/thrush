@@ -47,7 +47,8 @@ package struct ClientState: Sendable {
         /// The wait before another try ended.
         case retry(attachment: Int)
         /// Input for the program, `count` bytes long. Typed input, a key, text or a paste, waits for a shell while
-        /// there's none. Other input, such as a focus report or a click, goes only to a connected shell.
+        /// there's none, and for the client's command while it has one to type. Other input, such as a focus report or
+        /// a click, goes only to a connected shell.
         case input(count: Int, typed: Bool)
         /// The view's grid changed.
         case fit(Terminal.Size)
@@ -117,7 +118,7 @@ package struct ClientState: Sendable {
     private var held = (count: 0, bytes: 0)
     private var retryDelay = 250
     /// Whether the client has a command to type at the first prompt of the shell it starts. It types it once, and
-    /// never into a shell it resumes without having started or one that replaces it.
+    /// never into a shell it resumes without having started or one that replaces it. Keys typed before it follow it.
     private var command: Bool
 
     /// Whether the client holds a socket, open or opening.
@@ -203,7 +204,7 @@ package struct ClientState: Sendable {
         case .retry(let a):
             if a == attachment && status == .waiting { connect(perform) }
         case .input(let count, let typed):
-            if status == .connected { return perform(.send) }
+            if status == .connected && !(typed && command) { return perform(.send) }
             guard typed, status != .idle, status != .closing, status != .closed,
                   held.count < 256, count <= 65_536 - held.bytes else { return perform(.drop) }
             held = (held.count + 1, held.bytes + count)
@@ -217,6 +218,7 @@ package struct ClientState: Sendable {
             guard a == attachment, status == .connected, command else { return }
             command = false
             perform(.typeCommand)
+            releaseHeld(perform)
         case .close(let canReattach):
             switch status {
             case .closing, .closed: return
@@ -244,8 +246,7 @@ package struct ClientState: Sendable {
     private mutating func activate(_ perform: (Action) -> Void) {
         resizeIfNeeded(perform)
         perform(.report)
-        if held.count > 0 { perform(.release) }
-        held = (0, 0)
+        if !command { releaseHeld(perform) }
         enter(.connected, perform)
         // The command waits for the line editor's prompt, since the shell echoes what arrives before it as a stray line.
         if command { perform(.awaitPrompt(milliseconds: 2_000, attachment: attachment)) }
@@ -260,6 +261,11 @@ package struct ClientState: Sendable {
     private mutating func finishClose(_ perform: (Action) -> Void) {
         perform(.sendExit)
         park(.closed, perform)
+    }
+
+    private mutating func releaseHeld(_ perform: (Action) -> Void) {
+        if held.count > 0 { perform(.release) }
+        held = (0, 0)
     }
 
     private mutating func discardHeld(_ perform: (Action) -> Void) {

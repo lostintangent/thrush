@@ -270,6 +270,19 @@ struct ClientStateTests {
         #expect(client(.binary(attachment: 5)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
     }
 
+    @Test func keysTypedBeforeItsCommandFollowIt() {
+        var client = Client(state: ClientState(command: true))
+        _ = client(.show(reclaim: false))
+        #expect(client(.input(count: 1, typed: true)) == [.hold])
+        #expect(client(.ready(attachment: 1, resumed: false))
+            == [.reset(size(80, 24)), .report, .status(.connected), .awaitPrompt(milliseconds: 2_000, attachment: 1)])
+        // A key typed after ready but before the prompt waits too, while a report goes out as it comes.
+        #expect(client(.input(count: 1, typed: true)) == [.hold])
+        #expect(client(.input(count: 0, typed: false)) == [.send])
+        #expect(client(.prompt(attachment: 1)) == [.typeCommand, .release])
+        #expect(client(.input(count: 1, typed: true)) == [.send])
+    }
+
     @Test func neverTypesItsCommandIntoAShellItDidntStart() {
         var resumed = Client(state: ClientState(command: true))
         _ = resumed(.show(reclaim: false))
