@@ -12,6 +12,36 @@ import Testing
         let saved = try JSONDecoder().decode(Workspace.Saved.self, from: Data(contentsOf: file))
         #expect(saved.favorites?.map(\.text) == (0..<40).map { "site\($0).example" })
     }
+
+    @Test func whatTheWorkspaceRestoresItSavesAsItWas() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let server = URL(string: "ws://127.0.0.1:9/")!
+        let folder = URL(filePath: "/tmp/", directoryHint: .isDirectory), address = URL(string: "http://localhost:5173/")!
+        let pinned = UUID(), page = UUID(), terminal = UUID()
+        let tree = SplitTree(root: .stack(.vertical, [page, terminal].map { .init(node: .split($0), share: 0.5) }))
+        let tabs = [
+            Workspace.Saved.Tab(id: UUID(), tree: SplitTree(pinned), focus: pinned, locations: [pinned: folder],
+                                pinned: true, color: .green),
+            Workspace.Saved.Tab(id: UUID(), tree: tree, focus: terminal, locations: [page: address],
+                                fontSizeOffsets: [terminal: 2], inherited: .green),
+        ]
+        let window = Workspace.Saved.Window(id: UUID(), tabs: tabs, selection: tabs[1].id)
+        try JSONEncoder().encode(Workspace.Saved(windows: [window], front: window.id)).write(to: file)
+        let restored = Workspace(server: server, file: file)
+        restored.save()
+        await restored.saved()
+
+        let workspace = Workspace(server: server, file: file)
+        let saved = try #require(workspace.windows.first)
+        #expect(workspace.windows.count == 1 && workspace.mainWindow === saved && saved.id == window.id)
+        #expect(saved.tabs.map(\.id) == tabs.map(\.id) && saved.selection == tabs[1].id)
+        let (first, second) = (saved.tabs[0], saved.tabs[1])
+        #expect(first.isPinned && first.color == .green && first.focused.location == Location(folder))
+        #expect(!second.isPinned && second.color == nil && second.inherited == .green)
+        #expect(second.tree == tree && second.focus == terminal)
+        #expect(second.splits[page]?.location?.url == address && second.splits[terminal]?.fontSizeOffset == 2)
+    }
 }
 
 @MainActor struct SplitTitleTests {

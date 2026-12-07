@@ -119,7 +119,7 @@ struct StripControl: NSViewRepresentable {
             let workspace = Workspace.shared
             let model = model
             let menu = NSMenu()
-            menu.addItem(Item("New Tab After", Symbol.newTab) { workspace.newTab(after: tab, in: model) })
+            menu.addItem(Item("New Tab After", Symbol.newTab) { workspace.newTab(in: model, after: tab) })
             menu.addItem(.separator())
             menu.addItem(Item("Split Right", Symbol.splitRight) {
                 model.selection = tab.id

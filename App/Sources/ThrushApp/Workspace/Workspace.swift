@@ -429,9 +429,12 @@ import Thrush
         show(window)
     }
 
-    /// Opens a terminal at the end of the strip, in the selected tab's folder.
-    package func newTab(in window: Window) {
-        window.insert(Tab(terminal(in: window.selectedTab.focused.folder)), at: window.tabs.count)
+    /// Opens a terminal at the end of the strip in the selected tab's folder, or right after `tab` in its folder, as
+    /// its menu's New Tab After does.
+    package func newTab(in window: Window, after tab: Tab? = nil) {
+        let index = tab.flatMap { tab in window.tabs.firstIndex { $0.id == tab.id } }
+        window.insert(Tab(terminal(in: (tab ?? window.selectedTab).focused.folder)),
+                      at: index.map { $0 + 1 } ?? window.tabs.count)
         save()
     }
 
@@ -452,13 +455,6 @@ import Thrush
         }
         save()
         if let window = mainWindow ?? windows.last { show(window) }
-    }
-
-    /// Opens a terminal right after a tab, in its folder, as its menu's New Tab After does.
-    func newTab(after tab: Tab, in window: Window) {
-        guard let index = window.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        window.insert(Tab(terminal(in: tab.focused.folder)), at: index + 1)
-        save()
     }
 
     /// Pins a tab after the pinned ones, or unpins it to the start of the rest.
@@ -531,11 +527,10 @@ import Thrush
 
     /// Splits the focused split with a terminal in its folder, at its font size.
     package func split(_ window: Window, on axis: SplitTree.Axis) {
-        let tab = window.selectedTab
-        let new = terminal(in: tab.focused.folder)
-        new.fontSizeOffset = tab.focused.fontSizeOffset
-        tab.insert(new, beside: tab.focus, on: axis)
-        save()
+        let focused = window.selectedTab.focused
+        let new = terminal(in: focused.folder)
+        new.fontSizeOffset = focused.fontSizeOffset
+        open(new, in: window, inSplit: true, on: axis)
     }
 
     /// Closes the focused split, or its tab when it's the tab's only one, or the window with its last tab.
@@ -705,11 +700,11 @@ import Thrush
         }
     }
 
-    /// Opens a new split in a tab beside the selected one, or beside the focused split.
-    func open(_ split: Split, in window: Window, inSplit: Bool) {
+    /// Opens a new split in a tab beside the selected one, or beside the focused split on `axis`.
+    func open(_ split: Split, in window: Window, inSplit: Bool, on axis: SplitTree.Axis = .horizontal) {
         let tab = window.selectedTab
         if inSplit {
-            tab.insert(split, beside: tab.focus, on: .horizontal)
+            tab.insert(split, beside: tab.focus, on: axis)
         } else {
             let new = Tab(split)
             if case .page = split.content { new.inherited = tab.tint }
