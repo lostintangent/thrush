@@ -38,6 +38,8 @@ enum Server {
 
     /// The most shells the server keeps. Hidden tabs keep theirs attached, so it's well past the tabs anyone opens.
     private static let limit = 128
+    /// The rows of history each shell keeps, which a client gets whole when it attaches.
+    private static let historyLimit = 10_000
 
     // MARK: The app
 
@@ -131,7 +133,7 @@ enum Server {
         var address = read() ?? Address(port: 0, secret: UUID().uuidString, process: 0)
         var listened = false
         func run(at port: UInt16) throws {
-            try TerminalHost(port: port, secret: address.secret, limit: limit).run { port in
+            try TerminalHost(port: port, secret: address.secret, limit: limit, historyLimit: historyLimit).run { port in
                 listened = true
                 address.port = port
                 address.process = getpid()
