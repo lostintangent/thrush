@@ -25,6 +25,8 @@ import WebKit
     private(set) var progress = 0.0
     private(set) var canGoBack = false
     private(set) var canGoForward = false
+    /// The page's own background, which the strip's row shows over it, or nil for a page that sets none.
+    private(set) var background: NSColor?
     /// Finds in the page with the system's find bar, which the page's view holds.
     @ObservationIgnored fileprivate let finder = NSTextFinder()
     @ObservationIgnored private let findClient = FindClient()
@@ -53,6 +55,8 @@ import WebKit
         super.init()
         view.isInspectable = true
         view.allowsBackForwardNavigationGestures = true
+        // The strip's row shows the canvas until the page says what its background is.
+        view.underPageBackgroundColor = .clear
         view.navigationDelegate = self
         view.uiDelegate = self
         findClient.view = view
@@ -75,8 +79,17 @@ import WebKit
                     guard let self, self.problem == nil, let url = view.url else { return }
                     if !Self.isSameSite(url, self.address) { self.icon = nil }
                     self.address = url
+                    if !view.isLoading { self.matchUnderPage() }
                 }
             },
+            view.observe(\.underPageBackgroundColor) { [weak self] view, _ in
+                MainActor.assumeIsolated {
+                    let color = view.underPageBackgroundColor
+                    self?.background = (color?.alphaComponent ?? 0) > 0 ? color : nil
+                }
+            },
+            // A page can follow the Mac between Dark and Light with a background for each.
+            view.observe(\.effectiveAppearance) { [weak self] _, _ in MainActor.assumeIsolated { self?.matchUnderPage() } },
         ]
     }
 
@@ -152,6 +165,12 @@ import WebKit
     }
 
     /// Whether two addresses are on one site, which shares its icon. Two servers on this Mac differ by their ports.
+    /// The page's site as the strip names it: its host, and its port when the address has one, since two local
+    /// servers differ only by port.
+    var site: String {
+        (address.host(percentEncoded: false) ?? "") + (address.port.map { ":\($0)" } ?? "")
+    }
+
     static func isSameSite(_ one: URL, _ other: URL) -> Bool {
         one.host() == other.host() && one.port == other.port
     }
@@ -161,17 +180,37 @@ import WebKit
         .milliseconds(min(250 << min(tries, 3), 2_000))
     }
 
-    /// Lets a page that sets its own background show it under the strip, as Safari does, and shows the canvas under a
-    /// page that sets none, where WebKit would show a gray, so the strip doesn't change color between it and a terminal.
+    /// Gives the strip's row, and what shows past the page's edges, the page's own background, as Safari does, or the
+    /// canvas for a page that sets none, so the strip doesn't change color between it and a terminal. The color comes
+    /// from the page's styles, since WebKit's own pick of it can be missing, and then WebKit shows a gray of the
+    /// system's.
     private func matchUnderPage() {
         Task { [view] in
             let backgrounds = try? await view.callAsyncJavaScript("""
                 return [document.documentElement, document.body].filter(Boolean)
                     .map(element => getComputedStyle(element).backgroundColor)
                 """, contentWorld: .defaultClient) as? [String]
-            let isBare = (backgrounds ?? []).allSatisfy { $0 == "rgba(0, 0, 0, 0)" || $0 == "transparent" }
-            view.underPageBackgroundColor = isBare ? .clear : nil
+            if let background = (backgrounds ?? []).first(where: { !Self.isTransparent($0) }) {
+                // A color in a form this doesn't read is left to WebKit.
+                view.underPageBackgroundColor = Self.color(background)
+            } else {
+                view.underPageBackgroundColor = .clear
+            }
         }
+    }
+
+    static func isTransparent(_ css: String) -> Bool {
+        css == "transparent" || Self.color(css)?.alphaComponent == 0
+    }
+
+    /// A color as a page's computed style gives it, `rgb(14, 22, 32)` or `rgba(14, 22, 32, 0.5)`.
+    static func color(_ css: String) -> NSColor? {
+        guard css.hasPrefix("rgb(") || css.hasPrefix("rgba("), css.hasSuffix(")") else { return nil }
+        let parts = css.drop { $0 != "(" }.dropFirst().dropLast().split(separator: ",")
+            .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count == 3 || parts.count == 4 else { return nil }
+        return NSColor(srgbRed: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255,
+                       alpha: parts.count == 4 ? parts[3] : 1)
     }
 
     /// Loads the first of the page's icons that decodes, then the site's `/favicon.ico`, beside the navigations, so
@@ -435,7 +474,7 @@ struct PageView: View {
                         case .waiting:
                             VStack(spacing: 12) {
                                 ProgressView().controlSize(.small)
-                                Text("Waiting for \(page.address.host(percentEncoded: false) ?? "")\(page.address.port.map { ":\($0)" } ?? "")")
+                                Text("Waiting for \(page.site)")
                                     .foregroundStyle(.secondary)
                             }
                         case .failed(let reason):
@@ -474,8 +513,9 @@ struct PageView: View {
             }
     }
 
-    /// The web view in a view that holds the find bar below the strip. At rest the page runs up under the strip and
-    /// starts below it. While the bar shows, the page starts below the bar, where the bar's highlights line up with it.
+    /// The web view in a view that holds the find bar below the strip and paints the strip's row in the page's
+    /// background. The page starts below the strip, or below the bar while it shows, where the bar's highlights line
+    /// up with it. Under the strip, WebKit's own scroll edge would draw a gray band of the system's over a dark page.
     private struct Canvas: NSViewRepresentable {
         let page: Page
         let strip: CGFloat
@@ -486,6 +526,7 @@ struct PageView: View {
 
         func updateNSView(_ container: Container, context: Context) {
             container.strip = strip
+            container.layer?.backgroundColor = page.background?.cgColor
         }
     }
 
@@ -510,6 +551,8 @@ struct PageView: View {
         init(page: Page) {
             self.page = page
             super.init(frame: .zero)
+            // The page starts below the strip, whose row the container paints in the page's background.
+            wantsLayer = true
             addSubview(page.view)
             page.finder.findBarContainer = self
         }
@@ -533,17 +576,12 @@ struct PageView: View {
 
         override func layout() {
             super.layout()
-            var inset = strip
+            var top = strip
             if isFindBarVisible, let findBarView {
                 findBarView.frame = CGRect(x: 0, y: strip, width: bounds.width, height: findBarView.frame.height)
-                page.view.frame = bounds.divided(atDistance: findBarView.frame.maxY, from: .minYEdge).remainder
-                inset = 0
-            } else {
-                page.view.frame = bounds
+                top = findBarView.frame.maxY
             }
-            if page.view.obscuredContentInsets.top != inset {
-                page.view.obscuredContentInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
-            }
+            page.view.frame = bounds.divided(atDistance: top, from: .minYEdge).remainder
         }
     }
 }

@@ -80,6 +80,27 @@ import Testing
         #expect(Page.destination(for: "", in: folder).lastPathComponent == "Download")
     }
 
+    @Test func theStripsRowShowsAPagesOwnBackgroundAndTheCanvasUnderABarePage() async throws {
+        let site = try await Site(["/styled": Data("<style>html { background: #0E1620 }</style><title>Styled</title>".utf8),
+                                   "/bare": Data("<title>Bare</title>".utf8)])
+        let styled = Page(site.address.appending(path: "styled"))
+        let bare = Page(site.address.appending(path: "bare"))
+        #expect(styled.view.underPageBackgroundColor.alphaComponent == 0, "Before it loads, a page shows the canvas.")
+        try await settle(styled) {
+            styled.view.underPageBackgroundColor.usingColorSpace(.sRGB).map {
+                (Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()),
+                 Int(($0.blueComponent * 255).rounded())) == (0x0E, 0x16, 0x20)
+            } ?? false
+        }
+        #expect(styled.background == styled.view.underPageBackgroundColor, "The strip's row takes the page's background.")
+        try await settle(bare) { bare.title == "Bare" && !bare.isLoading }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(bare.view.underPageBackgroundColor.alphaComponent == 0, "A page with no background shows the canvas.")
+        #expect(bare.background == nil)
+        #expect(Page.color("rgba(14, 22, 32, 0.5)")?.alphaComponent == 0.5)
+        #expect(Page.isTransparent("rgba(0, 0, 0, 0)") && Page.color("color(srgb 1 0 0)") == nil)
+    }
+
     @Test func aPageUnderAZoomedSplitIsntShowing() {
         let behind = Split(id: UUID(), content: .page(Page(URL(string: "about:blank")!)))
         let zoomed = Split(id: UUID(), content: .page(Page(URL(string: "about:blank")!)))

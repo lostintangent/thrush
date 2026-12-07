@@ -135,7 +135,7 @@ private struct PageControls: View {
                 Button(action: showsField) {
                     HStack(spacing: 6) {
                         PageIcon(page: page)
-                        Text(page.address.host(percentEncoded: false) ?? "")
+                        Text(page.site)
                             .font(.system(size: 13, weight: .medium))
                             .fadesOut()
                     }
