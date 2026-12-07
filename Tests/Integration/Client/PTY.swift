@@ -326,12 +326,11 @@ extension Integration {
                                         [.init(columns: 80, rows: 10)]]
         var rows: [String] = []
         for (index, grids) in steps.enumerated() {
-            // The PTY takes the last step's last grid once it rests.
-            try await Task.sleep(for: .milliseconds(100))
-            try await live.send(.text("paint\r"))
+            // The PTY takes the last step's last grid once it rests, so the painter waits for it, up to 5 seconds.
+            let painted = await live.terminal.size
+            try await live.send(.text("paint \(painted.columns)x\(painted.rows)\r"))
             // Let the server parse the frame at the old grid while this client leaves it unread.
             try await Task.sleep(for: .milliseconds(300))
-            let painted = await live.terminal.size
             for grid in grids { try await live.sendResize(to: grid) }
             try await expectEqual(live.terminal.size, painted, "The grid before the server answers")
             let expected = "of \(painted.columns)x\(painted.rows), frame \(index + 1)"

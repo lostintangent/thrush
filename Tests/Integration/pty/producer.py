@@ -53,7 +53,8 @@ def produce(scenario):
 
 def paint():
     """Paints every row of the alternate screen at the PTY's grid on start and for each line the host sends.
-    Like many simple programs, it ignores SIGWINCH."""
+    Like many simple programs, it ignores SIGWINCH. A line that names a grid, such as `paint 100x20`, waits up to 5 seconds
+    for the PTY to take it first, since the host takes a resting PTY's grid when a timer fires."""
     out = sys.stdout.buffer
     out.write(b"\x1b[?1049h")
     frame = 0
@@ -62,8 +63,12 @@ def paint():
         out.write(b"".join(b"\x1b[%d;1H%d of %dx%d, frame %d\x1b[K" % (row, row, columns, rows, frame)
                            for row in range(1, rows + 1)))
         out.flush()
-        if sys.stdin.readline().strip() == "done":
+        line = sys.stdin.readline().strip()
+        if line == "done":
             return
+        grid, deadline = line.removeprefix("paint "), time.monotonic() + 5
+        while "%dx%d" % os.get_terminal_size() != grid and time.monotonic() < deadline:
+            time.sleep(0.005)
         frame += 1
 
 
