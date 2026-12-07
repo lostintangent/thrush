@@ -25,6 +25,7 @@ final class WorkspaceTests: AppTestCase {
         point(x: rest.midX, y: rest.midY).hover()
         Thread.sleep(forTimeInterval: 1.5)
         save("handles-rest")
+        save("divider-rest")
         point(x: rest.midX + 80, y: rest.minY + 20).hover()
         Thread.sleep(forTimeInterval: 0.4)
         save("handles-hover")

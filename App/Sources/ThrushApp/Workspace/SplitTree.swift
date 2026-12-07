@@ -85,6 +85,16 @@ package struct SplitTree: Equatable, Codable, Sendable {
             return corners
         }
 
+        /// Whether a divider's top or leading end and its bottom or trailing end each meet another divider, where it
+        /// runs on at full strength, rather than the window's edge or the strip, where it stops short.
+        package func joins(_ divider: Divider) -> (start: Bool, end: Bool) {
+            guard let frame = dividers[divider] else { return (false, false) }
+            let ends = corners.filter { $0.key.ending.contains(divider) }.map(\.value)
+            let isColumn = divider.axis == .horizontal
+            return (ends.contains { isColumn ? $0.y < frame.midY : $0.x < frame.midX },
+                    ends.contains { isColumn ? $0.y > frame.midY : $0.x > frame.midX })
+        }
+
         /// The split under a point, and the edge whose third of the split holds it, the nearest edge in a corner. The
         /// middle third has no edge.
         func edge(at point: CGPoint) -> (split: UUID, edge: Direction?)? {

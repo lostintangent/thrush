@@ -83,7 +83,9 @@ package struct SplitsView: View {
                 ForEach(motion.dividers.sorted { $0.value.target.minX + $0.value.target.minY
                     < $1.value.target.minX + $1.value.target.minY }, id: \.key) { divider, rect in
                     let frame = Self.belowStrip(rect.value)
+                    let joins = frames.joins(divider)
                     DividerHandle(divider: divider, length: divider.axis == .horizontal ? frame.height : frame.width,
+                                  joins: joins,
                                   isLit: motion.lit.contains(divider) || resize?.dividers.contains(divider) == true,
                                   isSnapped: resize?.snapped.contains(divider) == true)
                         .onTapGesture(count: 2) { even([divider]) }
@@ -91,13 +93,14 @@ package struct SplitsView: View {
                         .position(x: frame.midX, y: frame.midY)
                         .zIndex(1)
                         .allowsHitTesting(!tab.isZoomed)
-                    // Under the strip, the terminals beside a column's divider meet as a single canvas would, so the
-                    // line takes the background of the one before it.
-                    if divider.axis == .horizontal, frame.minY > rect.value.minY,
-                       let before = terminal(before: rect.value) {
-                        EmptyCanvas(isFocused: before == tab.focus, covers: false)
-                            .frame(width: rect.value.width, height: frame.minY - rect.value.minY)
-                            .position(x: rect.value.midX, y: (rect.value.minY + frame.minY) / 2)
+                    // Where the line doesn't run, under the strip and past an end that stops short, the terminals beside
+                    // it meet as a single canvas would, so the point between them takes the background of the one before.
+                    let fills = fills(of: divider, at: rect.value, joins: joins)
+                    ForEach(fills.indices, id: \.self) { index in
+                        let fill = fills[index]
+                        EmptyCanvas(isFocused: fill.split == tab.focus, covers: false)
+                            .frame(width: fill.frame.width, height: fill.frame.height)
+                            .position(x: fill.frame.midX, y: fill.frame.midY)
                             .allowsHitTesting(false)
                     }
                 }
@@ -312,14 +315,27 @@ package struct SplitsView: View {
         return shrinks ? nil : (under.split, edge)
     }
 
-    /// The terminal whose canvas ends where a column's divider starts and runs up under the strip.
-    private func terminal(before line: CGRect) -> UUID? {
-        let canvas = motion.canvases.first { canvas in
+    /// The parts of the point between canvases where a divider's line doesn't run at full strength, under the strip
+    /// and toward each end that stops short, each beside the terminal before it, which fills it.
+    private func fills(of divider: SplitTree.Divider, at rect: CGRect,
+                       joins: (start: Bool, end: Bool)) -> [(split: UUID, frame: CGRect)] {
+        let isColumn = divider.axis == .horizontal
+        let line = Self.belowStrip(rect), soft = DividerHandle.short + DividerHandle.fade
+        let span = isColumn ? (rect.minY, rect.maxY) : (rect.minX, rect.maxX)
+        let full = isColumn ? (line.minY, line.maxY) : (line.minX, line.maxX)
+        let strong = (full.0 + (joins.start ? 0 : soft), full.1 - (joins.end ? 0 : soft))
+        return motion.canvases.flatMap { canvas -> [(split: UUID, frame: CGRect)] in
             let frame = canvas.frame.value
-            return !canvas.isClosing && abs(frame.maxX - line.minX) < 0.5 && frame.minY < StripMotion.height
+            guard !canvas.isClosing, case .terminal = tab.splits[canvas.id]?.content,
+                  abs((isColumn ? frame.maxX : frame.maxY) - (isColumn ? rect.minX : rect.minY)) < 0.5 else { return [] }
+            let start = max(span.0, isColumn ? frame.minY : frame.minX)
+            let end = min(span.1, isColumn ? frame.maxY : frame.maxX)
+            let pieces = strong.0 < strong.1 ? [(start, min(end, strong.0)), (max(start, strong.1), end)] : [(start, end)]
+            return pieces.filter { $0.0 < $0.1 }.map { piece in
+                (canvas.id, isColumn ? CGRect(x: rect.minX, y: piece.0, width: rect.width, height: piece.1 - piece.0)
+                    : CGRect(x: piece.0, y: rect.minY, width: piece.1 - piece.0, height: rect.height))
+            }
         }
-        guard let canvas, case .terminal = tab.splits[canvas.id]?.content else { return nil }
-        return canvas.id
     }
 
     /// Where a split's handle takes the pointer, at the top of its canvas below the strip.
@@ -473,11 +489,18 @@ private struct Slab: View {
 struct DividerHandle: View {
     let divider: SplitTree.Divider
     let length: CGFloat
+    /// Whether its top or leading end and its bottom or trailing end meet another divider, where the line runs on to
+    /// it. An end at the window's edge or the strip stops short and fades.
+    let joins: (start: Bool, end: Bool)
     let isLit: Bool
     let isSnapped: Bool
 
     /// How wide the handle takes the pointer, centered on the line.
     static let reach: CGFloat = 9
+    /// How far short of the window's edge or the strip the line stops, which is the margin the text keeps, and how
+    /// long it takes to fade in from there.
+    static let short: CGFloat = 12
+    static let fade: CGFloat = 24
 
     var body: some View {
         let isColumn = divider.axis == .horizontal
@@ -493,10 +516,20 @@ struct DividerHandle: View {
     }
 
     /// The line along the divider's length, which the hairline, the light and the snap all draw, so its ends are the
-    /// same in every look.
+    /// same in every look. The pointer still takes the divider along its whole length.
     private func line(_ style: some ShapeStyle, width: CGFloat) -> some View {
         let isColumn = divider.axis == .horizontal
-        return Rectangle().fill(style).frame(width: isColumn ? width : length, height: isColumn ? length : width)
+        // In a line too short for both ends, the fades meet in its middle.
+        let soft = min((Self.short + Self.fade) / max(length, 1), 0.5), short = min(Self.short / max(length, 1), soft)
+        let stops: [Gradient.Stop] = (joins.start ? [.init(color: .black, location: 0)]
+            : [.init(color: .clear, location: short), .init(color: .black, location: soft)])
+            + (joins.end ? [.init(color: .black, location: 1)]
+                : [.init(color: .black, location: 1 - soft), .init(color: .clear, location: 1 - short)])
+        return Rectangle()
+            .fill(style)
+            .frame(width: isColumn ? width : length, height: isColumn ? length : width)
+            .mask(LinearGradient(stops: stops, startPoint: isColumn ? .top : .leading,
+                                 endPoint: isColumn ? .bottom : .trailing))
     }
 }
 

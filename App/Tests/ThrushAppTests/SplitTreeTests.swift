@@ -159,6 +159,21 @@ struct SplitTreeTests {
             == [column.key, row.key])
     }
 
+    /// A divider's end at the window's edge or the strip stops short, and one that meets another divider joins it.
+    @Test func aDividerJoinsOnlyTheDividersItMeets() throws {
+        var tree = SplitTree(a)
+        tree.insert(b, beside: a, on: .horizontal)
+        tree.insert(c, beside: b, on: .vertical)
+        let frames = tree.frames(in: bounds, spacing: 1)
+        let column = try #require(frames.dividers.keys.first { $0.axis == .horizontal })
+        let row = try #require(frames.dividers.keys.first { $0.axis == .vertical })
+        #expect(frames.joins(column) == (false, false))
+        #expect(frames.joins(row) == (true, false))
+        tree.insert(d, beside: a, on: .vertical)
+        let four = tree.frames(in: bounds, spacing: 1)
+        #expect(four.dividers.keys.filter { $0.axis == .vertical }.allSatisfy { four.joins($0) != (false, false) })
+    }
+
     @Test func eveningAStackGivesEachPartTheSameShare() {
         var tree = SplitTree(a)
         tree.insert(b, beside: a, on: .horizontal)

@@ -199,7 +199,7 @@ The field grows from the trailing edge with Glide, or out of the page's controls
 
 ![A tab split three ways in Dark and Light: Vim on the left, the page it edits at the top right and the dev server under the page. Vim's split is the clearer glass with a solid cursor, and the server's is nearer the opaque theme with a hollow cursor. No handle shows.](splits.png)
 
-Splits are panes of the same sheet. A hairline in the separator color divides them, 1 pt wide below the strip, and each split's canvas runs up under the strip as a single canvas does. Nothing else is drawn around a split: no border, no header, no gap. The selected tab shows the focused split's icon and title, and the strip's trailing end holds that split's controls when it's a page.
+Splits are panes of the same sheet. A hairline in the separator color divides them, 1 pt wide. It stops 12 pt short of the strip and of the window's edges and fades in over its next 24 pt, so it dissolves into the glass rather than ruling the window into a grid, and where it meets another divider it runs on to it at full strength, so a T stays a T. Where the line doesn't run, under the strip and past its ends, the canvases on either side meet as a single canvas does, and each split's canvas runs up under the strip. Lit, dragged or snapped, the line keeps the same ends, and the pointer still takes a divider along its whole length. Nothing else is drawn around a split: no border, no header, no gap. The selected tab shows the focused split's icon and title, and the strip's trailing end holds that split's controls when it's a page.
 
 ### Focus
 
