@@ -23,7 +23,7 @@ People who live in a terminal on a Mac choose between Terminal, iTerm2 and Ghost
 | Look | Terminal's Liquid Glass themes and Ghostty's native tabs | Glass through the whole window, with text as legible as on an opaque theme |
 | Tabs | Safari's tab bar and Ghostty's draggable splits | Every tab change animates, and closing a terminal by mistake brings it back still running |
 | Persistence | Window restoration that starts every terminal afresh | Terminals that keep running across quit, crash and update |
-| Shell integration | Ghostty's prompt marks, inherited folders and click to move the cursor | The same, plus a finished command's output to select and copy in one click |
+| Shell integration | Ghostty's jumps between commands, inherited folders and click to move the cursor | The same, plus a finished command's output to select and copy in one click |
 | Navigation | Native tabs and splits, a command palette and a hotkey quick terminal | Web tabs beside terminals in one workspace |
 | Speed | Ghostty's GPU rendering | A faster core, and zero idle frames |
 | Automation | Ghostty's and iTerm2's AppleScript | Shortcuts actions, in a later milestone |
@@ -82,7 +82,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - History of 10,000 rows, the most a resize reflows within one frame in every engine the core runs in, with instant find. A larger limit waits until reflow is cheaper.
 - Shell integration for zsh, bash and fish, set up automatically:
   - New tabs and splits open in the current folder.
-  - ⌘↑ and ⌘↓ jump between prompts.
+  - ⌘↑ and ⌘↓ jump between commands.
   - A click beside a finished command selects its output, and so does Select Output (⇧⌘A).
   - Clicking in the prompt's line moves the cursor there.
   - A command that fails is marked beside its prompt.
@@ -140,7 +140,7 @@ The app picks the server's port and secret the first time it runs and keeps them
 | Fonts | A font family on `TerminalView`, with Powerline separators built in and Nerd Font icons drawn from Symbols Nerd Font Mono when the font lacks them. The library finds that font by name, and Thrush for Mac bundles it with its notices | Renderer |
 | Live resize | A divider or window drag reflows the grid on every frame with no stretched or blank frame, the program hears sizes at a pace it can follow, and the session reports the grid's size as it changes | Renderer and Connection |
 | History | A history limit an app sets, in place of the fixed 1,000 rows, inside the memory and resize budgets | Core and Perf |
-| Prompts | OSC 133 prompt and command marks, which the viewport jumps between and selects output by | Core |
+| Commands | OSC 133 command marks, kept on the row where each command's prompt and output start, which the viewport jumps between and selects output by | Core |
 | Notifications | OSC 9, OSC 777 and the bell, reported on `TerminalSession` | Core and Connection |
 | Background tabs | A hidden `TerminalView` keeps its session attached and its terminal current, drawing nothing until it shows, as the browser's does, and the session says when output arrives | Demo and Connection |
 | Keys | Option as Meta for either Option key or both, as `optionAsMeta` on the Mac's `TerminalView`, and dragging files to type their paths. iPhone hardware keyboards and the browser view keep Option for typing until someone needs Meta there | Demo |
@@ -166,7 +166,7 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
 ## Milestones
 
 1. **Live in it.** The bundled server with terminals that outlive the app, windows, tabs and splits for terminals and web pages with their full motion, glass, fonts, Thrush's light and dark themes, larger history, folders for new tabs, Option as Meta, and a signed build the team installs.
-2. **Love it.** Prompt marks and the commands around them, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, paste protection and self-update. The first public release follows two weeks of use.
+2. **Love it.** Commands to jump between and select, notifications, the quick terminal, the command palette, the theme gallery, Finder and Dock, paste protection and self-update. The first public release follows two weeks of use.
 3. **Everywhere.** Update without losing a terminal, your terminals in any browser, and then on iPhone.
 
 ## Decisions for the user
