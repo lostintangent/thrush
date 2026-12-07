@@ -217,6 +217,10 @@ import WebKit
 
     /// Where terminals attach, with the server's secret.
     let server: URL
+    /// Where this workspace saves, which is the app's file except in tests.
+    private let file: URL
+    /// Writes each save, in the order they're made, so a slow disk never holds the main thread.
+    @ObservationIgnored private let writer = DispatchQueue(label: "Workspace.json", qos: .utility)
     package private(set) var windows: [Window] = []
     /// The pages and folders kept as favorites, in the order they were kept.
     private(set) var favorites: [Location] = []
@@ -242,8 +246,9 @@ import WebKit
         let item: Item
     }
 
-    init(server: URL) {
+    init(server: URL, file: URL = Workspace.file) {
         self.server = server
+        self.file = file
         restore()
     }
 
@@ -486,12 +491,16 @@ import WebKit
     func quit() async {
         isQuitting = true
         save()
-        if closesTerminals { return Server.end() }
-        let entries = closed
-        closed = []
-        await withTaskGroup { group in
-            for entry in entries { group.addTask { await Self.closeTerminals(of: entry) } }
+        if closesTerminals {
+            Server.end()
+        } else {
+            let entries = closed
+            closed = []
+            await withTaskGroup { group in
+                for entry in entries { group.addTask { await Self.closeTerminals(of: entry) } }
+            }
         }
+        await saved()
     }
 
     // MARK: Favorites and recents
@@ -611,6 +620,8 @@ import WebKit
         var recents: [Location]?
     }
 
+    /// Saves the workspace for the next launch. It's encoded here, where it can't change underneath, and written on
+    /// the writer's queue.
     func save() {
         let saved = Saved(windows: windows.map { window in
             Saved.Window(id: window.id, tabs: window.tabs.map { tab in
@@ -624,15 +635,24 @@ import WebKit
                                  color: tab.color, inherited: tab.inherited)
             }, selection: window.selection)
         }, front: mainWindow?.id, favorites: favorites, recents: recents)
+        let file = file
         do {
-            try JSONEncoder().encode(saved).write(to: Self.file, options: .atomic)
+            let data = try JSONEncoder().encode(saved)
+            writer.async {
+                do { try data.write(to: file, options: .atomic) } catch { print("Thrush couldn't save its windows: \(error)") }
+            }
         } catch {
             print("Thrush couldn't save its windows: \(error)")
         }
     }
 
+    /// Waits until every save made so far is written.
+    func saved() async {
+        await withCheckedContinuation { continuation in writer.async { continuation.resume() } }
+    }
+
     private func restore() {
-        guard let data = try? Data(contentsOf: Self.file),
+        guard let data = try? Data(contentsOf: file),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         windows = saved.windows.compactMap { window in
             let tabs = window.tabs.map { saved in
