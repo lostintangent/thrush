@@ -147,6 +147,9 @@ private struct PageControls: View {
                 }
                 .buttonStyle(.plain)
                 .help(page.address.absoluteString)
+                // Named for what it does, so it doesn't read as the strip's button for a local address.
+                .accessibilityLabel("Address")
+                .accessibilityValue(page.address.absoluteString)
             }
             if page.isLoading {
                 control("Stop", "xmark", enabled: true, action: page.stop)
