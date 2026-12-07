@@ -20,6 +20,16 @@ final class WorkspaceTests: AppTestCase {
         XCTAssertEqual(visibleTerminals().count, 3)
         save("splits")
 
+        // At rest no split shows its handle, and the pointer near a split's top shows that one's.
+        let rest = frame(of: second)
+        point(x: rest.midX, y: rest.midY).hover()
+        Thread.sleep(forTimeInterval: 1.5)
+        save("handles-rest")
+        point(x: rest.midX + 80, y: rest.minY + 20).hover()
+        Thread.sleep(forTimeInterval: 0.4)
+        save("handles-hover")
+        point(x: rest.midX, y: rest.midY).hover()
+
         // Only the strip's empty row moves the window. A drag from a split's handle or its terminal's top row, both
         // under the toolbar's band, stays in the split, and a double-click on the strip zooms the window and a second
         // puts it back.
@@ -42,8 +52,10 @@ final class WorkspaceTests: AppTestCase {
         point(x: (window.menuButtons["New Tab"].frame.maxX + zoomed.maxX) / 2, y: zoomed.minY + 26).doubleClick()
         XCTAssertTrue(wait { self.near(window.frame, moved) }, "A second double-click should put the window back.")
 
-        // ⌥⌘← moves the keyboard to the split on the left.
+        // ⌥⌘← moves the keyboard to the split on the left, whose handle shows a moment in the tab's tint.
+        Thread.sleep(forTimeInterval: 1.5)
         app.typeKey(.leftArrow, modifierFlags: [.command, .option])
+        save("handles-focus")
         first = run("echo left", in: first)
 
         // Dragging the divider moves it with the pointer, and a double-click evens it. Both hold the divider a quarter

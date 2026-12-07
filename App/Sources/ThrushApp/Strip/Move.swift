@@ -144,10 +144,11 @@ import SwiftUI
         guard !isDone else { return }
         isDone = true
         leave(for: nil)
-        guard split != nil else { return putBack(at: nil) }
-        withAnimation(Motion.reducesMotion ? .easeOut(duration: 0.15) : .spring(Motion.settle)) {
-            source.motion(of: tab).held = nil
-        }
+        guard let split else { return putBack(at: nil) }
+        let motion = source.motion(of: tab)
+        withAnimation(Motion.reducesMotion ? .easeOut(duration: 0.15) : .spring(Motion.settle)) { motion.held = nil }
+        // The handle the chip flies back into shows a moment, as focus moving to it would.
+        motion.flash(split.id)
         guard let handle, let window = source.window else { return chip.hide() }
         chip.settle(into: Self.screen(handle, in: window), sliding: false) {}
     }

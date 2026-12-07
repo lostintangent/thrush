@@ -71,6 +71,27 @@ import Thrush
         nsWindow.close()
     }
 
+    /// A split's handle is hidden at rest, and focus moving to the split shows it for a second.
+    @Test func focusMovingToASplitShowsItsHandleForASecond() async throws {
+        let tab = Tab(terminal(a))
+        tab.insert(terminal(b), beside: a, on: .horizontal)
+        let controller = WindowController(window: Window(tabs: [tab]))
+        let nsWindow = try #require(controller.window)
+        let motion = controller.motion(of: tab)
+        #expect(await settles { motion.size != nil && nsWindow.firstResponder is NSTextInputClient })
+        #expect(motion.flashed == nil, "A window that opens should show no handle.")
+
+        let other = tab.focus == a ? b : a
+        let moved = ContinuousClock.now
+        tab.focus = other
+        controller.focus(other)
+        #expect(await settles { motion.flashed == other })
+        // A busy main actor only makes the handle show longer, so this waits as long as it takes.
+        while motion.flashed == other { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ContinuousClock.now - moved >= .seconds(1), "The handle should show for a second.")
+        nsWindow.close()
+    }
+
     private func terminal(_ id: UUID) -> Split {
         Split(id: id, content: .terminal(TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)))
     }

@@ -114,7 +114,7 @@ package struct SplitsView: View {
                         if let split = canvas.split {
                             let frame = Self.belowStrip(canvas.frame.value)
                             let isHeld = motion.held == split.id
-                            SplitHandle(tab: tab, split: split, isHeld: isHeld)
+                            SplitHandle(tab: tab, split: split, motion: motion, isHeld: isHeld)
                                 .allowsHitTesting(!tab.isZoomed)
                                 .gesture(moving(split))
                                 // A press focuses the split, before it moves.
@@ -147,6 +147,13 @@ package struct SplitsView: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            // A split's handle shows while the pointer is near its top, and never mid-drag.
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                guard case .active(let point) = phase, many, !tab.isZoomed, !isResizing, controller.move == nil
+                else { return hover(nil) }
+                hover(handle(near: point))
+            }
+            .onChange(of: tab.focus) { _, focus in motion.flash(focus) }
             .onAppear { motion.attach(to: controller.window?.contentView) }
             .onDisappear {
                 letGo()
@@ -170,6 +177,35 @@ package struct SplitsView: View {
                 if !isMoving { letGo() }
             }
         }
+    }
+
+    // MARK: Showing a split's handle
+
+    /// How far down a split's canvas the pointer shows its handle, across its width: the padding the handle sits in
+    /// and about a row and a half, so the handle is there before the pointer reaches it.
+    private static let handleReach: CGFloat = 32
+
+    /// The split whose handle a pointer shows: the one whose handle it's on, or whose top it's near unless it's within a
+    /// divider's reach, since reaching for the line shows only the line.
+    private func handle(near point: CGPoint) -> UUID? {
+        let canvases = motion.canvases.filter { !$0.isClosing && $0.split != nil }
+        if let canvas = canvases.first(where: { Self.handle(on: $0.frame.value).contains(point) }) { return canvas.id }
+        let onDivider = motion.dividers.values.contains { rect in
+            let line = Self.belowStrip(rect.value)
+            return line.insetBy(dx: min(0, (line.width - DividerHandle.reach) / 2),
+                                dy: min(0, (line.height - DividerHandle.reach) / 2)).contains(point)
+        }
+        guard !onDivider else { return nil }
+        return canvases.first { canvas in
+            let frame = Self.belowStrip(canvas.frame.value)
+            return CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: Self.handleReach).contains(point)
+        }?.id
+    }
+
+    /// Fades the handle under the pointer in over 0.1 s, and the one it left out over 0.15 s.
+    private func hover(_ id: UUID?) {
+        guard motion.hovered != id else { return }
+        withAnimation(id == nil ? .easeOut(duration: 0.15) : .easeIn(duration: 0.1)) { motion.hovered = id }
     }
 
     // MARK: Resizing splits
@@ -354,11 +390,13 @@ struct Notice: View {
     }
 }
 
-/// A split's handle, a pill at the top of its canvas inside the grid's padding, which a drag moves the split by. On the
-/// focused split it takes the tab's tint.
+/// A split's handle, a pill at the top of its canvas inside the grid's padding, which a drag moves the split by. It shows
+/// while the pointer is near the top of its split and for a moment as focus moves to it, and on the focused split it
+/// takes the tab's tint.
 private struct SplitHandle: View {
     let tab: Tab
     let split: Split
+    let motion: SplitsMotion
     let isHeld: Bool
     @Environment(\.colorScheme) private var scheme
 
@@ -377,6 +415,7 @@ private struct SplitHandle: View {
                     .animation(.easeInOut(duration: 0.15)) { $0.opacity(isFocused ? 1 : 0) }
             }
             .frame(width: 36, height: 4)
+            .opacity(motion.hovered == split.id || motion.flashed == split.id ? 1 : 0)
             .frame(width: Self.width, height: Self.height)
             .contentShape(Rectangle())
             .pointerStyle(isHeld ? .grabActive : .grabIdle)

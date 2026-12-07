@@ -38,6 +38,11 @@ import SwiftUI
     var size: CGSize? { layout?.bounds.size }
     /// The split whose handle a drag holds as the chip, which shows no handle until it's let go.
     var held: UUID?
+    /// The split whose handle shows because the pointer is near the top of its canvas.
+    var hovered: UUID?
+    /// The split whose handle shows for a moment, as focus moves to it or its chip flies back into it.
+    private(set) var flashed: UUID?
+    @ObservationIgnored private var flashing: Task<Void, Never>?
     /// The glass over the half of a canvas a drop of what's in hand would take, the split it names, and whether it's
     /// fading into its place as it lands. With Reduce Motion each new place has a new number, so the slab cross-fades
     /// rather than gliding.
@@ -176,6 +181,18 @@ import SwiftUI
             }
         } while before != (minX, maxX, minY, maxY)
         return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
+    }
+
+    /// Shows a split's handle for 1 s, so a person sees where the keys went, then fades it over 0.25 s, as the accent
+    /// after ⌘↑ does.
+    func flash(_ id: UUID) {
+        flashing?.cancel()
+        withAnimation(.easeIn(duration: 0.1)) { flashed = id }
+        flashing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { self?.flashed = nil }
+        }
     }
 
     /// Fades the slab in over the half of `target`'s canvas a drop on its `edge` would take, with `split`'s icon and
