@@ -242,8 +242,6 @@ export class TerminalView {
     #handle: number;
     /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
     #heard: [string, string, number] = ["", "", 0];
-    /** What the app has yet to hear, in the order the writes made it. */
-    #untold: (() => void)[] = [];
     readonly #options: TerminalViewOptions;
     readonly #driver: Driver | undefined;
     readonly #font: Font;
@@ -813,15 +811,7 @@ export class TerminalView {
      * replies go first, and what a callback writes is heard after the rest of the write that called it.
      */
     #tellLater<T extends unknown[]>(callback: ((...args: T) => void) | undefined, ...args: T) {
-        if (!callback || this.#untold.push(() => callback(...args)) > 1) return;
-        queueMicrotask(() => {
-            const untold = this.#untold;
-            try {
-                for (const call of untold) call();
-            } finally {
-                this.#untold = [];
-            }
-        });
+        if (callback) queueMicrotask(() => callback(...args));
     }
 
     #observe() {

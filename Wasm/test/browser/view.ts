@@ -211,29 +211,37 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["notification", "Codex", "Done; 3 files changed"],
         ]);
         // An app hears each write once the task ends, as a session's app does. So the write's reply goes first, and
-        // a bell that writes again is heard after the rest of the write that rang.
+        // a bell that writes again is heard after the rest of the write that rang. A callback that throws reports its
+        // error, and the app still hears the rest.
         expect(
             "writing from a callback",
             await tab.evaluate(async () => {
                 const encoder = new TextEncoder(),
                     heard: string[] = [],
                     element = document.body.appendChild(document.createElement("div"));
+                const report = (event: ErrorEvent) => {
+                    heard.push(`threw ${(event.error as Error).message}`);
+                    event.preventDefault();
+                };
+                addEventListener("error", report);
                 const view = new window.TerminalView({
                     element,
                     onInput: (bytes) => heard.push(new TextDecoder().decode(bytes)),
                     onBell: () => {
                         heard.push("bell");
                         view.write(encoder.encode("\x1b]9;Second\x07plain"));
+                        throw new Error("from the bell");
                     },
                     onNotification: ({ body }) => heard.push(body),
                 });
                 view.write(encoder.encode("\x07\x1b]9;First\x07\x1b[5n"));
                 await new Promise((done) => setTimeout(done));
+                removeEventListener("error", report);
                 view.dispose();
                 element.remove();
                 return heard;
             }),
-            ["\x1b[0n", "bell", "First", "Second"],
+            ["\x1b[0n", "bell", "threw from the bell", "First", "Second"],
         );
         // A reset tells what it cleared once the task ends, so a replay in the same task tells only what changed.
         await tab.evaluate(() => {
