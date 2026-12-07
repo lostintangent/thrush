@@ -1,0 +1,143 @@
+import AppKit
+import XCTest
+
+/// Takes Thrush for Mac through its tabs, splits and web tabs with real keys and clicks, then quits and opens it
+/// again to see the same shells come back.
+@MainActor final class WorkspaceTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var step = 0
+
+    func testTabsSplitsAndPages() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        let first = run("echo one")
+        save("launch")
+
+        // ⌘D splits right and ⇧⌘D splits down, each giving its new shell the keyboard.
+        app.typeKey("d", modifierFlags: .command)
+        let second = run("echo two", notIn: [first])
+        app.typeKey("d", modifierFlags: [.command, .shift])
+        let third = run("echo three", notIn: [first, second])
+        XCTAssertEqual(visibleTerminals().count, 3)
+        save("splits")
+
+        // ⌥⌘← moves the keyboard to the split on the left.
+        app.typeKey(.leftArrow, modifierFlags: [.command, .option])
+        run("echo left", in: first)
+
+        // Dragging the divider moves it with the pointer, and a double-click evens it.
+        let left = terminal(first).frame
+        let edge = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: left.maxX - window.frame.minX + 0.5, dy: left.midY - window.frame.minY))
+        edge.press(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 120, dy: 0)))
+        XCTAssertEqual(terminal(first).frame.width, left.width + 120, accuracy: 2, "The divider should follow the pointer.")
+        save("dragged")
+        edge.withOffset(CGVector(dx: 120, dy: 0)).doubleClick()
+        XCTAssertTrue(wait { abs(self.terminal(first).frame.width - self.terminal(second).frame.width) <= 2 },
+                      "A double-click should even the divider.")
+
+        // ⌘T opens a tab with its own shell, and ⌘1 comes back to the first with its keyboard where it was.
+        app.typeKey("t", modifierFlags: .command)
+        let tab = run("echo tab", notIn: [first, second, third])
+        XCTAssertEqual(visibleTerminals().count, 1, "Only the selected tab's splits should show.")
+        save("tab")
+        app.typeKey("1", modifierFlags: .command)
+        run("echo back", in: first)
+
+        // ⌘W closes the focused split, and ⇧⌘T brings back the same shell.
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { self.visibleTerminals().count == 2 }, "⌘W should close the focused split.")
+        save("closed")
+        app.typeKey("t", modifierFlags: [.command, .shift])
+        XCTAssertTrue(wait { self.visibleTerminals().count == 3 }, "⇧⌘T should reopen the split.")
+        run("echo again", in: first)
+        save("reopened")
+
+        // A ⌘-click on a local link opens it in a web tab beside the terminal's tab.
+        let page = try XCTUnwrap(env["THRUSH_PAGE"])
+        app.typeText("printf '\\e]8;;\(page)\\e\\\\Local page\\e]8;;\\e\\\\\\n'\n")
+        let link = app.links["Local page"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
+        XCUIElement.perform(withKeyModifiers: .command) {
+            link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        }
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "A ⌘-click should open a web tab.")
+        XCTAssertTrue(app.staticTexts["Thrush page"].waitForExistence(timeout: 10), app.debugDescription)
+        save("page")
+        logMenu("File")
+        logMenu("View")
+
+        // Quitting and opening again restores the windows, tabs and splits, attached to the same shells.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "The web tab should come back selected.")
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(wait(timeout: 20) { self.visibleTerminals().count == 3 }, app.debugDescription)
+        for marker in [first, second, third] {
+            XCTAssertTrue(wait(timeout: 20) { self.terminal(marker).exists }, "The shell that printed \(marker) should come back.")
+        }
+        save("restored")
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(wait(timeout: 20) { self.terminal(tab).exists }, "The other tab's shell should come back.")
+        save("restored-tab")
+    }
+
+    /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.
+    @discardableResult
+    private func run(_ command: String, in marker: String? = nil, notIn others: [String] = []) -> String {
+        step += 1
+        let output = "\(command.split(separator: " ").last!)-\(step)"
+        app.typeText("\(command)-\(step)\n")
+        let found = wait(timeout: 20) {
+            let element = self.terminal(output)
+            guard element.exists else { return false }
+            let value = element.value as? String ?? ""
+            if let marker, !value.contains(marker) { return false }
+            return others.allSatisfy { !value.contains($0) }
+        }
+        XCTAssertTrue(found, "\(command) should run in \(marker ?? "a new terminal"). \(app.debugDescription)")
+        return marker ?? output
+    }
+
+    /// The visible terminal whose text holds the marker twice, once typed and once printed.
+    private func terminal(_ marker: String) -> XCUIElement {
+        visibleTerminals().first { ($0.value as? String ?? "").components(separatedBy: marker).count > 2 }
+            ?? app.textViews["missing"]
+    }
+
+    private func visibleTerminals() -> [XCUIElement] {
+        app.textViews.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+    }
+
+    private func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
+    }
+
+    private func logMenu(_ menu: String) {
+        let item = app.menuBars.menuBarItems[menu]
+        item.click()
+        print("Menu \(menu): " + item.menuItems.allElementsBoundByIndex.map(\.title).joined(separator: " | "))
+        save("menu-\(menu.lowercased())", screen: true)
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    private func save(_ name: String, screen: Bool = false) {
+        Thread.sleep(forTimeInterval: 0.4)
+        let shot = screen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
+        let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "thrush-e2e__app-\(name)__"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
