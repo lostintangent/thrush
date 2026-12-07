@@ -49,13 +49,20 @@ struct Location: Codable, Hashable {
     }
 
     /// The field's list for what's typed. With nothing typed it's the favorites and the five pages and folders opened
-    /// last. Typing filters the favorites, then the recents, the latest first, then the folders a path completes to,
-    /// and puts first the rows that start with what's typed, which the field completes inline.
-    static func list(for typed: String, favorites: [Location], recents: [Location]) -> [Location] {
+    /// last. Typing filters the favorites, then the local addresses the window's terminals printed, then the recents,
+    /// the latest first, then the folders a path completes to, and puts first the rows that start with what's typed,
+    /// which the field completes inline.
+    static func list(for typed: String, favorites: [Location], localAddresses: [URL] = [],
+                     recents: [Location]) -> [Location] {
         let others = recents.filter { recent in !favorites.contains { $0.url == recent.url } }
         guard !typed.isEmpty else { return favorites + others.prefix(5) }
+        // A printed address that's also a recent shows the title its page had.
+        let printed = localAddresses.map { url in
+            let location = Location(url)
+            return recents.first { $0.url == location.url } ?? location
+        }
         var seen = Set<URL>()
-        let rows = (favorites + others + folders(completing: typed)).filter { location in
+        let rows = (favorites + printed + others + folders(completing: typed)).filter { location in
             guard seen.insert(location.url).inserted else { return false }
             return [location.text, location.url.absoluteString, location.title ?? ""].contains {
                 $0.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
@@ -107,6 +114,12 @@ struct Location: Codable, Hashable {
 }
 
 extension Split {
+    /// The local addresses a terminal's programs printed, newest first.
+    var localAddresses: [URL] {
+        guard case .terminal(let client) = content else { return [] }
+        return client.localAddresses
+    }
+
     /// Where a split is: a terminal's folder, or a page's address with the title it shows there.
     var location: Location? {
         switch content {
@@ -114,6 +127,27 @@ extension Split {
         case .terminal: folder.map { Location($0) }
         }
     }
+}
+
+extension Tab {
+    /// The local addresses the tab's terminals printed, the focused one's first, each once.
+    var localAddresses: [URL] { unique(([focused] + orderedSplits).flatMap(\.localAddresses)) }
+}
+
+extension Window {
+    /// The local addresses the window's terminals printed, the selected tab's first, each once.
+    var localAddresses: [URL] { unique(([selectedTab] + tabs).flatMap(\.localAddresses)) }
+
+    /// Whether a page in the window is on an address's site, as the page a local address names stays while a person
+    /// moves around it.
+    func isOpen(_ address: URL) -> Bool {
+        tabs.contains { tab in tab.splits.values.contains { $0.page.map { Page.isSameSite($0.address, address) } == true } }
+    }
+}
+
+private func unique(_ urls: [URL]) -> [URL] {
+    var seen = Set<URL>()
+    return urls.filter { seen.insert($0).inserted }
 }
 
 /// The glass list under the location field: a row for each location, with its kind's symbol, its text, a page's title,

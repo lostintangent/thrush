@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import Observation
 import Thrush
 
@@ -749,6 +750,40 @@ import Thrush
     static func isLocal(_ url: URL) -> Bool {
         guard let host = url.host(percentEncoded: false)?.lowercased() else { return false }
         return ["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].contains(host) || host.hasSuffix(".localhost")
+    }
+
+    /// Whether a server on this Mac takes a connection at a local address, as it does once it's up. It only connects,
+    /// so a dev server doesn't build a page to answer it. A server on this Mac answers at once, so one that takes a
+    /// second isn't up.
+    static func answers(_ address: URL) async -> Bool {
+        guard var host = address.host(percentEncoded: false)?.lowercased() else { return false }
+        // A browser reads a name under localhost as this Mac, which the system's resolver doesn't.
+        if host.hasSuffix(".localhost") { host = "localhost" }
+        let number = address.port ?? (address.scheme?.lowercased() == "https" ? 443 : 80)
+        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: number)) else { return false }
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+        let states = AsyncStream<Bool> { answer in
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: answer.yield(true)
+                // A refused connection waits for the network to change, which on this Mac it won't.
+                case .waiting, .failed, .cancelled: answer.yield(false)
+                default: return
+                }
+                answer.finish()
+            }
+        }
+        connection.start(queue: .global(qos: .utility))
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(1))
+            connection.cancel()
+        }
+        defer {
+            timeout.cancel()
+            connection.cancel()
+        }
+        for await answered in states { return answered }
+        return false
     }
 
     // MARK: Saving

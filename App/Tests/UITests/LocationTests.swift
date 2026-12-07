@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 
 /// Takes Thrush for Mac's favorites and recents through the location field, a tab's menu, New Tab's menu and Clear
-/// Recents.
+/// Recents, and a local address a terminal prints through the strip's button and the field.
 @MainActor final class LocationTests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -107,6 +107,77 @@ import XCTest
         save("over-split")
         window.staticTexts[folder + "/alpha"].click()
         XCTAssertTrue(wait { alpha.count == 2 }, "A click on a row should open it. \(app.debugDescription)")
+    }
+
+    func testALocalAddress() throws {
+        let env = ProcessInfo.processInfo.environment
+        app = XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["THRUSH_APP"])))
+        app.launchArguments = ["-server", try XCTUnwrap(env["THRUSH_SERVER"])]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        // The terminal serves a page on a free port, in the foreground so Control-C stops it, with http.server skipping
+        // the name lookup it makes as it binds, which can raise macOS's local network prompt.
+        app.typeText("port=$(python3 -c 'import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 0)); " +
+                     "print(s.getsockname()[1])'); site=$(mktemp -d); " +
+                     "echo '<title>Local page</title><h1>Local page</h1>' > $site/index.html; echo \"port=$port.\"; " +
+                     "python3 -c 'import runpy, socket; socket.getfqdn = lambda name: name; " +
+                     "runpy.run_module(\"http.server\", run_name=\"__main__\")' $port --bind 127.0.0.1 --directory $site 2> /dev/null\n")
+        var port = ""
+        XCTAssertTrue(wait(timeout: 20) {
+            let text = self.app.textViews.firstMatch.value as? String ?? ""
+            port = text.firstMatch(of: /port=(\d+)\./).map { String($0.1) } ?? ""
+            return !port.isEmpty
+        }, "The shell should print a free port. \(app.debugDescription)")
+        let address = "127.0.0.1:\(port)"
+        let button = window.buttons[address]
+
+        // The strip offers the address a server prints once it answers, and the field lists it.
+        XCTAssertTrue(button.waitForExistence(timeout: 30), "The strip should offer the address. \(app.debugDescription)")
+        save("offered")
+        app.typeKey("l", modifierFlags: .command)
+        let field = window.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        app.typeText("127.0")
+        XCTAssertEqual(field.value as? String, address, "Typing should complete to the printed address.")
+        save("listed")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        // An Option-click opens it in a split beside the terminal, and the button leaves while the page is open.
+        let heading = app.webViews.staticTexts["Local page"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), app.debugDescription)
+        XCUIElement.perform(withKeyModifiers: .option) { button.click() }
+        XCTAssertTrue(heading.waitForExistence(timeout: 30), "An Option-click should open the page. \(app.debugDescription)")
+        XCTAssertTrue(terminalShows, "The page should open in a split beside the terminal.")
+        XCTAssertTrue(button.waitForNonExistence(timeout: 10), "The button should leave once the page is open.")
+        save("split")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "Closing the page should offer the address again.")
+
+        // A click opens it in a tab, and the terminal's tab doesn't offer it while that tab is open.
+        button.click()
+        XCTAssertTrue(heading.waitForExistence(timeout: 30), "A click should open the page. \(app.debugDescription)")
+        XCTAssertFalse(terminalShows, "A click should open the page in a tab of its own.")
+        app.typeKey("[", modifierFlags: [.command, .shift])
+        XCTAssertTrue(wait { self.terminalShows }, app.debugDescription)
+        XCTAssertFalse(button.waitForExistence(timeout: 4), "A page open in another tab shouldn't be offered.")
+        save("open-elsewhere")
+        app.typeKey("]", modifierFlags: [.command, .shift])
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "Closing the page's tab should offer the address again.")
+
+        // Stopping the server takes the button away.
+        app.typeKey("c", modifierFlags: .control)
+        XCTAssertTrue(button.waitForNonExistence(timeout: 10), "The button should leave once the server stops.")
+        save("stopped")
+    }
+
+    private var terminalShows: Bool {
+        let terminal = app.textViews.firstMatch
+        return terminal.exists && terminal.isHittable
     }
 
     /// Opens a page or folder from ⌘L's field.

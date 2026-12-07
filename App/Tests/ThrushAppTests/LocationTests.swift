@@ -44,6 +44,38 @@ struct LocationTests {
         #expect(Location.list(for: "local", favorites: favorites, recents: recents).count == Location.listLimit)
     }
 
+    @Test func typingListsTheAddressesTerminalsPrintedAfterFavoritesAndBeforeRecents() {
+        let favorites = [page("http://localhost:3000/", "Toy Box")]
+        let recents = [page("http://localhost:5174/"), page("http://localhost:5173/", "Thrush")]
+        let printed = ["http://localhost:5173", "http://localhost:4000/", "http://localhost:3000/"].map { URL(string: $0)! }
+        #expect(Location.list(for: "", favorites: favorites, localAddresses: printed, recents: recents).map(\.text)
+                    == ["localhost:3000", "localhost:5174", "localhost:5173"], "Nothing typed lists no printed address.")
+        let rows = Location.list(for: "local", favorites: favorites, localAddresses: printed, recents: recents)
+        #expect(rows.map(\.text) == ["localhost:3000", "localhost:5173", "localhost:4000", "localhost:5174"])
+        #expect(rows[1].title == "Thrush", "A printed address that's a recent should show its page's title.")
+    }
+
+    @Test func aLocalAddressAnswersWhileItsServerListens() async throws {
+        let server = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let listens = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(server, $0, length) == 0 && listen(server, 4) == 0 && getsockname(server, $0, &length) == 0
+            }
+        }
+        try #require(listens)
+        let port = UInt16(bigEndian: address.sin_port)
+        for host in ["127.0.0.1", "localhost", "app.localhost"] {
+            #expect(await Workspace.answers(URL(string: "http://\(host):\(port)/")!), "\(host) should answer.")
+        }
+        close(server)
+        #expect(!(await Workspace.answers(URL(string: "http://localhost:\(port)/")!)), "A server that stopped doesn't answer.")
+    }
+
     @Test func aRowTheFieldCompletesInAnotherCaseStillOpensOnReturn() throws {
         let row = page("http://localhost:5173/App")
         let shown = try #require(row.completion(of: "localhost:5173/a"))

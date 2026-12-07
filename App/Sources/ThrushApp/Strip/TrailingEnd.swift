@@ -1,16 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// What the selected tab offers at the strip's trailing end: the location field while it's open, and a page's
-/// controls.
+/// What the selected tab offers at the strip's trailing end: the location field while it's open, a page's controls,
+/// or a local address a terminal in the tab printed.
 struct TrailingEnd: View {
     let window: Window
     let motion: StripMotion
     let controller: WindowController
+    /// The local address the strip offers, the first of the tab's that's up and isn't open in the window.
+    @State private var offered: URL?
+    @Environment(\.controlActiveState) private var windowState
 
     var body: some View {
         let split = window.selectedTab.focused
         let room = motion.width - StripMotion.spacing - (motion.newTabFrame.maxX + StripMotion.spacing)
+        let check = Check(window: window, isKey: windowState == .key, showsAddress: !motion.isLocating && split.page == nil)
         ZStack(alignment: .trailing) {
             if motion.isLocating {
                 LocationField(window: window, motion: motion, controller: controller)
@@ -22,13 +26,91 @@ struct TrailingEnd: View {
                     .animation(.easeInOut(duration: 0.15), value: motion.isPointerNear || page.isLoading)
                     .transition(.opacity)
                     .id(split.id)
+            } else if let offered {
+                LocalAddressButton(address: offered) { inSplit in
+                    Workspace.shared.open(Location(offered), in: window, inSplit: inSplit)
+                }
+                .frame(maxWidth: max(room, StripMotion.capsuleHeight), alignment: .trailing)
+                .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.15), value: motion.isLocating)
         .animation(.easeInOut(duration: 0.15), value: split.id)
+        .animation(.easeInOut(duration: 0.15), value: offered)
+        .task(id: check) { await offer(check) }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Strip.space)) } action: { motion.trailingFrame = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .padding(.trailing, StripMotion.spacing)
+    }
+}
+
+extension TrailingEnd {
+    /// What the strip's local address depends on: the addresses the selected tab's terminals printed that no page in
+    /// the window is on, whether the window is key, and the programs in the tab, since a server starting or ending
+    /// changes what answers.
+    private struct Check: Equatable {
+        let addresses: [URL]
+        let programs: [String?]
+        let isKey: Bool
+
+        @MainActor init(window: Window, isKey: Bool, showsAddress: Bool) {
+            let tab = window.selectedTab
+            addresses = showsAddress ? tab.localAddresses.filter { !window.isOpen($0) } : []
+            programs = tab.orderedSplits.map(\.program)
+            self.isKey = isKey
+        }
+    }
+
+    /// Offers the first address whose server answers, and checks again every 2 s while the window is key, so the
+    /// button leaves once its server stops. While the window isn't key, the last check stands.
+    private func offer(_ check: Check) async {
+        if let offered, !check.addresses.contains(offered) { self.offered = nil }
+        guard check.isKey, !check.addresses.isEmpty else { return }
+        while !Task.isCancelled {
+            var answering: URL?
+            for address in check.addresses where answering == nil {
+                if await Workspace.answers(address) { answering = address }
+            }
+            guard !Task.isCancelled else { return }
+            if offered != answering { offered = answering }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+}
+
+/// A local address as a glass button with `globe` and its host and port, or the globe alone when the row is short of
+/// room. A click opens it in a tab beside this one, and an Option-click in a split.
+private struct LocalAddressButton: View {
+    let address: URL
+    let open: (_ inSplit: Bool) -> Void
+
+    var body: some View {
+        Button { open(NSEvent.modifierFlags.contains(.option)) } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Image(systemName: Symbol.page)
+                    Text(name).lineLimit(1)
+                }
+                .padding(.horizontal, 14)
+                Image(systemName: Symbol.page)
+                    .frame(width: StripMotion.capsuleHeight)
+            }
+            .font(.system(size: 13, weight: .medium))
+            .frame(height: StripMotion.capsuleHeight)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary.opacity(0.85))
+        .surface(Capsule(), interactive: true)
+        .focusable(false)
+        .accessibilityLabel(name)
+        .help(address.absoluteString)
+    }
+
+    /// The address's host and port, as `localhost:5173`.
+    private var name: String {
+        let parts = URLComponents(url: address, resolvingAgainstBaseURL: false)
+        return (parts?.host ?? "") + (address.port.map { ":\($0)" } ?? "")
     }
 }
 
@@ -166,7 +248,8 @@ private struct LocationField: View {
 
     private func refresh() {
         let workspace = Workspace.shared
-        rows = Location.list(for: typed, favorites: workspace.favorites, recents: workspace.recents)
+        rows = Location.list(for: typed, favorites: workspace.favorites, localAddresses: window.localAddresses,
+                             recents: workspace.recents)
         if let index = selection, !rows.indices.contains(index) { selection = nil }
     }
 
