@@ -44,6 +44,8 @@ import ThrushCore
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
     let session = try await peerSession(peer, urlSession)
+    // A session still open when the test's URL session is invalidated would make its next socket there.
+    defer { await session.close() }
     let metalView = TerminalMetalView(frame: .zero)
     let host = NSHostingView(rootView: VisibilityHost(session: session, metalView: metalView, selected: false))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
@@ -79,14 +81,19 @@ import ThrushCore
 
     update(selected: false)
     update(visible: false)
+    try peer.send("\r\nwritten before removal", opcode: .binary)
+    try await waitFor("the unseen output") { session.hasUnseenOutput }
     try await Task.sleep(for: .milliseconds(350))
     #expect(await session.actor.status == .connected)
     #expect(peer.opens == 1 && peer.closes == 0)
 
+    // Removing the view drops the output it held, so the native view keeps no copy of it to show.
     update(shown: false)
     try await waitFor("the removed view's detach") { await session.actor.status == .idle && peer.closes == 1 }
-    // A session still open when the test's URL session is invalidated would make its next socket there.
-    await session.close()
+    let remounted = mountTestView(metalView)
+    defer { withExtendedLifetime(remounted) {} }
+    metalView.setDrawingVisible(true)
+    #expect(metalView.viewport.source == nil)
 }
 
 /// A closed window the app keeps to show again, as a SwiftUI `Window` scene does, keeps its shell and draws nothing.
@@ -98,6 +105,7 @@ import ThrushCore
     let urlSession = URLSession(configuration: .ephemeral)
     defer { urlSession.invalidateAndCancel() }
     let session = try await peerSession(peer, urlSession)
+    defer { await session.close() }
     let metalView = TerminalMetalView(frame: .zero)
     let window = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
                                  styleMask: .borderless, backing: .buffered, defer: false)
@@ -122,7 +130,6 @@ import ThrushCore
     }
     #expect(!window.isKeyWindow)
     #expect(peer.opens == 1 && peer.closes == 0)
-    await session.close()
 }
 #endif
 

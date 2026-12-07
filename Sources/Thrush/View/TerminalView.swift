@@ -278,7 +278,7 @@ import ThrushCore
         }
 
         private func stop() {
-            presentOutput()
+            // Output the view holds is the session's to show again, from the screen it keeps.
             output = nil
             lifetime &+= 1
             reader?.cancel()
