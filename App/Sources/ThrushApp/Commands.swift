@@ -10,7 +10,7 @@ struct WorkspaceCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appTermination) {
-            Button("Quit and Close All Terminals", systemImage: "power") {
+            Button("Quit and Close All Terminals", systemImage: Symbol.quitAndClose) {
                 WindowController.closeAll(in: NSApp.mainWindow) {
                     workspace.closesTerminals = true
                     NSApp.terminate(nil)
@@ -20,25 +20,25 @@ struct WorkspaceCommands: Commands {
         }
         CommandGroup(replacing: .sidebar) {}
         CommandGroup(replacing: .newItem) {
-            Button("New Tab", systemImage: "plus") {
+            Button("New Tab", systemImage: Symbol.newTab) {
                 guard let window else { return newWindow() }
                 workspace.newTab(in: window)
             }
             .keyboardShortcut("t")
-            Button("New Window", systemImage: "macwindow.badge.plus") { newWindow() }
+            Button("New Window", systemImage: Symbol.newWindow) { newWindow() }
                 .keyboardShortcut("n")
             Divider()
-            Button("Split Right", systemImage: "rectangle.split.2x1") { split(.horizontal) }
+            Button("Split Right", systemImage: Symbol.splitRight) { split(.horizontal) }
                 .keyboardShortcut("d")
                 .disabled(window == nil)
-            Button("Split Down", systemImage: "rectangle.split.1x2") { split(.vertical) }
+            Button("Split Down", systemImage: Symbol.splitDown) { split(.vertical) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(window == nil)
         }
         CommandGroup(replacing: .saveItem) {
             // Settings can be open with no terminal window behind it, and the menu can't watch which window is in
             // front, so Close is always on.
-            Button("Close", systemImage: "xmark") {
+            Button("Close", systemImage: Symbol.close) {
                 // Another window in front, such as Settings, closes as any Mac window does.
                 guard let window, let controller = NSApp.keyWindow?.windowController as? WindowController else {
                     NSApp.keyWindow?.performClose(nil)
@@ -51,60 +51,60 @@ struct WorkspaceCommands: Commands {
                 }
             }
             .keyboardShortcut("w")
-            Button("Close Window", systemImage: "xmark.rectangle") { NSApp.mainWindow?.performClose(nil) }
+            Button("Close Window", systemImage: Symbol.closeWindow) { NSApp.mainWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(window == nil)
-            Button("Reopen Closed Tab", systemImage: "arrow.uturn.backward") { workspace.reopen(in: window) }
+            Button("Reopen Closed Tab", systemImage: Symbol.reopen) { workspace.reopen(in: window) }
             .keyboardShortcut("t", modifiers: [.command, .shift])
             .disabled(!workspace.canReopen)
             Divider()
-            Button("Clear Recents", systemImage: "clock.badge.xmark") { workspace.clearRecents() }
+            Button("Clear Recents", systemImage: Symbol.clearRecents) { workspace.clearRecents() }
                 .disabled(workspace.recents.isEmpty)
         }
         CommandGroup(after: .toolbar) {
             // The window's monitor takes ⌘= for ⌘+, since they share a key.
-            Button("Increase Font Size", systemImage: "textformat.size.larger") { stepFontSize(1) }
+            Button("Increase Font Size", systemImage: Symbol.increaseFontSize) { stepFontSize(1) }
                 .keyboardShortcut("+")
                 .disabled(!canStepFontSize(1))
-            Button("Decrease Font Size", systemImage: "textformat.size.smaller") { stepFontSize(-1) }
+            Button("Decrease Font Size", systemImage: Symbol.decreaseFontSize) { stepFontSize(-1) }
                 .keyboardShortcut("-")
                 .disabled(!canStepFontSize(-1))
-            Button("Reset Font Size", systemImage: "textformat.size") { stepFontSize(nil) }
+            Button("Reset Font Size", systemImage: Symbol.resetFontSize) { stepFontSize(nil) }
                 .keyboardShortcut("0")
                 .disabled((terminal?.fontSizeOffset ?? 0) == 0)
             if case .page(let page)? = window?.selectedTab.focused.content {
                 Divider()
-                Button("Back", systemImage: "chevron.left") { page.web.goBack() }
+                Button("Back", systemImage: Symbol.back) { page.web.goBack() }
                     .disabled(page.web.backForwardList.backList.isEmpty)
                     .keyboardShortcut("[")
-                Button("Forward", systemImage: "chevron.right") { page.web.goForward() }
+                Button("Forward", systemImage: Symbol.forward) { page.web.goForward() }
                     .disabled(page.web.backForwardList.forwardList.isEmpty)
                     .keyboardShortcut("]")
-                Button("Reload Page", systemImage: "arrow.clockwise", action: page.reload)
+                Button("Reload Page", systemImage: Symbol.reload, action: page.reload)
                     .keyboardShortcut("r")
                 // A terminal finds with its own bar, which takes ⌘F when no menu item does.
-                Button("Find in Page", systemImage: "magnifyingglass") { page.isFinding = true }
+                Button("Find in Page", systemImage: Symbol.find) { page.isFinding = true }
                     .keyboardShortcut("f")
             }
             Divider()
-            Button(Palette.command, systemImage: "command") {
+            Button(Palette.command, systemImage: Symbol.palette) {
                 window.map { workspace.controller(of: $0)?.palette.toggle() }
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(window == nil)
-            Button("Open Location", systemImage: "globe") {
+            Button("Open Location", systemImage: Symbol.openLocation) {
                 window.map { workspace.controller(of: $0)?.strip.isLocating = true }
             }
             .keyboardShortcut("l")
             .disabled(window == nil)
         }
         CommandGroup(before: .windowArrangement) {
-            Button("Show Previous Tab", systemImage: "rectangle.lefthalf.inset.filled.arrow.left") {
+            Button("Show Previous Tab", systemImage: Symbol.previousTab) {
                 window?.selectTab(offset: -1)
             }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
                 .disabled((window?.tabs.count ?? 0) < 2)
-            Button("Show Next Tab", systemImage: "rectangle.righthalf.inset.filled.arrow.right") {
+            Button("Show Next Tab", systemImage: Symbol.nextTab) {
                 window?.selectTab(offset: 1)
             }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
@@ -115,21 +115,21 @@ struct WorkspaceCommands: Commands {
                     .disabled(window == nil)
             }
             Divider()
-            Button("Focus Split Left", systemImage: "arrow.left.square") { focus(.left) }
+            Button("Focus Split Left", systemImage: Symbol.focusLeft) { focus(.left) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(neighbor(.left) == nil)
-            Button("Focus Split Right", systemImage: "arrow.right.square") { focus(.right) }
+            Button("Focus Split Right", systemImage: Symbol.focusRight) { focus(.right) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(neighbor(.right) == nil)
-            Button("Focus Split Up", systemImage: "arrow.up.square") { focus(.up) }
+            Button("Focus Split Up", systemImage: Symbol.focusUp) { focus(.up) }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                 .disabled(neighbor(.up) == nil)
-            Button("Focus Split Down", systemImage: "arrow.down.square") { focus(.down) }
+            Button("Focus Split Down", systemImage: Symbol.focusDown) { focus(.down) }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 .disabled(neighbor(.down) == nil)
             let zoomed = window?.selectedTab.isZoomed == true
             Button(zoomed ? "Unzoom Split" : "Zoom Split",
-                   systemImage: zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                   systemImage: zoomed ? Symbol.unzoom : Symbol.zoom) {
                 zoom()
             }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])

@@ -66,6 +66,13 @@ import XCTest
         item.click()
         let third = run("echo three", notIn: [first, second])
 
+        // A tab's menu gives each action the symbol the menu bar does.
+        let strip = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        strip.withOffset(CGVector(dx: 160, dy: 26)).rightClick()
+        XCTAssertNotNil(shown("Split Right"), app.debugDescription)
+        save("tab-menu", screen: true)
+        app.typeKey(.escape, modifierFlags: [])
+
         // A program that ends, however it ends, closes its terminal, and here its tab, and the keyboard goes on to the
         // tab that takes its place.
         app.typeText("exit 3\n")

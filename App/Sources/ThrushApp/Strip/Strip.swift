@@ -404,13 +404,15 @@ private struct NewTabButton: View {
 
     @ViewBuilder private var items: some View {
         let workspace = Workspace.shared
-        Button("New Terminal Tab") { workspace.newTab(in: window) }
-        Button("Open Location") { motion.isLocating = true }
-        ForEach([workspace.favorites, workspace.lastOpened].filter { !$0.isEmpty }, id: \.self) { locations in
-            Divider()
-            ForEach(locations, id: \.url) { location in
-                Button(location.text, systemImage: location.isFolder ? "folder" : "globe") {
-                    workspace.open(location, in: window)
+        Button("New Terminal Tab", systemImage: Symbol.newTab) { workspace.newTab(in: window) }
+        Button("Open Location", systemImage: Symbol.openLocation) { motion.isLocating = true }
+        ForEach([("Favorites", workspace.favorites), ("Recents", workspace.lastOpened)].filter { !$0.1.isEmpty },
+                id: \.0) { title, locations in
+            Section(title) {
+                ForEach(locations, id: \.url) { location in
+                    Button(location.text, systemImage: Symbol.of(location)) {
+                        workspace.open(location, in: window)
+                    }
                 }
             }
         }

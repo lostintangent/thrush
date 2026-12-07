@@ -342,7 +342,7 @@ extension Palette {
         let folders = (workspace.favorites + workspace.recents)
             .filter { $0.isFolder && seen.insert($0.url).inserted }
             .map { location in
-                Row(id: "folder \(location.url.path(percentEncoded: false))", icon: .symbol("folder"),
+                Row(id: "folder \(location.url.path(percentEncoded: false))", icon: .symbol(Symbol.folder),
                     title: location.url.lastPathComponent, detail: location.text) { option in
                     workspace.open(location, in: window, inSplit: option)
                 }

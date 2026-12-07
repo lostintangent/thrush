@@ -49,13 +49,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let workspace = Workspace.shared
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "New Window", action: #selector(newWindow), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "New Tab", action: #selector(newTab), keyEquivalent: ""))
+        for (title, symbol, action) in [("New Window", Symbol.newWindow, #selector(newWindow)),
+                                        ("New Tab", Symbol.newTab, #selector(newTab))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.image = Symbol.image(symbol)
+            menu.addItem(item)
+        }
         for locations in [workspace.favorites, workspace.lastOpened] where !locations.isEmpty {
             menu.addItem(.separator())
             for location in locations {
                 let item = NSMenuItem(title: location.text, action: #selector(open(_:)), keyEquivalent: "")
-                item.image = NSImage(systemSymbolName: location.isFolder ? "folder" : "globe", accessibilityDescription: nil)
+                item.image = Symbol.image(Symbol.of(location))
                 item.representedObject = location
                 menu.addItem(item)
             }

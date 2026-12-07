@@ -119,18 +119,20 @@ struct StripControl: NSViewRepresentable {
             let workspace = Workspace.shared
             let model = model
             let menu = NSMenu()
-            menu.addItem(Item("New Tab After") { workspace.newTab(after: tab, in: model) })
+            menu.addItem(Item("New Tab After", Symbol.newTab) { workspace.newTab(after: tab, in: model) })
             menu.addItem(.separator())
-            menu.addItem(Item("Split Right") {
+            menu.addItem(Item("Split Right", Symbol.splitRight) {
                 model.selection = tab.id
                 workspace.split(model, on: .horizontal)
             })
-            menu.addItem(Item("Split Down") {
+            menu.addItem(Item("Split Down", Symbol.splitDown) {
                 model.selection = tab.id
                 workspace.split(model, on: .vertical)
             })
             menu.addItem(.separator())
-            menu.addItem(Item(tab.isPinned ? "Unpin Tab" : "Pin Tab") { workspace.pin(tab, in: model) })
+            menu.addItem(Item(tab.isPinned ? "Unpin Tab" : "Pin Tab", tab.isPinned ? Symbol.unpin : Symbol.pin) {
+                workspace.pin(tab, in: model)
+            })
             let colors = NSMenu()
             let project = Item("Project") { workspace.color(tab, nil) }
             project.state = tab.color == nil ? .on : .off
@@ -144,22 +146,26 @@ struct StripControl: NSViewRepresentable {
                 colors.addItem(item)
             }
             let color = NSMenuItem(title: "Tab Color", action: nil, keyEquivalent: "")
+            color.image = Symbol.image(Symbol.tabColor)
             color.submenu = colors
             menu.addItem(color)
             if let location = tab.focused.location {
-                menu.addItem(Item(workspace.isFavorite(location.url) ? "Remove from Favorites" : "Add to Favorites") {
+                let isFavorite = workspace.isFavorite(location.url)
+                menu.addItem(Item(isFavorite ? "Remove from Favorites" : "Add to Favorites",
+                                  isFavorite ? Symbol.unfavorite : Symbol.favorite) {
                     workspace.toggleFavorite(location)
                 })
             }
             menu.addItem(.separator())
-            let move = Item("Move Tab to New Window") { workspace.moveToNewWindow(tab, from: model) }
+            let move = Item("Move Tab to New Window", Symbol.moveToNewWindow) { workspace.moveToNewWindow(tab, from: model) }
             move.isEnabled = model.tabs.count > 1
             menu.addItem(move)
             menu.addItem(.separator())
-            let close = Item("Close Tab") { [weak self] in self?.close(tab) }
+            let close = Item("Close Tab", Symbol.close) { [weak self] in self?.close(tab) }
             close.isEnabled = model.tabs.count > 1
             menu.addItem(close)
             let closing = model.tabs.filter { $0.id != tab.id && !$0.isPinned }
+            // Close Tab's symbol stands for both.
             let others = Item("Close Other Tabs") {
                 let title = closing.count == 1 ? WindowController.closing(closing[0].title) : "Close \(closing.count) tabs?"
                 workspace.controller(of: model)?.close(closing.flatMap(\.orderedSplits), titled: title) {
@@ -218,13 +224,14 @@ struct StripControl: NSViewRepresentable {
         }
     }
 
-    /// A menu item that runs a closure.
+    /// A menu item that runs a closure, with its action's symbol. A contextual menu shows no shortcuts.
     private final class Item: NSMenuItem {
         private let handler: () -> Void
 
-        init(_ title: String, _ handler: @escaping () -> Void) {
+        init(_ title: String, _ symbol: String? = nil, _ handler: @escaping () -> Void) {
             self.handler = handler
             super.init(title: title, action: #selector(run), keyEquivalent: "")
+            image = symbol.flatMap(Symbol.image)
             target = self
         }
 
