@@ -151,13 +151,13 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 
 ## The web tab
 
-![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload. The page runs up under the strip.](web.png)
+![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload. The strip's row is the page's own color.](web.png)
 
 A page has no second row either, and its tab is a tab like any other, with the page's icon and title. What the page needs sits at the strip's trailing end in one glass capsule: back and forward, the favicon and the address's host, with its port when it has one, and reload. The capsule takes the room the row has left, up to 268 pt, and a host too long for it fades out at its end, as a tab's title does. With less than 200 pt the capsule drops the address and keeps its three buttons. A two-finger swipe goes back and forward, as in Safari.
 
 The capsule stays out of the way, so over a page the strip shows only its tabs. It fades in over 0.15 s when the pointer enters the strip's row, and fades out 0.5 s after the pointer leaves, so passing through on the way to a tab doesn't flicker it. It also shows while the page loads, with reload turned to stop and a 2 pt line in the accent color filling along its bottom edge, so a click on a link always answers. No tab moves for it, and with Reduce Motion it still fades. VoiceOver and Full Keyboard Access reach its buttons whether it shows or not, and it shows while one of them has the keyboard. In a tab of several splits it belongs to the focused split, so it acts on the page that has the keyboard, and the pointer over another split changes nothing.
 
-The page fills the window and scrolls under the strip, with the system's scroll edge effect keeping the tabs readable over it. At rest its content starts below the strip, and the strip's row shows the page's own background, as Safari's does. A page that sets no background shows the canvas there, never a gray of the system's, so the strip doesn't change color between a terminal and a bare page.
+The page starts below the strip and scrolls there, as a terminal's grid does. The strip's row takes the page's own background, so the row and the page read as one surface, as Safari's do. A page that sets no background shows the canvas there, never a gray of the system's, so the strip doesn't change color between a terminal and a bare page. The row shows the canvas until a page loads, and takes its color again when the page moves to another address or the Mac changes appearance.
 
 A local address that doesn't answer yet is common, since the page often opens before its server is up. The tab then shows the canvas a terminal has, the theme's background over the window's glass, with the system's small spinner in its middle and "Waiting for localhost:5173" 12 pt below it, at 13 pt in the secondary label color. It loads the moment the server answers.
 
@@ -219,7 +219,7 @@ Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider m
 
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
-| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's terminal starts at its final size, so the divider uncovers a grid that never resizes. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at once, at its size |
+| **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's terminal starts at its final size, so the divider uncovers a grid that never resizes, and its handle is on its canvas from the first frame. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at once, at its size |
 | **Drag a divider** | The divider stays under the pointer on every frame, with no easing. Its hit area is 9 pt wide and shows the resize pointer. Both sides reflow each frame, as the spec's live resize provides. | The same |
 | **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
 | **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. The pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
