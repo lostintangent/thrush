@@ -46,7 +46,7 @@ Version one is everything the workflows need to be a daily driver, and nothing t
 ### The window
 
 - One window holds tabs in a glass strip in its toolbar, and each tab holds one terminal or web page, or a split of several.
-- New Tab (⌘T) opens a terminal in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L opens a field in the toolbar that takes a URL, a folder or a command.
+- New Tab (⌘T) opens a terminal in the current tab's folder at once, and New Window (⌘N) does the same in a new window. ⌘L opens a field in the toolbar that takes a URL, a folder or a command, and lists your favorite and recent pages and folders as you type.
 - A tab's title is the program's title or the running program and its folder, with the program's progress (`OSC 9;4`) as a ring and a bell as a badge.
 - When a terminal's program ends, however it ends, its split closes, so typing `exit` closes it. A tab closes with its last split, and a window with its last tab.
 - Closing a tab or window that runs something other than a shell at its prompt asks first, and names what it would end.
@@ -95,7 +95,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 
 ### The web tab
 
-- WebKit, with back, forward, reload and the address field in the toolbar, and the Web Inspector one shortcut away.
+- WebKit, with back, forward, reload and the address in the toolbar, out of the way until the pointer reaches it, and the Web Inspector one shortcut away.
 - A terminal opens a link on ⌘-click. `localhost` links and addresses open in a web tab of the same window. Other links open in the default browser, and ⇧⌘-click opens them in a web tab instead.
 - A web tab beside the terminal that serves it reloads on demand, without taking focus from the terminal.
 
