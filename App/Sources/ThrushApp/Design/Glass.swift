@@ -49,7 +49,9 @@ extension TerminalTheme {
     /// The theme with every ink glass would cost contrast moved just far enough to keep it. Over the worst canvas, the
     /// background at 70% over the far end of the material's band, an ink keeps 4.5:1, or all the contrast it has on
     /// the opaque background where that's less. One that falls short moves toward white on a dark background and
-    /// toward black on a light one.
+    /// toward black on a light one. A weaker ink keeps its own contrast because the move lifts some just short of 4.5:1
+    /// past it on the opaque background, such as Solarized's light text, so they keep their hue instead of the black
+    /// or white the core gives text under 4.5:1. A box's lines, which the core never recolors, keep their contrast too.
     func deepenedForGlass() -> TerminalTheme {
         let background = palette.background, dark = background.isDark
         let far: [Double] = dark ? [0x4E, 0x4E, 0x4E] : [0xC6, 0xC4, 0xC4]
