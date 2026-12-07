@@ -48,10 +48,6 @@ import SwiftUI
         content.sceneBridgingOptions = [.title]
         content.sizingOptions = []
         window.contentView = content
-        // The empty toolbar centers the window buttons in the strip's 52 points but keeps 14 more below them, so the
-        // terminals' grids start right under the strip.
-        let toolbar = window.frame.height - window.contentLayoutRect.maxY
-        content.additionalSafeAreaInsets.top = StripMotion.height - toolbar
         window.delegate = self
         let name = Self.frameName(model.id)
         if let frame {
@@ -107,6 +103,19 @@ import SwiftUI
 
     func windowDidBecomeMain(_ notification: Notification) {
         Workspace.shared.mainWindow = model
+    }
+
+    // In full screen the strip takes the top of the screen, where the empty toolbar would draw its band over it.
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        window?.toolbar?.isVisible = false
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        window.toolbar?.isVisible = true
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        window?.toolbar?.isVisible = true
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -208,6 +217,14 @@ import SwiftUI
     /// empty row moves the window on its own.
     private final class ContentView: NSHostingView<WindowContent> {
         override var mouseDownCanMoveWindow: Bool { false }
+
+        /// Keeps the terminals' grids right under the strip. In a window the empty toolbar seats the window buttons in
+        /// the strip's 52 points and keeps 38 of them, and in full screen there's no toolbar.
+        override func layout() {
+            let top = max(0, StripMotion.height - (safeAreaInsets.top - additionalSafeAreaInsets.top))
+            if additionalSafeAreaInsets.top != top { additionalSafeAreaInsets.top = top }
+            super.layout()
+        }
     }
 
     /// A view behind a split that marks where it is in the window.

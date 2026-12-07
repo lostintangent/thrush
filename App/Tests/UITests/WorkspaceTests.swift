@@ -101,6 +101,24 @@ import XCTest
         app.typeKey("3", modifierFlags: .command)
         XCTAssertTrue(wait(timeout: 20) { self.terminal(tab).exists }, "The other tab's shell should come back.")
         save("restored-tab")
+
+        // In full screen the strip keeps the top of the screen with nothing over it, and the grid stays under it, even
+        // as the menu bar comes down.
+        app.windows.firstMatch.buttons["_XCUI:FullScreenWindow"].click()
+        XCTAssertTrue(wait { self.app.windows.firstMatch.frame.minY == 0 }, "The window should fill the screen.")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(terminal(tab).frame.minY, 52, accuracy: 1, "The grid should start under the strip.")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).hover()
+        Thread.sleep(forTimeInterval: 1.5)
+        save("full-screen-menu", screen: true)
+        XCTAssertEqual(terminal(tab).frame.minY, 52, accuracy: 1, "The menu bar shouldn't move the grid.")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).hover()
+        Thread.sleep(forTimeInterval: 1.5)
+        let add = app.buttons["Add"]
+        XCTAssertTrue(add.isHittable, "The strip's + should take clicks in full screen. \(app.debugDescription)")
+        add.click()
+        run("echo full", notIn: [first, second, third, tab])
+        save("full-screen", screen: true)
     }
 
     /// Types a command and waits for its output in a terminal, returning the marker that finds that terminal again.
