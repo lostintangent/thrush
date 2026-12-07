@@ -15,7 +15,7 @@ private struct Control: Decodable { let type: String; let cols, rows: Int? }
 private final class Shell {
     let pty: PseudoTerminal
     var terminal: Terminal
-    /// The program in the shell's foreground as last checked, or nil at its prompt.
+    /// The foreground program last reported to the socket.
     var program: String?
     /// Whether a check of the program waits to run.
     var checking = false
@@ -223,7 +223,9 @@ public final class TerminalServer: @unchecked Sendable {
                 self.request = request
                 // A new shell in a full server may end a detached one, so the server learns which still run a program.
                 if shells[key] == nil, shells.count >= self.state.limit {
-                    shells.keys.filter { self.state.attachment(of: $0) == nil }.forEach(updateProgram)
+                    for (id, shell) in shells where self.state.attachment(of: id) == nil {
+                        handle(.program(id, running: shell.pty.program() != nil))
+                    }
                 }
                 handle(.attach(a, key, request.size, endsWithSocket: request.id == nil))
                 read(a, connection)
@@ -287,25 +289,18 @@ public final class TerminalServer: @unchecked Sendable {
     }
 
     /// Checks the shell's program shortly after its output or input, once however many arrive meanwhile.
-    private func checkProgram(_ id: Key) {
-        guard let shell = shells[id], !shell.checking else { return }
+    private func checkProgram(_ id: Key, _ shell: Shell) {
+        guard !shell.checking else { return }
         shell.checking = true
-        queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
-            guard let self, let shell = shells[id] else { return }
+        queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self, weak shell] in
+            guard let self, let shell else { return }
             shell.checking = false
-            updateProgram(id)
+            guard let a = state.attachment(of: id), let connection = connections[a] else { return }
+            let program = shell.pty.program()
+            guard program != shell.program else { return }
+            shell.program = program
+            connection.send(.text, Self.control(program: program))
         }
-    }
-
-    /// Learns the program in the shell's foreground, and tells the state and the shell's socket when it changed.
-    private func updateProgram(_ id: Key) {
-        guard let shell = shells[id] else { return }
-        let program = shell.pty.program()
-        guard program != shell.program else { return }
-        let running = program != nil
-        if running != (shell.program != nil) { handle(.program(id, running: running)) }
-        shell.program = program
-        if let a = state.attachment(of: id) { connections[a]?.send(.text, Self.control(program: program)) }
     }
 
     /// The program control, which names the program or says the shell is back at its prompt.
@@ -344,8 +339,9 @@ public final class TerminalServer: @unchecked Sendable {
                 pty.onOutput = { [weak self, weak shell] bytes in
                     guard let self, let shell, shells[id] === shell else { return }
                     output = bytes
-                    handle(.output(id, queued: state.attachment(of: id).flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
-                    checkProgram(id)
+                    let a = state.attachment(of: id)
+                    handle(.output(id, queued: a.flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
+                    if a != nil { checkProgram(id, shell) }
                 }
                 pty.onExit = { [weak self, weak shell] in
                     guard let self, let shell, shells[id] === shell else { return }
@@ -362,7 +358,7 @@ public final class TerminalServer: @unchecked Sendable {
         case .forward(let id):
             guard let shell = shells[id] else { return }
             if !shell.pty.write(input.bytes) { close(input.attachment, .protocolCode(.messageTooBig)) }
-            checkProgram(id)
+            checkProgram(id, shell)
         case .resizeTerminal(let id, let size):
             shells[id]?.terminal.resize(to: size)
         case .resizePTY(let id, let size):
@@ -382,6 +378,7 @@ public final class TerminalServer: @unchecked Sendable {
             let replay = Data(shell.terminal.replay())
             guard replay.count <= 64 * 1024 * 1024 else { return close(a, .protocolCode(.messageTooBig)) }
             connection.send(.binary, replay)
+            shell.program = shell.pty.program()
             connection.send(.text, Self.control(program: shell.program))
         case .answer(let a, let size):
             connections[a]?.send(.text, Data(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#.utf8))

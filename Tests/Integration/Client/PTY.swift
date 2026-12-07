@@ -221,7 +221,8 @@ extension Integration {
 
     /// The shell says which program runs in it, to a client that takes it over too, and when it's back at its prompt.
     /// On a server that keeps one shell, the running program keeps that shell from ending to make room for another.
-    /// A script names itself rather than its interpreter, while a program that only reads one keeps its own name.
+    /// A script names itself rather than its interpreter, while a program that only reads one keeps its own name. A
+    /// client that comes back hears the program that took the script's place while no client showed the shell.
     private static func runProgram(at endpoint: URL, directory: URL) async throws {
         // The program control makes no event, so a typed space, which the terminal echoes, brings in what came before.
         func expectProgram(_ client: TerminalClient, _ program: String?, _ context: String) async throws {
@@ -233,12 +234,22 @@ extension Integration {
             }
             try await expectEqual(client.program, program, "The program \(context)")
         }
+        // Once it can remove `awake`, the script runs tail in its place, which only reads the script and writes nothing.
+        let script = directory.appending(path: "nap"), awake = directory.appending(path: "awake")
+        try "#!/bin/sh\nuntil rm awake 2>/dev/null; do sleep 0.1; done\nexec tail -n0 -f nap\n"
+            .write(to: script, atomically: true, encoding: .utf8)
+        guard chmod(script.path, 0o755) == 0 else { throw Failure("The script could not be made to run") }
         let id = UUID().uuidString
         let first = await TerminalClient(url: endpoint, id: id)
         guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
         try await expectEqual(first.actor.nextEvent(), .ready(resumed: false), "The first tab's first event")
-        try await first.actor.send(.text("sleep 30\r"))
-        try await expectProgram(first, "sleep", "once sleep starts")
+        // Short commands from the script's folder keep the echo, which arrives a character at a time, brief.
+        try await first.actor.send(.text("cd '\(directory.path)'\r"))
+        while await first.workingDirectory?.lastPathComponent != directory.lastPathComponent {
+            try await expectEqual(first.actor.nextEvent(), .output, "An event before the shell reached the script's folder")
+        }
+        try await first.actor.send(.text("./nap\r"))
+        try await expectProgram(first, "nap", "once a script runs")
 
         await first.actor.hide()
         // Let the server hear the first tab leave, so the shell is detached when the next tab asks for room.
@@ -246,32 +257,26 @@ extension Integration {
         let other = await TerminalClient(url: endpoint, id: UUID().uuidString)
         guard await other.actor.show() else { throw Failure("The other tab did not try to open its shell") }
         try await expectEqual(other.actor.nextEvent(), .reconnecting, "The other tab's first event")
-        let deadline = ContinuousClock.now + .seconds(5)
+        var deadline = ContinuousClock.now + .seconds(5)
         while await other.status != .full, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        try await expectEqual(other.status, .full, "The other tab's status while sleep runs in the only shell")
+        try await expectEqual(other.status, .full, "The other tab's status while the script runs in the only shell")
         await other.actor.hide()
 
+        // With no client showing the shell, the script quietly runs tail in its place.
+        guard FileManager.default.createFile(atPath: awake.path, contents: nil) else { throw Failure("No awake file") }
+        deadline = ContinuousClock.now + .seconds(5)
+        while FileManager.default.fileExists(atPath: awake.path), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(300))
         let second = await TerminalClient(url: endpoint, id: id)
         guard await second.actor.show() else { throw Failure("The second client did not take the shell") }
         try await expectEqual(second.actor.nextEvent(), .ready(resumed: true), "The second client's first event")
         try await expectEqual(second.actor.nextEvent(), .replay, "The second client's event after ready")
-        try await expectProgram(second, "sleep", "once another client takes the shell")
-        try await second.actor.send(.text("\u{3}"))
-        try await expectProgram(second, nil, "once sleep ends")
-
-        let script = directory.appending(path: "nap")
-        try "#!/bin/sh\nread answer\nexec tail -f nap\n".write(to: script, atomically: true, encoding: .utf8)
-        guard chmod(script.path, 0o755) == 0 else { throw Failure("The script could not be made to run") }
-        // Short commands from the script's folder keep the echo, which arrives a character at a time, brief.
-        try await second.actor.send(.text("cd '\(directory.path)'\r"))
-        while await second.workingDirectory?.lastPathComponent != directory.lastPathComponent {
-            try await expectEqual(second.actor.nextEvent(), .output, "An event before the shell reached the script's folder")
-        }
-        try await second.actor.send(.text("./nap\r"))
-        try await expectProgram(second, "nap", "once a script runs")
-        // The script's process becomes tail, which only reads the script.
-        try await second.actor.send(.text("\r"))
-        try await expectProgram(second, "tail", "once the script runs tail in its place")
+        // The answer to a resize brings in the program control after the replay, with no input to make the server look.
+        try await second.actor.sendResize(to: Terminal.Size(columns: 100, rows: 30))
+        try await expectEqual(second.actor.nextEvent(), .output, "The second client's event after it resized")
+        try await expectEqual(second.program, "tail", "The program the second client hears once the script runs tail")
         try await second.actor.send(.text("\u{3}"))
         try await expectProgram(second, nil, "once tail ends")
         await second.close()
