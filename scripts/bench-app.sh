@@ -63,14 +63,18 @@ source, destination = sys.argv[1:]
 report = json.loads(Path(source).read_text())
 budget = 1000 / 120
 print(f"\nFrames at {1000 / report['frameInterval']:.0f} Hz. Each frame's main-thread work stays under {budget:.1f} ms, "
-      "and the display shows no frame twice.\n")
-print(f"{'Motion':<22} {'Frames':>6} {'Missed':>6} {'p95 ms':>7} {'Max ms':>7}")
+      "and the display shows no frame twice.\nWork is the main thread's processor time, awake is its wall time, and "
+      "other is the processor time of the app's other threads, in ms.\n")
+print(f"{'Motion':<16} {'Frames':>6} {'Missed':>6}  {'Work p95':>8} {'max':>6}  {'Awake p95':>9} {'max':>6}  "
+      f"{'Other p95':>9} {'max':>6}")
 met = True
 for moment in report["moments"]:
-    ok = moment["maximumWork"] < budget and moment["missedFrames"] == 0
+    work, awake, other = moment["work"], moment["awake"], moment["otherThreads"]
+    ok = work["maximum"] < budget and moment["missedFrames"] == 0
     met &= ok
-    print(f"{moment['name']:<22} {moment['frames']:>6} {moment['missedFrames']:>6} {moment['p95Work']:>7.2f} "
-          f"{moment['maximumWork']:>7.2f}{'' if ok else '  over'}")
+    print(f"{moment['name']:<16} {moment['frames']:>6} {moment['missedFrames']:>6}  {work['p95']:>8.2f} "
+          f"{work['maximum']:>6.2f}  {awake['p95']:>9.2f} {awake['maximum']:>6.2f}  {other['p95']:>9.2f} "
+          f"{other['maximum']:>6.2f}{'' if ok else '  over'}")
 print("\nEvery motion meets the bar." if met else "\nSome motions miss the bar.")
 Path(destination).write_text(json.dumps(report, indent=2) + "\n")
 for failure in report["failures"]:

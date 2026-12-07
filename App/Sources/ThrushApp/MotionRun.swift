@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+import os
 
 /// The app's benchmark. Launched with `--motion-run` and a file, the app plays every motion in the design at real speed,
 /// with a half-second rest after each, times the main thread's work in every display frame, writes what it measured to
@@ -53,20 +54,37 @@ import SwiftUI
         var frames: Int
         /// Frames the display showed without a new one from the app, because its main thread was still busy.
         var missedFrames: Int
-        /// The most and the 95th percentile of the main thread's work in one frame, as the processor time it used, in
-        /// milliseconds. Processor time leaves out the time other processes took the core, which wall time would count.
-        var maximumWork: Double
-        var p95Work: Double
+        /// The main thread's work in each frame, as the processor time it used. Processor time leaves out the time
+        /// other processes took the core, which wall time would count.
+        var work: Spread
+        /// The time the main thread was awake in each frame, which counts the time other processes took its core.
+        var awake: Spread
+        /// The processor time the app's other threads used in each frame, such as its sessions' readers.
+        var otherThreads: Spread
+    }
+
+    /// The most and the 95th percentile of a time per frame, in milliseconds.
+    struct Spread: Encodable {
+        var p95: Double
+        var maximum: Double
+
+        init(_ seconds: [Double]) {
+            let sorted = seconds.sorted()
+            maximum = (sorted.last ?? 0) * 1e3
+            p95 = sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))] * 1e3
+        }
     }
 
     /// Plays the design's moments in rounds that each end where they began, and times each frame.
     @MainActor private final class Player {
         private let each: Double
         private let stopwatch = Stopwatch()
-        private var moments: [(moment: Moment, work: [Double])] = []
+        private var moments: [(name: String, start: String, frames: [Stopwatch.Frame])] = []
         /// The moments that didn't do what they play, by start and name.
         private var failures: [String] = []
         private let workspace = Workspace.shared
+        /// Marks each moment for a profiler, such as Instruments' Points of Interest.
+        private let signposter = OSSignposter(subsystem: "dev.thrush.desktop", category: .pointsOfInterest)
         private var window: Window!
         private var nsWindow: NSWindow!
         private var strip: StripMotion!
@@ -182,20 +200,14 @@ import SwiftUI
             }
 
             stopwatch.stop()
-            var merged: [Moment] = []
-            for (moment, _) in moments {
-                if let index = merged.firstIndex(where: { $0.name == moment.name }) {
-                    merged[index].starts += moment.starts
-                    merged[index].frames += moment.frames
-                    merged[index].missedFrames += moment.missedFrames
-                } else {
-                    merged.append(moment)
-                }
-            }
-            for index in merged.indices {
-                let work = moments.filter { $0.moment.name == merged[index].name }.flatMap(\.work).sorted()
-                merged[index].maximumWork = (work.last ?? 0) * 1e3
-                merged[index].p95Work = work.isEmpty ? 0 : work[min(work.count - 1, Int(Double(work.count) * 0.95))] * 1e3
+            var names: [String] = []
+            for moment in moments where !names.contains(moment.name) { names.append(moment.name) }
+            let merged = names.map { name in
+                let plays = moments.filter { $0.name == name }
+                let frames = plays.flatMap(\.frames)
+                return Moment(name: name, starts: plays.map(\.start), frames: frames.count + plays.count,
+                              missedFrames: frames.map(\.missed).reduce(0, +), work: Spread(frames.map(\.work)),
+                              awake: Spread(frames.map(\.awake)), otherThreads: Spread(frames.map(\.otherThreads)))
             }
             return Report(frameInterval: stopwatch.interval * 1e3, moments: merged, failures: failures)
         }
@@ -211,13 +223,13 @@ import SwiftUI
         private func play(_ name: String, for duration: Double = 0.6, _ action: () async -> Bool) async {
             let clockTime = clockFormat.string(from: .now)
             FileHandle.standardOutput.write(Data("\(clockTime) \(name)\n".utf8))
+            let interval = signposter.beginInterval("Moment", id: signposter.makeSignpostID(), "\(name)")
             let start = CACurrentMediaTime()
             if !(await action()) { failures.append("\(clockTime) \(name)") }
             let elapsed = CACurrentMediaTime() - start
             if elapsed < duration { await rest(duration - elapsed) }
-            let (frames, missed, work) = stopwatch.frames(from: start, to: CACurrentMediaTime())
-            moments.append((Moment(name: name, starts: [clockTime], frames: frames, missedFrames: missed, maximumWork: 0,
-                                   p95Work: 0), work))
+            moments.append((name, clockTime, stopwatch.frames(from: start, to: CACurrentMediaTime())))
+            signposter.endInterval("Moment", interval)
             await rest(0.5)
         }
 
@@ -343,11 +355,20 @@ import SwiftUI
     @MainActor private final class Stopwatch: NSObject {
         private var link: CADisplayLink?
         private var observer: CFRunLoopObserver?
-        /// Each frame's display time.
-        private var frames: [Double] = []
+        /// Each frame's display time, with the processor time the whole app had used when the display link fired.
+        private var ticks: [(time: Double, process: Double)] = []
         /// Each time the main thread woke, until it slept again, with the processor time it used meanwhile.
         private var work: [(start: Double, end: Double, used: Double)] = []
         private var awake: (time: Double, used: Double)?
+
+        /// One display frame: how many the display showed twice before the next, the main thread's processor and
+        /// awake time, and the processor time of the app's other threads, all in seconds.
+        struct Frame {
+            var missed: Int
+            var work: Double
+            var awake: Double
+            var otherThreads: Double
+        }
         private var waiters: [CheckedContinuation<Void, Never>] = []
         private(set) var interval: Double = 0
 
@@ -391,39 +412,49 @@ import SwiftUI
             Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9
         }
 
+        /// The processor time every thread of the app has used, in seconds.
+        private static func processUsed() -> Double {
+            Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9
+        }
+
         @objc private func tick(_ link: CADisplayLink) {
-            frames.append(link.timestamp)
+            ticks.append((link.timestamp, Self.processUsed()))
             interval = link.duration
             let waiting = waiters
             waiters = []
             for waiter in waiting { waiter.resume() }
         }
 
-        /// The frames between two times, the frames the display showed twice among them, and the main thread's work in
-        /// each, in seconds.
-        func frames(from start: Double, to end: Double) -> (count: Int, missed: Int, work: [Double]) {
-            let times = frames.filter { $0 >= start && $0 <= end }
-            var missed = 0
-            var perFrame: [Double] = []
+        /// The frames between two times, starting with the frame that holds the start, since a moment's first change
+        /// lands before the next tick. A wake that spans a frame boundary counts toward each frame by the share of it
+        /// that frame holds. The other threads' time runs from one tick to the next, since the display link fires on
+        /// the main thread, when it's free.
+        func frames(from start: Double, to end: Double) -> [Frame] {
+            let ticks = ticks[(ticks.lastIndex { $0.time <= start } ?? 0)...].prefix { $0.time <= end }
+            guard let begin = ticks.first?.time else { return [] }
             // The wakes are in order, so each frame's search starts from the first wake that ends after it begins.
             var first = 0, last = work.count
             while first < last {
                 let middle = (first + last) / 2
-                if work[middle].end <= start { first = middle + 1 } else { last = middle }
+                if work[middle].end <= begin { first = middle + 1 } else { last = middle }
             }
-            for (from, to) in zip(times, times.dropFirst()) {
-                if interval > 0 { missed += max(0, Int(((to - from) / interval).rounded()) - 1) }
-                while first < work.count, work[first].end <= from { first += 1 }
-                var used = 0.0
-                // A wake that spans a frame boundary counts toward each frame by the share of it that frame holds.
+            var frames: [Frame] = []
+            for (from, to) in zip(ticks, ticks.dropFirst()) {
+                let missed = interval > 0 ? max(0, Int(((to.time - from.time) / interval).rounded()) - 1) : 0
+                while first < work.count, work[first].end <= from.time { first += 1 }
+                var used = 0.0, awake = 0.0
                 for span in work[first...] {
-                    if span.start >= to { break }
-                    let overlap = min(span.end, to) - max(span.start, from)
-                    if overlap > 0 { used += span.used * overlap / max(span.end - span.start, overlap) }
+                    if span.start >= to.time { break }
+                    let overlap = min(span.end, to.time) - max(span.start, from.time)
+                    if overlap > 0 {
+                        used += span.used * overlap / max(span.end - span.start, overlap)
+                        awake += overlap
+                    }
                 }
-                perFrame.append(used)
+                frames.append(Frame(missed: missed, work: used, awake: awake,
+                                    otherThreads: max(0, to.process - from.process - used)))
             }
-            return (times.count, missed, perFrame)
+            return frames
         }
     }
 }
