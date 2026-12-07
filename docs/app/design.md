@@ -231,14 +231,17 @@ Split motions use one more spring, Settle, at 0.30 s with no bounce. A divider m
 | Moment | What moves | Reduce Motion |
 | --- | --- | --- |
 | **Split** with ⌘D or ⇧⌘D | The divider enters at the focused split's trailing or bottom edge and travels to the middle. Settle. The new split's terminal starts at its final size, so the divider uncovers a grid that never resizes, and its handle is on its canvas from the first frame. The old terminal reflows on every frame as it narrows, anchored at its top leading corner, and never scales. Focus moves to the new split. | The split appears at once, at its size |
-| **Drag a divider** | The divider stays under the pointer on every frame, with no easing. Its hit area is 9 pt wide and shows the resize pointer. Both sides reflow each frame, as the spec's live resize provides. | The same |
-| **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and the line turns the accent color at 2 pt until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
-| **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. The pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
+| **Reach for a divider** | A divider takes the pointer within 9 pt of width and shows the resize pointer there. A 2 pt line in the label color at 40% fades in over the hairline in 0.1 s with ease in, so a pointer that only crosses it shows nothing, and fades out in 0.15 s. No divider lights while the chip is in hand. | The same |
+| **Drag a divider** | The divider stays under the pointer on every frame, with no easing, and keeps its line until the drag ends. Both sides reflow each frame, as the spec's live resize provides. | The same |
+| **Snap** | Within 8 pt of giving the splits on its two sides equal room, the divider holds there, a trackpad gives the alignment tick, and its line turns the accent color until the pointer pulls away. Holding ⌘ turns snapping off. | The same |
+| **Where dividers meet** | The 15 pt square where a row's divider ends at a column's takes both. Both lines show, the pointer becomes four arrows, and a drag moves every divider that meets there along its own axis, each snapping on its own. A double click evens them all. | The same |
 | **Size** | While a divider or the window's edge is dragged, a glass badge in the middle of each terminal that's changing reads its size, such as 54 × 32, in SF Mono. It fades in over 0.1 s, and out over 0.25 s once the size has held for 0.6 s. Opening, closing and zooming a split show no badge. | The same |
 | **Even** | A double click on a divider evens every split along it. Settle. | They change at once |
 | **Close** | The split's text fades in 0.1 s while its canvas stays, and its neighbors' dividers travel across it. Settle. Focus moves to the neighbor that took the most. | The split goes and its neighbors change at once |
 
 A split is never narrower than 20 columns or shorter than 4 rows, counted below the strip, and a divider stops there.
+
+![A tab of three splits. In Dark the pointer is on the divider beside Vim, which shows as a gray line 2 pt wide down the window. In Light the pointer is four arrows where the two dividers meet, and both show as gray lines.](dividers.png)
 
 ![A tab of three splits in Light with a divider held where the splits beside it are equal. The line is drawn in the accent color, and a glass badge in each terminal that's changing reads its size.](arranging.png)
 
