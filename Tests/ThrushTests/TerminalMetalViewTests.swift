@@ -133,6 +133,54 @@ func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
     #expect(!view.viewport.isResizedAhead)
 }
 
+/// A window's live resize grows each terminal's drawable a step at a time rather than at every new size, so most of its
+/// frames reuse the layer's surfaces. As the resize ends, the drawable takes the view's size again.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
+    _ = NSApplication.shared
+    /// A window a test resizes as a person dragging its edge would.
+    final class LiveResizingWindow: NSWindow {
+        var resizing = false
+        override var inLiveResize: Bool { resizing }
+    }
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
+    let window = LiveResizingWindow(contentRect: view.frame, styleMask: [.titled, .resizable], backing: .buffered,
+                                    defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFront(nil)
+    defer { window.close() }
+    view.layoutSubtreeIfNeeded()
+    var terminal = Terminal(size: try #require(view.gridSize))
+    _ = terminal.write("Resized\r\n".utf8)
+    view.display(terminal)
+    try await waitForFrame(of: view, "The first output")
+    let scale = window.backingScaleFactor
+    func pixels(_ size: CGSize) -> CGSize { CGSize(width: size.width * scale, height: size.height * scale) }
+    let start = pixels(view.bounds.size)
+    var targets: [CGSize] = []
+    view.onFrameSubmitted = { [unowned view] _, _, _ in
+        let texture = view.currentDrawable?.texture
+        targets.append(CGSize(width: texture?.width ?? 0, height: texture?.height ?? 0))
+    }
+
+    window.resizing = true
+    for step in 1...12 {
+        window.setContentSize(.init(width: 480 + 25 * step, height: 240))
+        view.layoutSubtreeIfNeeded()
+        try await waitForFrame(of: view, "step \(step)")
+        let target = try #require(targets.last), shown = pixels(view.bounds.size)
+        #expect(target.width >= shown.width && target.width.truncatingRemainder(dividingBy: 128) == 0)
+        #expect(target.height == start.height)
+    }
+    #expect(Set(targets.map(\.width)).count <= Int((300 * scale / 128).rounded(.up)) + 1)
+
+    window.resizing = false
+    view.viewDidEndLiveResize()
+    try await waitForFrame(of: view, "the resize's end")
+    #expect(targets.last == pixels(view.bounds.size))
+}
+
 @MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
     _ = NSApplication.shared
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))

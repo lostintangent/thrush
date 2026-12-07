@@ -47,8 +47,8 @@ final class MetalRenderer {
 
     func discardResources() { discardGeometry(); atlas = nil }
 
-    /// Encode `frame`, made for `pass`'s target since the renderer last started over, or a blank frame, and return
-    /// its command buffer and how many glyphs it uploads. `keys` names each glyph number the frame gives, and they
+    /// Encode `frame`, made for `pass`'s target or its top-left corner since the renderer last started over, or a
+    /// blank frame, and return its command buffer and how many glyphs it uploads. `keys` names each glyph number the frame gives, and they
     /// draw in `fontFamily`, which `metrics` measured. Blinking ink takes the frame's opacity and the cursor has its own draw, so neither blink
     /// builds a row again.
     func encode(_ frame: Viewport.Frame?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics, fontFamily: String?,

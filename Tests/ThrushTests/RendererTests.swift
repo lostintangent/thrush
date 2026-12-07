@@ -69,8 +69,11 @@ private final class OffscreenTerminal {
               hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
               accent: Terminal.RGB? = nil,
               showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
-              reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil) throws -> Pixels {
+              reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil,
+              drawable: (width: Int, height: Int)? = nil) throws -> Pixels {
         view.theme = theme
+        let frameWidth = width, frameHeight = height
+        let (width, height) = drawable ?? (width, height)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                  height: height, mipmapped: false)
         descriptor.storageMode = .private
@@ -92,7 +95,7 @@ private final class OffscreenTerminal {
         // Like the viewport, a frame with nothing to show stops the blinks.
         if terminal == nil { rows.stopBlinking() }
         let frame = terminal.map {
-            rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
+            rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: frameWidth, height: frameHeight, metrics: metrics, theme: view.resolvedTheme, part: part,
                       selection: selection, links: links, matches: matches, currentMatch: currentMatch,
                       hovered: hovered, landed: landed, accent: accent,
                       showsCursor: showsCursor, focused: focused, at: time,
@@ -541,6 +544,34 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
     host.view.display(terminal.snapshot())
     #expect(host.view.clearColor.alpha == 1 && layerIsOpaque() == true)
     #expect(canvas.backingColor?.alpha == 1)
+}
+
+/// While a window's live resize steps the drawable up, each frame lays out at the view's size in the drawable's top-left
+/// corner, which is all the view shows, so a resize looks as it would with a drawable of the view's own size.
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write((escape + "41mHi" + escape + "0m \u{2502}" + escape + "1mB\r\n" + escape + "4mline").utf8)
+    let rowBytes = Probe.canvasWidth * 4
+    for theme in [TerminalTheme.dark, .light] {
+        for opacity in [1, 0.7] {
+            var glass = theme
+            glass.backgroundOpacity = opacity
+            func draw(in drawable: (width: Int, height: Int)?) async throws -> Pixels {
+                let host = try await OffscreenTerminal()
+                host.view.drawsOpaque = opacity == 1
+                return try host.draw(terminal, theme: glass, drawable: drawable)
+            }
+            let exact = try await draw(in: nil)
+            let stepped = try await draw(in: (Probe.canvasWidth + 128, Probe.canvasHeight + 128))
+            let differing = (0..<Probe.canvasHeight).filter { y in
+                let start = y * stepped.width * 4
+                return stepped.bytes[start..<(start + rowBytes)] != exact.bytes[(y * rowBytes)..<((y + 1) * rowBytes)]
+            }
+            #expect(differing.isEmpty, "\(theme.palette.background) at \(opacity) differs in rows \(differing)")
+        }
+    }
 }
 
 @MainActor @Observable private final class Translucency { var opacity = 0.7 }

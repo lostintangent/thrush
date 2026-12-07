@@ -95,13 +95,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func configure() {
         isPaused = true
         colorPixelFormat = .bgra8Unorm
+        // The view sizes its drawable for the frame, as `sizeDrawable()` describes.
+        autoResizeDrawable = false
         #if os(macOS)
         // Every frame draws when the pacer calls `draw()`. MetalKit stops passing needsDisplay on to a window's
         // views once it closes, and a SwiftUI `Window` scene reopens the window it closed.
         enableSetNeedsDisplay = false
         wantsLayer = true
-        // A resize shows the last frame until the next draws, so keep it at its own scale where the grid starts.
+        // A resize shows the last frame until the next draws, so keep it at its own scale where the grid starts. The
+        // layer shows only its bounds, since the drawable can be larger than the view.
         layerContentsPlacement = .topLeft
+        layer?.masksToBounds = true
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(followDisplayOptions), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
@@ -109,7 +113,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         enableSetNeedsDisplay = true
         // Keep the last drawable at its native scale while UIKit animates the new bounds.
         contentMode = .topLeft
-        autoResizeDrawable = false
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TerminalMetalView, _: UITraitCollection) in
             view.resolveTheme()
         }
@@ -228,6 +231,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
     /// Resolves the terminal theme when AppKit changes the effective appearance.
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); resolveTheme() }
+    /// The drawable takes the frame's size again once the window's live resize ends.
+    package override func viewDidEndLiveResize() { super.viewDidEndLiveResize(); sizeDrawable() }
     #else
     /// Updates the terminal grid to fit the view's bounds.
     package override func layoutSubviews() { super.layoutSubviews(); updateGeometry() }
@@ -312,7 +317,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
         if lastViewport != pixelSize {
             lastViewport = pixelSize
-            if drawableSize != pixelSize { drawableSize = pixelSize }
+            sizeDrawable()
             renderer?.discardGeometry()
             needsGeometry = true
         }
@@ -329,6 +334,52 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             refreshInteraction()
             invalidateFrame()
         }
+    }
+
+    /// The size in pixels the frame lays out at: the view's, and on iPhone, while a turn holds the grid, the rows the
+    /// viewport draws around it.
+    private var frameSize: CGSize {
+        #if os(iOS)
+        if let metrics, viewport.rowsAround > 0 {
+            return CGSize(width: lastViewport.width,
+                          height: lastViewport.height + CGFloat(2 * viewport.rowsAround * metrics.rowHeightPixels))
+        }
+        #endif
+        return lastViewport
+    }
+
+    #if os(macOS)
+    /// A window's live resize changes the view's size in every frame, so the drawable grows a step at a time.
+    private static let drawableStep: CGFloat = 128
+    private var changesSizeLive: Bool { window?.inLiveResize == true }
+    #else
+    /// A turn holds the view's size, and the drawable stays centered on the held rows, so it grows only as the rows
+    /// around them do.
+    private static let drawableStep: CGFloat = 1
+    private var changesSizeLive: Bool { holdsGridGeometry }
+    #endif
+
+    /// Sizes the drawable for the frame, which lays out at the drawable's top left. While the view's size changes
+    /// live, as a window's live resize does on the Mac and a turn does on iPhone, the drawable only grows, and then a
+    /// step at a time, so most frames reuse the surfaces the layer keeps for it rather than making new ones for each
+    /// size. It takes the frame's size again once the change ends.
+    private func sizeDrawable() {
+        guard lastViewport.width > 0, lastViewport.height > 0 else { return }
+        let frame = frameSize, live = changesSizeLive
+        func covering(_ drawn: CGFloat, _ needed: CGFloat) -> CGFloat {
+            guard live else { return needed }
+            return needed <= drawn ? drawn : (needed / Self.drawableStep).rounded(.up) * Self.drawableStep
+        }
+        let size = CGSize(width: covering(drawableSize.width, frame.width),
+                          height: covering(drawableSize.height, frame.height))
+        #if os(iOS)
+        // A turn keeps the drawable centered on the held rows and its leading edge where it was.
+        let mode: UIView.ContentMode = viewport.rowsAround > 0 ? .left : .topLeft
+        if contentMode != mode { contentMode = mode }
+        #endif
+        guard drawableSize != size else { return }
+        drawableSize = size
+        invalidateFrame()
     }
 
     private func publishGrid(_ measured: Terminal.Size) {
@@ -416,7 +467,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(iOS)
         // A lifted link's cells come back in the transaction that takes its copy away.
         if engages, engaged?.lifted == true { nextFramePresentsWithTransaction = true }
-        if holdsGridGeometry { sizeHeldDrawable() }
+        if holdsGridGeometry { sizeDrawable() }
         #endif
         guard shown != (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height,
                         viewport.position) else {
@@ -590,7 +641,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
         showProgramColors()
         #if os(iOS)
-        if holdsGridGeometry { sizeHeldDrawable() }
+        if holdsGridGeometry { sizeDrawable() }
         showLift(withRows: true)
         #endif
         refreshInteraction()
@@ -663,25 +714,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             clearLiftHold()
             heldGrid = nil
             viewport.endHold()
-            sizeHeldDrawable()
+            sizeDrawable()
             // The new bounds and the first frame drawn for them commit together.
             nextFramePresentsWithTransaction = true
             updateGeometry()
             if let waiting { show(waiting) }
         }
-    }
-    /// The drawable takes the rows the viewport draws around the held grid, and stays centered on the held rows and
-    /// keeps its leading edge as a turn widens the view.
-    private func sizeHeldDrawable() {
-        guard let metrics else { return }
-        let around = viewport.rowsAround
-        let mode: UIView.ContentMode = around > 0 ? .left : .topLeft
-        if contentMode != mode { contentMode = mode }
-        let size = CGSize(width: lastViewport.width,
-                          height: lastViewport.height + CGFloat(2 * around * metrics.rowHeightPixels))
-        guard drawableSize != size else { return }
-        drawableSize = size
-        invalidateFrame()
     }
     /// Called when a frame at the grid the hold waits for arrives. It waits until the hold ends.
     var onHeldGridReady: (() -> Void)?
@@ -924,7 +962,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
               let layer = layer as? CAMetalLayer else { return }
         layer.drawableSize = CGSize(width: 1, height: 1)
         guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
-            return restoreDrawableSize()
+            return applyDrawableSize()
         }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -935,7 +973,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         let restore: @Sendable () -> Void = { [weak self] in
             Task { @MainActor in
                 guard let self, let clearPixel = self.clearPixel, ObjectIdentifier(clearPixel) == commands else { return }
-                self.restoreDrawableSize()
+                self.applyDrawableSize()
             }
         }
         #if targetEnvironment(simulator)
@@ -952,7 +990,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         clearPixel = buffer
     }
 
-    private func restoreDrawableSize() {
+    private func applyDrawableSize() {
         guard let layer = layer as? CAMetalLayer, layer.drawableSize != drawableSize else { return }
         layer.drawableSize = drawableSize
     }
@@ -962,7 +1000,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private func drawAsItShows(after clearPixel: any MTLCommandBuffer) {
         // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
         clearPixel.waitUntilCompleted()
-        restoreDrawableSize()
+        applyDrawableSize()
         #if os(macOS)
         presentsWithTransaction = true
         dirty = true
@@ -1072,6 +1110,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(macOS)
         resizeAheadOfAnswer()
         #endif
+        // MetalKit gave the layer the drawable's size before the draw sized it for this frame.
+        applyDrawableSize()
         #if os(iOS)
         // Until the screen shows the lift, while the keyboard moves it or a frame that carried it is still on its
         // way, a frame presented on its own could reach the screen first and show its rows beside the old lift.
@@ -1086,14 +1126,15 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
         prepareRenderer()
         guard let renderer, let metrics, drawableSize.width > 0, drawableSize.height > 0 else { return }
-        guard let pass = currentRenderPassDescriptor, let target = pass.colorAttachments[0].texture,
+        guard let pass = currentRenderPassDescriptor, pass.colorAttachments[0].texture != nil,
               let drawable = currentDrawable else {
             // Core Animation had no drawable to give. Nothing else may follow, so the pacer tries again.
             return framePacer.retry()
         }
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
-        let viewportFrame = viewport.frame(width: target.width, height: target.height, theme: resolvedTheme,
+        let size = frameSize
+        let viewportFrame = viewport.frame(width: Int(size.width), height: Int(size.height), theme: resolvedTheme,
                                            accent: viewport.landedCommand == nil ? nil : accent,
                                            marksLinks: Self.marksLinks,
                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
