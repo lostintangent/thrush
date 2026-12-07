@@ -127,7 +127,7 @@ These are out of scope: a config file language, plugins, an AI chat, a browser's
 
 The app is a separate Swift package in `App`, beside the sample. It imports only Thrush's public products, as any app would, so anything it needs from Thrush becomes a library feature that every app gets. CI checks that it imports nothing else from Thrush.
 
-**macOS 27 and nothing older.** The app requires macOS 27 and checks for no earlier version. Wherever macOS already does something, such as glass, scroll edge effects, a page's safe area under the toolbar, the find bar, menus, settings, restoration and VoiceOver, the app uses the system's own API and behavior, so it feels like the best Mac apps do. It builds its own only where the system offers nothing, and says why where it does.
+**macOS 27 and nothing older.** The app requires macOS 27 and checks for no earlier version. Wherever macOS already does something, such as glass, scroll edge effects, a page's safe area under the toolbar, the find bar, menus, settings, restoration and VoiceOver, the app uses the system's own API and behavior, so it feels like the best Mac apps do. It builds its own only where the system offers nothing, and says why where it does. It makes one private call, in WebKit rather than Thrush: `_setBackgroundColor:` paints a web view's own background in its page's color, which is the strip's row above a page at its top, since WebKit only paints its own gray or white there. On a macOS without it the row shows that band, and the page capture test fails on it.
 
 **One app, two processes.** The app's executable is also its server. Launched normally, it shows windows. Registered as a login item with `SMAppService`, the same executable runs as the server, so terminals keep running when the windows quit. The app talks to its server over loopback, with a secret only the user's files hold.
 
@@ -169,7 +169,7 @@ Links need nothing new. `TerminalView` opens them through SwiftUI's `openURL`, s
   - With 20 tabs open and nothing changing, the app draws no frames and uses no CPU, and a hidden tab streaming a build costs less than a shown one.
   - Twenty tabs of build output at 80 columns, each with 10,000 rows of history, take under 250 MiB in the app and under 250 MiB in its server.
 - **It's polished.** Every surface and motion is signed off against [the design](design.md) in light and dark, with Reduce Transparency and Reduce Motion, from recordings of the benchmark's scripted run stepped through frame by frame, so the frames signed off are the frames measured. A frame that stretches, flickers, jumps or lags the pointer is a bug, and the app is held to the best Mac apps rather than to other terminals.
-- **It keeps Thrush honest.** The app uses only public API, and the library's line count and benchmarks hold.
+- **It keeps Thrush honest.** The app uses only Thrush's public API, and the library's line count and benchmarks hold.
 - **It's minimal.** The app's code meets the core's bar. Each type is a noun from this spec or [the design](design.md), or a mechanism a reader already knows, and each concept has one word across the menus, the docs and the code. Each piece of state lives in one place, nothing is left over from an approach the app moved past, and the folders follow the nouns, so a reader finds a surface's code by its name. Each test proves something no other check does, and its name says what. The first milestone ends with a pass that holds the app, and everything it added to the library, to this bar.
 
 ## Milestones

@@ -80,23 +80,34 @@ import Testing
         #expect(Page.destination(for: "", in: folder).lastPathComponent == "Download")
     }
 
-    @Test func theStripsRowShowsAPagesOwnBackgroundAndTheCanvasUnderABarePage() async throws {
-        let site = try await Site(["/styled": Data("<style>html { background: #0E1620 }</style><title>Styled</title>".utf8),
-                                   "/bare": Data("<title>Bare</title>".utf8)])
-        let styled = Page(site.address.appending(path: "styled"))
-        let bare = Page(site.address.appending(path: "bare"))
-        #expect(styled.view.underPageBackgroundColor.alphaComponent == 0, "Before it loads, a page shows the canvas.")
-        try await settle(styled) {
-            styled.view.underPageBackgroundColor.usingColorSpace(.sRGB).map {
-                (Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()),
-                 Int(($0.blueComponent * 255).rounded())) == (0x0E, 0x16, 0x20)
-            } ?? false
+    @Test func theStripsRowTakesThePagesThemeColorElseItsTopEdgeElseItsCanvas() async throws {
+        let site = try await Site([
+            "/styled": Data("<style>html { background: #0E1620 }</style><title>Styled</title>".utf8),
+            "/bare": Data("<title>Bare</title><p>Bare</p>".utf8),
+            "/inner": Data("<style>body { margin: 0 } main { background: #1F4D3A; height: 100vh }</style><title>Inner</title><main></main>".utf8),
+            "/themed": Data("<meta name=theme-color content=#6A1B9A><style>html { background: #0E1620 }</style><title>Themed</title>".utf8),
+        ])
+        let page = Page(site.address.appending(path: "styled"))
+        // A page paints only in a window.
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = page.view
+        window.orderFront(nil)
+        defer { window.close() }
+        let dark = NSAppearance(named: .darkAqua)!
+        var beforePaint = (0, 0, 0)
+        dark.performAsCurrentDrawingAppearance { beforePaint = rgb(page.background) }
+        #expect(beforePaint == (0x1E, 0x1E, 0x1E), "Before it paints, a page's row is the web view's own color, never white in Dark.")
+        for (path, color) in [("styled", (0x0E, 0x16, 0x20)), ("bare", (0xFF, 0xFF, 0xFF)), ("inner", (0x1F, 0x4D, 0x3A)),
+                              ("themed", (0x6A, 0x1B, 0x9A))] {
+            if path != "styled" { page.load(site.address.appending(path: path)) }
+            try await settle(page) { !page.isLoading && rgb(page.background) == color }
+            #expect(rgb(page.background) == color, "The row over \(path) should take its color.")
+            // The app's one private call, which an update to macOS could take away.
+            #expect((page.view.value(forKey: "_backgroundColor") as? NSColor).map { rgb($0) == color } ?? false,
+                    "The web view should paint the page's color behind the page.")
         }
-        #expect(styled.background == styled.view.underPageBackgroundColor, "The strip's row takes the page's background.")
-        try await settle(bare) { bare.title == "Bare" && !bare.isLoading }
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(bare.view.underPageBackgroundColor.alphaComponent == 0, "A page with no background shows the canvas.")
-        #expect(bare.background == nil)
         #expect(Page.color("rgba(14, 22, 32, 0.5)")?.alphaComponent == 0.5)
         #expect(Page.isTransparent("rgba(0, 0, 0, 0)") && Page.color("color(srgb 1 0 0)") == nil)
     }
@@ -178,4 +189,11 @@ private final class Site {
     }
 
     deinit { listener.cancel() }
+}
+
+/// A color's red, green and blue, from 0 to 255.
+@MainActor private func rgb(_ color: NSColor) -> (Int, Int, Int) {
+    guard let color = color.usingColorSpace(.sRGB) else { return (-1, -1, -1) }
+    return (Int((color.redComponent * 255).rounded()), Int((color.greenComponent * 255).rounded()),
+            Int((color.blueComponent * 255).rounded()))
 }

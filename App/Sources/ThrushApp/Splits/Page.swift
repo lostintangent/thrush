@@ -25,8 +25,11 @@ import WebKit
     private(set) var progress = 0.0
     private(set) var canGoBack = false
     private(set) var canGoForward = false
-    /// The page's own background, which the strip's row shows over it, or nil for a page that sets none.
-    private(set) var background: NSColor?
+    /// The page's color, which the strip's row shows above it: its theme color, else the background at its top edge,
+    /// else WebKit's own pick, which is the page's canvas once it paints and the web view's own color before.
+    private(set) var background: NSColor = .controlBackgroundColor {
+        didSet { paintBehindPage() }
+    }
     /// Finds in the page with the system's find bar, which the page's view holds.
     @ObservationIgnored fileprivate let finder = NSTextFinder()
     @ObservationIgnored private let findClient = FindClient()
@@ -55,8 +58,7 @@ import WebKit
         super.init()
         view.isInspectable = true
         view.allowsBackForwardNavigationGestures = true
-        // The strip's row shows the canvas until the page says what its background is.
-        view.underPageBackgroundColor = .clear
+        paintBehindPage()
         view.navigationDelegate = self
         view.uiDelegate = self
         findClient.view = view
@@ -82,14 +84,13 @@ import WebKit
                     if !view.isLoading { self.matchUnderPage() }
                 }
             },
-            view.observe(\.underPageBackgroundColor) { [weak self] view, _ in
-                MainActor.assumeIsolated {
-                    let color = view.underPageBackgroundColor
-                    self?.background = (color?.alphaComponent ?? 0) > 0 ? color : nil
-                }
-            },
+            // The page painted a background of its own, so the row takes it at once rather than show the last page's.
+            view.observe(\.underPageBackgroundColor) { [weak self] _, _ in MainActor.assumeIsolated { self?.repaint() } },
             // A page can follow the Mac between Dark and Light with a background for each.
-            view.observe(\.effectiveAppearance) { [weak self] _, _ in MainActor.assumeIsolated { self?.matchUnderPage() } },
+            view.observe(\.effectiveAppearance) { [weak self] _, _ in MainActor.assumeIsolated { self?.repaint() } },
+            view.observe(\.themeColor) { [weak self] view, _ in
+                MainActor.assumeIsolated { if !view.isLoading { self?.matchUnderPage() } }
+            },
         ]
     }
 
@@ -180,23 +181,36 @@ import WebKit
         .milliseconds(min(250 << min(tries, 3), 2_000))
     }
 
-    /// Gives the strip's row, and what shows past the page's edges, the page's own background, as Safari does, or the
-    /// canvas for a page that sets none, so the strip doesn't change color between it and a terminal. The color comes
-    /// from the page's styles, since WebKit's own pick of it can be missing, and then WebKit shows a gray of the
-    /// system's.
+    /// Gives the row WebKit's own pick of the page's color at once, then matches it to the page.
+    private func repaint() {
+        background = view.themeColor ?? view.underPageBackgroundColor
+        matchUnderPage()
+    }
+
+    /// Gives the strip's row the page's color, as Safari tints its tab bar: the page's theme color, else the background
+    /// at its top edge, so a page whose color is on an inner element or a sticky header shows it, else WebKit's own
+    /// pick. A color in a form this doesn't read is left to WebKit.
     private func matchUnderPage() {
         Task { [view] in
             let backgrounds = try? await view.callAsyncJavaScript("""
-                return [document.documentElement, document.body].filter(Boolean)
-                    .map(element => getComputedStyle(element).backgroundColor)
+                const colors = []
+                for (let element = document.elementFromPoint(innerWidth / 2, 0); element; element = element.parentElement)
+                    colors.push(getComputedStyle(element).backgroundColor)
+                return colors
                 """, contentWorld: .defaultClient) as? [String]
-            if let background = (backgrounds ?? []).first(where: { !Self.isTransparent($0) }) {
-                // A color in a form this doesn't read is left to WebKit.
-                view.underPageBackgroundColor = Self.color(background)
-            } else {
-                view.underPageBackgroundColor = .clear
-            }
+            let edge = (backgrounds ?? []).first { !Self.isTransparent($0) }.flatMap(Self.color)
+            background = view.themeColor ?? edge ?? view.underPageBackgroundColor
         }
+    }
+
+    /// Paints the web view's own background, which shows wherever the page paints nothing, in the page's color. Above
+    /// a page at its top, under the strip, that's the row. WebKit offers no public way to set it, so this is the app's
+    /// one private call, which docs/app/README.md names. On a macOS without it, the row shows WebKit's own gray or
+    /// white, and the page capture test fails on it.
+    private func paintBehindPage() {
+        let setBackgroundColor = Selector(("_setBackgroundColor:"))
+        guard view.responds(to: setBackgroundColor) else { return }
+        view.perform(setBackgroundColor, with: background)
     }
 
     static func isTransparent(_ css: String) -> Bool {
@@ -489,9 +503,8 @@ struct PageView: View {
                       action: ("Try Again", { page.load(page.address) }))
     }
 
-    /// The web view in a view that holds the find bar below the strip and paints the strip's row in the page's
-    /// background. The page starts below the strip, or below the bar while it shows, where the bar's highlights line
-    /// up with it. Under the strip, WebKit's own scroll edge would draw a gray band of the system's over a dark page.
+    /// The web view in a view that holds the find bar below the strip. The page runs up under the strip, and its content
+    /// starts below the strip and the bar while it shows, then scrolls up under them.
     private struct Canvas: NSViewRepresentable {
         let page: Page
         let strip: CGFloat
@@ -502,7 +515,6 @@ struct PageView: View {
 
         func updateNSView(_ container: Container, context: Context) {
             container.strip = strip
-            container.layer?.backgroundColor = page.background?.cgColor
         }
     }
 
@@ -527,8 +539,6 @@ struct PageView: View {
         init(page: Page) {
             self.page = page
             super.init(frame: .zero)
-            // The page starts below the strip, whose row the container paints in the page's background.
-            wantsLayer = true
             addSubview(page.view)
             page.finder.findBarContainer = self
         }
@@ -557,7 +567,10 @@ struct PageView: View {
                 findBarView.frame = CGRect(x: 0, y: strip, width: bounds.width, height: findBarView.frame.height)
                 top = findBarView.frame.maxY
             }
-            page.view.frame = bounds.divided(atDistance: top, from: .minYEdge).remainder
+            page.view.frame = bounds
+            if page.view.obscuredContentInsets.top != top {
+                page.view.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
+            }
         }
     }
 }
