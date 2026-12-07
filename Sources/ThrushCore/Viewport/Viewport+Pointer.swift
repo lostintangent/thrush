@@ -201,35 +201,38 @@ extension Viewport {
     /// ``scrollSelection(at:)`` scrolls it.
     package var scrollsSelection: Bool { edgeSpeed != 0 }
 
-    /// A drag that holds the selection past the rows' top or bottom scrolls history that way, ten rows a second at the
-    /// edge and ten more for each row's height past it, and the selection extends to the rows that move under the
-    /// pointer, as if it dragged there again. This scrolls as far as that goes in the time since the last step, at
-    /// most ``Animation/longestStep``, and the first step only marks the time. The program never hears it. Returns
-    /// whether the scroll goes on, so a host steps it at each refresh until it doesn't. It stops at the oldest line and
-    /// at the latest.
+    /// A drag that holds the selection past the rows' top or bottom scrolls history that way a row at a time, ten rows
+    /// a second at the edge and ten more for each row's height past it, and the selection extends to the rows that move
+    /// under the pointer, as if it dragged there again. Each step scrolls the whole rows due in the time since the
+    /// last, counting at most ``Animation/longestStep`` of it, and the first step only marks the time. Whole rows move
+    /// clear of the half row by the latest, where a scroll rests at the latest instead. The program never hears it.
+    /// Returns whether the scroll goes on, so a host steps it at each refresh until it doesn't. It stops at the oldest
+    /// line and at the latest.
     package mutating func scrollSelection(at time: Double) -> Bool {
         let speed = edgeSpeed
         guard speed != 0, let dragged else {
             dragged?.scrolled = nil
             return false
         }
+        var due = 0.0
         if let scrolled = dragged.scrolled {
-            scroll(by: Int((speed * min(max(time - scrolled, 0), Animation.longestStep)).rounded()))
+            due = scrolled.due + speed * min(max(time - scrolled.time, 0), Animation.longestStep)
+            scroll(by: Int(due) * rowHeight)
         }
-        self.dragged?.scrolled = time
+        self.dragged?.scrolled = (time, due.truncatingRemainder(dividingBy: 1))
         _ = drag(.left, modifiers: [], at: (dragged.x, dragged.y + Double(lift)))
         return true
     }
 
-    /// How fast history scrolls under the drag, in pixels a second toward newer lines when positive, or 0 between the
+    /// How fast history scrolls under the drag, in rows a second toward newer lines when positive, or 0 between the
     /// rows' top and bottom and past an edge with no more history that way. Out of line, so the pointer, the frame and
     /// each step share one copy.
     private var edgeSpeed: Double { @inline(never) get {
         guard let point = dragged, let metrics else { return 0 }
         let clip = metrics.clip(height: height - inset)
-        let (top, bottom) = (Double(clip.lowerBound), Double(clip.upperBound))
-        if point.y < top, position > 0 { return -10 * (Double(rowHeight) + top - point.y) }
-        if point.y >= bottom, position < latest { return 10 * (Double(rowHeight) + point.y - bottom) }
+        let (top, bottom, row) = (Double(clip.lowerBound), Double(clip.upperBound), Double(rowHeight))
+        if point.y < top, position > 0 { return -10 * (row + top - point.y) / row }
+        if point.y >= bottom, position < latest { return 10 * (row + point.y - bottom) / row }
         return 0
     } }
 

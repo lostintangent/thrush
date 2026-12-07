@@ -87,8 +87,9 @@ package struct Viewport {
     /// The left button's press the reader keeps, from press to release.
     var press: Press?
     /// Where the press's last drag held the selection, from the canvas's top less the lift, so it stays under a still
-    /// pointer as the rows move, and when history last scrolled toward it past the rows' top or bottom.
-    var dragged: (x: Double, y: Double, scrolled: Double?)?
+    /// pointer as the rows move, and when history last scrolled toward it past the rows' top or bottom, with the part
+    /// of a row that scroll still owes.
+    var dragged: (x: Double, y: Double, scrolled: (time: Double, due: Double)?)?
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
     /// The finished command whose bar shows under the pointer, as its absolute rows from its prompt's, and whether the
