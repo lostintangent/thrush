@@ -313,11 +313,17 @@ import SwiftUI
         }
     }
 
-    /// Sends every tab, the selection and the capsule to their places on `spring`, or puts them there for nil.
+    /// Sends every tab, the selection and the capsule to their places on `spring`, or puts them there for nil. A place
+    /// that holds isn't written, so a resize reruns no tab that stays where it was.
     private func relayout(_ spring: Spring?) {
         let spring = Motion.reducesMotion ? nil : spring
-        func go(_ value: inout SpringValue, _ target: Double) {
-            if let spring { value.move(to: target, on: spring) } else { value.jump(to: target) }
+        func go<Root: AnyObject>(_ root: Root, _ value: ReferenceWritableKeyPath<Root, SpringValue>, _ target: Double) {
+            guard root[keyPath: value].isMoving || root[keyPath: value].target != target else { return }
+            if let spring {
+                root[keyPath: value].move(to: target, on: spring)
+            } else {
+                root[keyPath: value].jump(to: target)
+            }
         }
         let live = slots.filter { !$0.isClosing && $0.id != torn }
         // The gap for a tab in hand counts as one more tab.
@@ -342,29 +348,29 @@ import SwiftUI
         var index = 0
         for slot in slots {
             if slot.isClosing || slot.id == torn {
-                go(&slot.x, x)
-                go(&slot.width, 0)
+                go(slot, \.x, x)
+                go(slot, \.width, 0)
                 continue
             }
             if let gap, gap.index == index { gapPlace = next(isPinned: gap.isPinned) }
             index += 1
             let place = next(isPinned: slot.isPinned)
-            go(&slot.x, place.x)
-            go(&slot.width, place.width)
+            go(slot, \.x, place.x)
+            go(slot, \.width, place.width)
             if slot.id == selection {
                 // The fill a second tab brings fades in on the selected tab, so it starts there, not where it hid.
                 if hasOneTab, count > 1 {
                     selectionX.jump(to: slot.x.value)
                     selectionWidth.jump(to: slot.width.value)
                 }
-                go(&selectionX, place.x)
-                go(&selectionWidth, place.width)
+                go(self, \.selectionX, place.x)
+                go(self, \.selectionWidth, place.width)
             }
         }
         if let gap, gap.index >= index { gapPlace = next(isPinned: gap.isPinned) }
-        hasOneTab = count < 2
+        if hasOneTab != (count < 2) { hasOneTab = count < 2 }
         let total = max(0, x - Self.tabSpacing)
-        go(&content, holds ? max(content.target, total) : total)
+        go(self, \.content, holds ? max(content.target, total) : total)
 
         // The selected tab stays in view when the tabs scroll.
         let visible = min(content.target, room)
@@ -373,7 +379,7 @@ import SwiftUI
             offset = min(offset, slot.x.target)
             offset = max(offset, slot.x.target + slot.width.target - visible)
         }
-        go(&scroll, min(max(0, offset), max(0, total - visible)))
+        go(self, \.scroll, min(max(0, offset), max(0, total - visible)))
         updateHover()
         onLayout?()
         clock.start()

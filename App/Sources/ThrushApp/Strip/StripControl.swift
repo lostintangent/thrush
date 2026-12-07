@@ -16,6 +16,8 @@ struct StripControl: NSViewRepresentable {
         let motion: StripMotion
         /// The tab whose close button is pressed, which closes if the press ends on it.
         private var closing: UUID?
+        /// Where the tabs' tooltips are.
+        private var tips: [CGRect] = []
 
         init(window: Window, motion: StripMotion) {
             model = window
@@ -209,12 +211,14 @@ struct StripControl: NSViewRepresentable {
         }
 
         private func updateToolTips() {
-            removeAllToolTips()
             let visible = motion.capsuleFrame
-            for slot in motion.slots where !slot.isClosing {
-                let frame = motion.frame(of: slot).intersection(visible)
-                if !frame.isEmpty { addToolTip(frame, owner: self, userData: nil) }
-            }
+            let tips = motion.slots.filter { !$0.isClosing }.map { motion.frame(of: $0).intersection(visible) }
+                .filter { !$0.isEmpty }
+            // A resize that leaves every tab in place leaves their tooltips alone.
+            guard tips != self.tips else { return }
+            self.tips = tips
+            removeAllToolTips()
+            for frame in tips { addToolTip(frame, owner: self, userData: nil) }
         }
 
         func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,

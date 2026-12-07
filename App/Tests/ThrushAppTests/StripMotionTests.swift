@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import Thrush
 @testable import ThrushApp
@@ -34,6 +35,20 @@ import Thrush
         strip.pointerMoved(to: CGPoint(x: last.midX, y: last.midY))
         #expect(strip.hover == tabs[2].id)
         #expect(!strip.endPress())
+    }
+
+    @Test func aResizeRerunsOnlyTheTabsItMoves() {
+        let (window, _) = Self.window(tabs: 3)
+        let strip = StripMotion(window: window)
+        strip.sync(width: 900)
+        let moved = Flag()
+        withObservationTracking {
+            for slot in strip.slots { _ = (slot.x, slot.width) }
+        } onChange: { moved.isSet = true }
+        strip.sync(width: 880)
+        #expect(!moved.isSet, "Tabs at their full width keep their places as the window narrows.")
+        strip.sync(width: 500)
+        #expect(moved.isSet, "Tabs narrow once the row has no room for them.")
     }
 
     @Test func aScrollMovesTheTabsAsFarAsTheyGo() {
@@ -209,6 +224,10 @@ import Thrush
         let id = UUID()
         let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
         return Tab(Split(id: id, content: .terminal(client)))
+    }
+
+    private final class Flag: @unchecked Sendable {
+        var isSet = false
     }
 
     private static func window(tabs count: Int) -> (Window, [Tab]) {

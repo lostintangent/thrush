@@ -12,39 +12,36 @@ struct Strip: View {
     let controller: WindowController
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .topLeading) {
-                TabsCapsule(motion: motion)
-                TabsLayer(motion: motion)
-                LiftedTab(motion: motion)
-                StripControl(window: window, motion: motion)
-                NewTabButton(window: window, motion: motion)
-                TrailingEnd(window: window, motion: motion, controller: controller)
-            }
-            .coordinateSpace(.named(Strip.space))
-            .onChange(of: Layout(window: window, width: proxy.size.width), initial: true) { _, layout in
-                motion.sync(width: layout.width)
-            }
+        ZStack(alignment: .topLeading) {
+            TabsCapsule(motion: motion)
+            TabsLayer(motion: motion)
+            LiftedTab(motion: motion)
+            StripControl(window: window, motion: motion)
+            NewTabButton(window: window, motion: motion)
+            TrailingEnd(window: window, motion: motion, controller: controller)
         }
+        .coordinateSpace(.named(Strip.space))
+        // The window's view gives the strip a new width before SwiftUI lays the window out for it, so this follows
+        // only the window's tabs.
+        .onChange(of: Layout(window: window), initial: true) { motion.sync(width: motion.width) }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: StripMotion.height)
     }
 
     nonisolated static let space = "Strip"
 
-    /// What the strip lays out from.
+    /// What the strip lays out from, besides its width.
     private struct Layout: Equatable {
         let tabs: [UUID]
         let pinned: [Bool]
         let selection: UUID
         let isLocating: Bool
-        let width: Double
 
-        @MainActor init(window: Window, width: Double) {
+        @MainActor init(window: Window) {
             tabs = window.tabs.map(\.id)
             pinned = window.tabs.map(\.isPinned)
             selection = window.selection
             isLocating = window.isLocating
-            self.width = width
         }
     }
 }

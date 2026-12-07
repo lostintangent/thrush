@@ -355,6 +355,13 @@ import SwiftUI
 
     /// The window's SwiftUI view, which takes every press itself.
     private final class HostingView: NSHostingView<WindowContent> {
+        /// The strip places its tabs for a new width before SwiftUI lays the window out for it, so a resize lays the
+        /// strip out once.
+        override func setFrameSize(_ size: NSSize) {
+            rootView.controller.strip.sync(width: size.width)
+            super.setFrameSize(size)
+        }
+
         /// Keeps the terminals' grids right under the strip, whatever the toolbar keeps. In a window the empty toolbar
         /// seats the window buttons in the strip's 52 points and keeps from 38 to 66 points by the version of macOS, so
         /// the inset can be negative, and in full screen there's no toolbar.
