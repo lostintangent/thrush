@@ -131,6 +131,52 @@ import ThrushCore
     #expect(!window.isKeyWindow)
     #expect(peer.opens == 1 && peer.closes == 0)
 }
+
+/// A tab that hides gives up every surface its layer drew into, the one with its last frame included, so hidden tabs
+/// keep no frames. As it shows, it draws its newest screen at its full size at once, in the transaction that shows
+/// it, rather than showing nothing until the next frame.
+@MainActor @Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
+    let window = UncoveredWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFront(nil)
+    defer { window.close() }
+    // Each frame's target, which lives as long as the layer keeps its surface.
+    final class Target {
+        weak var texture: (any MTLTexture)?
+        var width = 0
+        var presentsWithTransaction = false
+    }
+    var targets: [Target] = []
+    view.onFrameSubmitted = { [unowned view] _, _, _ in
+        let target = Target()
+        target.texture = view.currentDrawable?.texture
+        target.width = target.texture?.width ?? 0
+        target.presentsWithTransaction = view.presentsWithTransaction
+        targets.append(target)
+    }
+    var terminal = Terminal(size: .init(columns: 40, rows: 10))
+    for step in 1...3 {
+        _ = terminal.write("Step \(step)\r\n".utf8)
+        view.display(terminal)
+        try await waitFor("frame \(step)") { targets.count >= step && view.inFlight == 0 }
+    }
+    #expect(targets.contains { $0.texture != nil })
+
+    view.setDrawingVisible(false)
+    view.releaseSurfaces()
+    try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
+
+    _ = terminal.write("Written while hidden\r\n".utf8)
+    view.display(terminal)
+    let drawn = targets.count
+    view.setDrawingVisible(true)
+    let shown = try #require(targets.last)
+    #expect(targets.count == drawn + 1 && shown.presentsWithTransaction)
+    #expect(shown.width == Int(view.bounds.width * window.backingScaleFactor))
+    #expect(view.viewport.shownRows.contains { $0.text == "Written while hidden" })
+}
 #endif
 
 #if os(iOS)

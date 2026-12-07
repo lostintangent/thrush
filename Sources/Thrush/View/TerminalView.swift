@@ -266,7 +266,10 @@ import ThrushCore
                 if phase == .displaced { becomeDisplaced() } else if phase != .closed { becomeConnecting() }
             }
             if shown != wasShown {
-                if !shown { metalView?.cancelPendingInput() }
+                if !shown {
+                    metalView?.cancelPendingInput()
+                    metalView?.releaseSurfaces()
+                }
                 updateInput()
             }
             // The session records focus before it opens, so its first DECSET 1004 reply is current.

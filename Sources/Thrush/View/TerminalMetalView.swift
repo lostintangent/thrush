@@ -759,6 +759,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     #endif
     private(set) var active = true
     private var dirty = true
+    /// Whether the hidden view gives up its drawable's surfaces, and once it has, the commands that presented a clear
+    /// pixel in their place.
+    private var releasesSurfaces = false
+    private var clearPixel: (any MTLCommandBuffer)?
     /// The frames the GPU hasn't finished, counted down on the main actor. The view draws no more while three are.
     private(set) var inFlight = 0
     private var renderer: MetalRenderer?
@@ -854,7 +858,13 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             // A view that let go of its copy shows the newest output at once, as a new view does, rather than nothing
             // while a synchronized update finishes.
             if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
-            invalidateFrame()
+            releasesSurfaces = false
+            if let clearPixel {
+                self.clearPixel = nil
+                drawAsItShows(after: clearPixel)
+            } else {
+                invalidateFrame()
+            }
         } else {
             #if os(iOS)
             releaseLiftHold(force: true)
@@ -872,6 +882,73 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         guard !active else { return }
         forgetSynchronizedOutput()
         viewport.release()
+    }
+
+    /// A hidden view gives up the surfaces its layer keeps for drawing, the one with its last frame included, and
+    /// draws its first frame again in the transaction that shows it. Its host calls this as a person stops seeing the
+    /// view, such as when its tab hides, but not as its window is covered, which shows its last frame as it uncovers.
+    func releaseSurfaces() {
+        guard !active else { return }
+        releasesSurfaces = true
+        releaseSurfacesOnceDrawn()
+    }
+
+    /// Once no frame is on its way to replace it, a clear pixel takes the place of the last frame. When the pixel is
+    /// on the screen nothing uses the other surfaces, and the layer lets them go as its size changes back. MetalKit
+    /// gives the layer its own size only as it draws, so these change the layer's.
+    private func releaseSurfacesOnceDrawn() {
+        guard releasesSurfaces, clearPixel == nil, inFlight == 0, let queue = renderer?.queue,
+              let layer = layer as? CAMetalLayer else { return }
+        // Core Animation reports a drawable presented only when it presents on its own, as the pixel does.
+        presentsWithTransaction = false
+        layer.drawableSize = CGSize(width: 1, height: 1)
+        guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
+            return restoreDrawableSize()
+        }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = clearColor
+        buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+        let commands = ObjectIdentifier(buffer)
+        let restore: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in
+                guard let self, let clearPixel = self.clearPixel, ObjectIdentifier(clearPixel) == commands else { return }
+                self.restoreDrawableSize()
+            }
+        }
+        #if targetEnvironment(simulator)
+        // The Simulator SDK has no presented handler, so there the layer keeps the last frame's surface.
+        buffer.addCompletedHandler { _ in restore() }
+        #else
+        drawable.addPresentedHandler { _ in restore() }
+        #endif
+        buffer.present(drawable)
+        buffer.commit()
+        clearPixel = buffer
+    }
+
+    private func restoreDrawableSize() {
+        guard let layer = layer as? CAMetalLayer, layer.drawableSize != drawableSize else { return }
+        layer.drawableSize = drawableSize
+    }
+
+    /// Draws the first frame of a view that gave up its surfaces in the Core Animation transaction that shows it,
+    /// since the layer would show the clear pixel until a frame that came later.
+    private func drawAsItShows(after clearPixel: any MTLCommandBuffer) {
+        // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
+        clearPixel.waitUntilCompleted()
+        restoreDrawableSize()
+        #if os(macOS)
+        presentsWithTransaction = true
+        dirty = true
+        draw()
+        presentsWithTransaction = false
+        if dirty { invalidateFrame() }
+        #else
+        nextFramePresentsWithTransaction = true
+        invalidateFrame()
+        #endif
     }
 
     private func prepareRenderer() {
@@ -1018,6 +1095,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                     if completed { self.framePacer.record(cost: ready - due) }
                     self.inFlight -= 1
                     if self.dirty { self.invalidateFrame() }
+                    self.releaseSurfacesOnceDrawn()
                 }
             }
             dirty = false
