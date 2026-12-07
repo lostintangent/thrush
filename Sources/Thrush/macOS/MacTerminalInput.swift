@@ -27,8 +27,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     var findPasteboard = NSPasteboard(name: .find)
     /// The adapter's own changes to the clip view, and a resize's, aren't scrolls.
     private var syncingHistory = false
-    /// Ends the animation that carries a scroll to where it rests. While it runs, the clip view leads.
+    /// Ends the animation that carries a scroll to where it rests, `restingTarget`. While it runs, the clip view leads.
     private var restingTimer: Timer?
+    private var restingTarget = 0
     /// A trackpad gesture's began event, held until its first travel picks history or the program.
     private var heldBegan: NSEvent?
     /// Whether the last trackpad gesture went to the program, so its momentum does too.
@@ -40,8 +41,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var previousOffset: Int?
     private var accessibleLinks: [MacLinkElement]?
     private var modifierMonitor: Any?
-    /// Whether the pointing hand shows over an engaged link, until the engagement ends or the pointer leaves.
-    private var showingLinkCursor = false
+    /// The cursor the terminal showed over its I-beam: the pointing hand over an engaged link, or the arrow beside a
+    /// finished command, until that ends or the pointer leaves.
+    private var shownCursor: NSCursor?
+    /// Whether the pointer is beside a finished command, where its bar shows.
+    private var besideCommand = false
     private var linkToolTips: (layout: LinkToolTipLayout, installed: TimeInterval)?
 
     init(metalView: TerminalMetalView) {
@@ -90,10 +94,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
         syncHistory()
         // Output, a reset or a detach can end the engagement between pointer events.
-        if metalView.viewport.engagedLink == nil { showLinkCursor(false) }
-        // Output and scrolling move text under a pointer that holds still.
+        if metalView.viewport.engagedLink == nil, shownCursor == .pointingHand { showCursor() }
+        // Output and scrolling move text and commands under a pointer that holds still.
         if metalView.viewport.engagedLink != nil || modifierMonitor != nil {
-            updateLink(at: pointerLocation, flags: NSEvent.modifierFlags)
+            updatePointer(at: pointerLocation, flags: NSEvent.modifierFlags)
         }
     }
 
@@ -165,7 +169,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags
         guard !flags.contains(.command) else {
-            if !findKey(event) { super.keyDown(with: event) }
+            if !findKey(event), !commandKey(event) { super.keyDown(with: event) }
             return
         }
         // Give the active input method its navigation, escape and confirmation keys.
@@ -382,6 +386,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         case #selector(copy(_:)): metalView.selectedText?.isEmpty == false
         case #selector(paste(_:)): metalView.acceptsTerminalInput && NSPasteboard.general.availableType(from: [.string]) != nil
         case #selector(selectAll(_:)): metalView.viewport.source != nil
+        case #selector(selectOutput(_:)): menuItem.representedObject is Selection || metalView.output(barHeight: barHeight) != nil
         case #selector(performTextFinderAction(_:)), #selector(performFindPanelAction(_:)):
             NSTextFinder.Action(rawValue: menuItem.tag).map(canFind) ?? false
         default: true
@@ -392,8 +397,17 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         let menu = NSMenu()
         // AppKit's plug-ins would add AutoFill, which has nothing to fill in a terminal.
         menu.allowsContextMenuPlugIns = false
-        if let link = metalView.link(at: convert(event.locationInWindow, from: nil))?.link {
+        let point = convert(event.locationInWindow, from: nil)
+        if let link = metalView.link(at: point)?.link {
             addItems(for: link, to: menu)
+            menu.addItem(.separator())
+        }
+        if let output = metalView.output(at: point) {
+            for (title, action) in [("Select Output", #selector(selectOutput(_:))),
+                                    ("Copy Output", #selector(copyOutput(_:)))] {
+                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+                (item.target, item.representedObject) = (self, output)
+            }
             menu.addItem(.separator())
         }
         for (title, action) in [("Copy", #selector(copy(_:))), ("Paste", #selector(paste(_:))),
@@ -402,6 +416,50 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
         return menu
     }
+
+    // MARK: - Commands
+
+    /// ⌘↑ and ⌘↓, which scroll to the previous and next command, when no menu item claims them. ⌘ can't reach the
+    /// program, so they're the reader's wherever there's nowhere to go.
+    private func commandKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags == .command, event.keyCode == 126 || event.keyCode == 125 else { return false }
+        landOnCommand(older: event.keyCode == 126)
+        return true
+    }
+
+    /// Scrolls to the previous command, or the next unless `older`, as Latest does, from where a scroll it started
+    /// is headed.
+    private func landOnCommand(older: Bool) {
+        let from = restingTimer == nil ? nil : restingTarget
+        guard let target = metalView.landOnCommand(older: older, from: from, barHeight: barHeight) else { return }
+        guard !metalView.reducesMotion else {
+            return metalView.updateViewport { viewport in
+                if target == viewport.latest { viewport.scrollToLatest() } else { viewport.scroll(by: target - viewport.position) }
+            }
+        }
+        metalView.updateViewport { $0.beginScroll() }
+        rest(at: target)
+    }
+
+    /// Select Output, from the menu over a command's output, or an app's menu item: selects that output, or else the
+    /// output of the command at the top, or of the last finished command at the latest.
+    @objc func selectOutput(_ sender: Any?) {
+        guard let output = (sender as? NSMenuItem)?.representedObject as? Selection ?? metalView.output(barHeight: barHeight)
+        else { return }
+        metalView.select(output: output)
+        readingCaret = nil
+        selectionDidChange()
+    }
+
+    /// Copy Output, from the menu over a command's output, which selects the output so its copy lights up.
+    @objc private func copyOutput(_ item: NSMenuItem) {
+        selectOutput(item)
+        copySelection(to: .general)
+    }
+
+    /// The height of find's bar where it covers the canvas's top, which a jump and Select Output keep below.
+    private var barHeight: CGFloat { findBar?.isHidden == false ? findBar?.frame.maxY ?? 0 : 0 }
 
     // MARK: - Dropped files and text
 
@@ -579,7 +637,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseDown(with event: NSEvent) {
         cancelDisplacedClick()
         let outcome = press(.left, event)
-        showLinkCursor(metalView.viewport.engagedLink != nil)
+        showCursor()
         // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's, and leaves focus where it is.
         if case .none = outcome, metalView.viewport.engagedLink?.pressed == true { return }
         if metalView.onDisplacedTap != nil { displacedClick = event.timestamp }
@@ -593,18 +651,19 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseDragged(with event: NSEvent) {
         cancelDisplacedClick()
         let outcome = drag(.left, event)
-        showLinkCursor(metalView.viewport.engagedLink != nil)
+        // A press that moves is no click on a command's bar.
+        hover(at: convert(event.locationInWindow, from: nil))
         if case .select = outcome { selectionDidChange() }
     }
 
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let outcome = release(.left, event)
-        showLinkCursor(at: visibleRect.contains(point) ? point : nil)
+        hover(at: visibleRect.contains(point) ? point : nil)
         switch outcome {
         case .open(let number, let link):
             activate((number, link), at: point)
-            updateLink(at: visibleRect.contains(point) ? point : nil, flags: event.modifierFlags)
+            updatePointer(at: visibleRect.contains(point) ? point : nil, flags: event.modifierFlags)
         case .click:
             // A second click selects a word and cancels this single click.
             if let pressed = displacedClick, event.timestamp - pressed <= NSEvent.doubleClickInterval,
@@ -614,6 +673,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                     self?.metalView.tapDisplacedGrid()
                 }
             }
+        case .select:
+            // A click on a command's bar selected its output.
+            readingCaret = nil
+            selectionDidChange()
         default:
             break
         }
@@ -646,26 +709,26 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseMoved(with event: NSEvent) {
         watchModifiers(true)
         let point = convert(event.locationInWindow, from: nil)
-        updateLink(at: point, flags: event.modifierFlags)
+        updatePointer(at: point, flags: event.modifierFlags)
         installLinkToolTips(at: event.timestamp)
         metalView.pointer { $0.hover(modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point)) }
     }
 
     override func mouseEntered(with event: NSEvent) {
         watchModifiers(true)
-        updateLink(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags)
+        updatePointer(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags)
         installLinkToolTips(at: event.timestamp)
     }
 
     override func mouseExited(with event: NSEvent) {
         watchModifiers(false)
-        updateLink(at: nil, flags: event.modifierFlags)
+        updatePointer(at: nil, flags: event.modifierFlags)
     }
 
     /// The terminal left its window, or the window closed, so no event ends what the pointer or a scroll started.
     func leaveWindow() {
         watchModifiers(false)
-        updateLink(at: nil, flags: [])
+        updatePointer(at: nil, flags: [])
         heldBegan = nil
         gesturePassed = false
         stopResting()
@@ -714,16 +777,20 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
     }
 
-    /// Shows the pointing hand while a link under `point` is engaged. Off the view, the cursor is another view's.
-    private func showLinkCursor(at point: CGPoint?) {
-        guard point != nil else { return showingLinkCursor = false }
-        showLinkCursor(metalView.viewport.engagedLink != nil)
+    /// Shows a command's bar while the pointer at `point` is beside it, and the cursor for where the pointer is. Off
+    /// the view, the cursor is another view's.
+    private func hover(at point: CGPoint?) {
+        besideCommand = metalView.hoverCommand(at: point)
+        guard point != nil else { return shownCursor = nil }
+        showCursor()
     }
 
-    private func showLinkCursor(_ show: Bool) {
-        guard show != showingLinkCursor else { return }
-        showingLinkCursor = show
-        (show ? NSCursor.pointingHand : NSCursor.iBeam).set()
+    /// Shows the pointing hand over an engaged link, the arrow beside a finished command, and otherwise the I-beam.
+    private func showCursor() {
+        let cursor: NSCursor = metalView.viewport.engagedLink != nil ? .pointingHand : besideCommand ? .arrow : .iBeam
+        guard cursor !== (shownCursor ?? .iBeam) else { return }
+        shownCursor = cursor
+        cursor.set()
     }
 
     // MARK: - Links
@@ -736,11 +803,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// ⌘ over a link engages the whole link and shows the pointing hand. A ⌘-click keeps its link engaged
-    /// until the button comes up, pressed only while the pointer is over it, like a button.
-    private func updateLink(at point: CGPoint?, flags: NSEvent.ModifierFlags) {
+    /// until the button comes up, pressed only while the pointer is over it, like a button. Beside a finished
+    /// command, the command's bar shows.
+    private func updatePointer(at point: CGPoint?, flags: NSEvent.ModifierFlags) {
         let pixel = point.map(metalView.pixel)
         metalView.updateViewport { $0.engageLink(at: pixel, linkModifier: flags.contains(.command)) }
-        showLinkCursor(at: point)
+        hover(at: point)
     }
 
     /// Pressing ⌘ engages the link under a resting pointer, even while another view has focus.
@@ -749,7 +817,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.updateLink(at: self.pointerLocation, flags: event.modifierFlags)
+                    self.updatePointer(at: self.pointerLocation, flags: event.modifierFlags)
                 }
                 return event
             }
@@ -893,10 +961,12 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         rest(at: target)
     }
 
-    /// Animates the clip view to `target`, whose changes move the position, then ends at the latest. The animation
-    /// belongs to the scroll in progress, and stops when that scroll ends.
+    /// Animates the clip view to `target`, whose changes move the position, then ends there, or at the latest when it
+    /// was headed there. The animation belongs to the scroll in progress, and stops when that scroll ends.
     private func rest(at target: Int) {
         stopResting()
+        let toLatest = target == metalView.viewport.latest
+        restingTarget = target
         let history = history ?? addHistory()
         let origin = NSPoint(x: 0, y: CGFloat(target) / (metalView.metrics?.scale ?? 1))
         let duration = 0.2
@@ -912,7 +982,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                 self.restingTimer = nil
                 history.contentView.setBoundsOrigin(origin)
                 history.reflectScrolledClipView(history.contentView)
-                self.metalView.updateViewport { $0.scrollToLatest() }
+                self.metalView.updateViewport { toLatest ? $0.scrollToLatest() : $0.endScroll() }
             }
         }
         RunLoop.main.add(timer, forMode: .common)

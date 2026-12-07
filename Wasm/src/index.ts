@@ -251,6 +251,10 @@ export class TerminalView {
     #top = 0;
     /** Whether the scroller is carrying a scroll that stopped near the latest the rest of the way. */
     #resting = false;
+    /** Where the scroller carries a jump between commands, in device pixels, or -1. */
+    #landing = -1;
+    /** The page's accent color when a jump last landed, as 0xRRGGBB, or -1 for the theme's blue. */
+    #accent = -1;
     #focused = false;
     #moving = false;
     #composing = false;
@@ -370,7 +374,7 @@ export class TerminalView {
         element.addEventListener(
             "mouseleave",
             (event) => {
-                this.#pointer(4, event);
+                this.#pointer(4, event, 0, false);
                 this.#over = undefined;
             },
             { signal },
@@ -436,8 +440,15 @@ export class TerminalView {
         scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
         scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
         scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
-        // A person who scrolls while the scroller carries a scroll to the latest takes it over, as a wheel does.
-        scroller.addEventListener("pointerdown", () => (this.#resting = false), { passive: true, signal });
+        // A person who scrolls while the scroller carries a scroll to the latest or a jump takes it over, as a wheel does.
+        scroller.addEventListener(
+            "pointerdown",
+            () => {
+                this.#resting = false;
+                this.#landing = -1;
+            },
+            { passive: true, signal },
+        );
         textarea.addEventListener("keydown", (event) => this.#key(event), { signal });
         textarea.addEventListener(
             "compositionstart",
@@ -806,6 +817,7 @@ export class TerminalView {
             reducedMotion.matches,
             !this.#spinner,
             !hovers.matches,
+            this.#accent,
         );
         if (place) {
             const [count, current] = place.matches,
@@ -924,6 +936,7 @@ export class TerminalView {
     /** A wheel that begins on the screen while the program takes scrolling turns into input until the scroll ends. */
     #wheel(event: WheelEvent) {
         this.#resting = false;
+        this.#landing = -1;
         // A trackpad's pinch comes as a wheel with Control, and zooms the page.
         if (event.ctrlKey) return;
         const { deltaY, deltaMode } = event,
@@ -1018,6 +1031,25 @@ export class TerminalView {
         if (this.#resting) core.thrush_scroll_to_latest(this.#handle);
         else core.thrush_end_scroll(this.#handle);
         this.#resting = false;
+        this.#landing = -1;
+        this.#requestFrame();
+    }
+
+    /**
+     * ⌘↑ scrolls to the nearest command above the top row, or ⌘↓ unless `older` to the nearest below it, or past the
+     * last to the latest, from where a jump in flight is headed. Its bar shows in the page's `accent-color`.
+     */
+    #landOnCommand(older: boolean) {
+        const latest = this.#place.latest,
+            target = core.thrush_land_on_command(this.#handle, older ? 1 : 0, this.#resting ? latest : this.#landing);
+        if (target < 0) return;
+        const accent = getComputedStyle(this.#element).accentColor;
+        this.#accent = accent === "auto" ? -1 : rgb(accent);
+        this.#stopGlide();
+        this.#resting = target === latest;
+        this.#landing = target;
+        const behavior = reducedMotion.matches ? "instant" : "smooth";
+        this.#scroller.scrollTo({ top: target / this.#pixels.scale, behavior });
         this.#requestFrame();
     }
 
@@ -1064,8 +1096,12 @@ export class TerminalView {
 
     #key(event: KeyboardEvent) {
         if (event.isComposing || this.#composing) return;
-        if (event.keyCode === 229 || event.metaKey) return;
-        const { key, keyCode, altKey, ctrlKey, shiftKey } = event;
+        const { key, keyCode, altKey, ctrlKey, shiftKey, metaKey } = event;
+        if (apple && metaKey && !altKey && !ctrlKey && !shiftKey && (key === "ArrowUp" || key === "ArrowDown")) {
+            event.preventDefault();
+            return this.#landOnCommand(key === "ArrowUp");
+        }
+        if (keyCode === 229 || metaKey) return;
         // Off Apple, Control-Shift-C and Control-Insert copy, and Control-Shift-V and Shift-Insert paste, as in other
         // terminals there. Only the browser reads the clipboard, so it pastes. A key code names the letter on any layout.
         if (!apple && !altKey) {
@@ -1190,10 +1226,11 @@ export class TerminalView {
 
     /**
      * Hands the core what the mouse does, as thrush_pointer takes it, with the point and modifiers of `event`, or of
-     * the resting pointer for a key's. Draws what it changed, shows the pointing hand while a link is engaged, sends
-     * any report to the program and covers the link under the pointer.
+     * the resting pointer for a key's, and whether a pointer `rests` on the canvas. Draws what it changed, shows the
+     * pointing hand while a link is engaged and the arrow beside a command, sends any report to the program and covers
+     * the link under the pointer.
      */
-    #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0): number {
+    #pointer(type: number, event: MouseEvent | KeyboardEvent, button = 0, rests = hovers.matches): number {
         const at = event instanceof MouseEvent ? event : this.#over;
         if (!at) return 0;
         this.#held = event;
@@ -1205,17 +1242,15 @@ export class TerminalView {
             type,
             secondary ? 2 : button,
             event.detail,
-            (modifiers(event) & (secondary ? ~4 : ~0)) |
-                (event.getModifierState(linkKey) ? 8 : 0) |
-                (hovers.matches ? 0 : 16),
+            (modifiers(event) & (secondary ? ~4 : ~0)) | (event.getModifierState(linkKey) ? 8 : 0) | (rests ? 0 : 16),
             x,
             y,
         );
         if (result & 8) this.#requestFrame();
-        const cursor = result & 16 ? "pointer" : "text";
+        const cursor = result & 16 ? "pointer" : result & 32 ? "default" : "text";
         if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
         this.#opens = (result & 7) === 4;
-        this.#send(result >> 5);
+        this.#send(result >> 6);
         this.#cover(x, y);
         return result;
     }

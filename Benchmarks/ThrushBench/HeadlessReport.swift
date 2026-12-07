@@ -171,6 +171,10 @@ struct HeadlessReport: Encodable {
                        Double(commands.jump.p50Nanoseconds) / 1e3, Double(commands.jump.p95Nanoseconds) / 1e3,
                        commands.selections, Double(commands.select.p50Nanoseconds) / 1e3,
                        Double(commands.select.p95Nanoseconds) / 1e3))
+        print("\nHovering a build     Grid      Lines   Moves   Move p50 µs   Move p95 µs")
+        print(columns("Build log", commands.grid)
+              + String(format: "%9d %7d %13.3f %13.3f", commands.buildLines, commands.hovers,
+                       Double(commands.hover.p50Nanoseconds) / 1e3, Double(commands.hover.p95Nanoseconds) / 1e3))
         print("\nLocal addresses      Grid       Listed   p50 µs   p95 µs   Instructions")
         for sample in localAddresses {
             print(columns(sample.workload, sample.grid)

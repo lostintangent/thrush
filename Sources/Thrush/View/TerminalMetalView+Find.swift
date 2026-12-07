@@ -61,7 +61,7 @@ extension TerminalMetalView {
     ]
 
     package override var canBecomeFirstResponder: Bool { true }
-    package override var keyCommands: [UIKeyCommand]? { Self.findCommands }
+    package override var keyCommands: [UIKeyCommand]? { Self.findCommands + Self.jumpCommands }
     package override func find(_ sender: Any?) { findNavigator.present() }
     package override func findNext(_ sender: Any?) { findNavigator.step(next: true) }
     package override func findPrevious(_ sender: Any?) { findNavigator.step(next: false) }

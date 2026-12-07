@@ -141,16 +141,18 @@ private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
 
 // A person's mouse at a point on the canvas, in device pixels from its top-left corner. The viewport decides
 // whether the program hears it or the reader selects, as docs/design/README.md describes. Modifiers are those
-// `thrush_key` takes, with 8 for the link modifier, ⌘ on Apple's platforms and Control elsewhere, and 16 for a finger,
-// whose tap on a command's bar only focuses.
+// `thrush_key` takes, with 8 for the link modifier, ⌘ on Apple's platforms and Control elsewhere, and 16 where no
+// pointer rests on the canvas, as for a finger or a mouse that left it. No command's bar shows there, so a finger's tap
+// on one only focuses.
 
 /// Hands the viewport what the mouse does: 0 presses `button` the `clicks` time in quick succession, 1 drags it and
 /// 2 releases it, where 0 is the left button, 1 the middle and 2 the right. 3 moves the pointer with no button down,
 /// and 4 rests it where the link modifier changed or the pointer left. 5 is a finger's tap, which presses the link
 /// under it unless the program tracks taps, and otherwise presses as 0 does. Leaves a report for the program in the
-/// output buffer, and returns its length shifted left 5, then 16 while a link is engaged, 8 when the selection or the
-/// engaged link changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain
-/// click that did none of those.
+/// output buffer, and returns its length shifted left 6, then 32 beside a finished command, where the pointer is the
+/// arrow, 16 while a link is engaged, 8 when the selection, the engaged link or the command bar under the pointer
+/// changed, and what follows: 1 a report, 2 a selection, 3 the menu, 4 opening a link and 5 a plain click that did
+/// none of those.
 @_expose(wasm, "thrush_pointer")
 func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, x: Double,
              y: Double) -> Int {
@@ -158,7 +160,10 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
     let (modifiers, linkModifier) = (Terminal.Input.Modifiers(rawValue: flags & 7), flags & 8 != 0)
     let button: Terminal.Input.Pointer.Button = button == 0 ? .left : button == 1 ? .middle : .right
     return withViewport(handle) { viewport in
-        let before = (viewport.selection, viewport.engagedLink)
+        func hovered() -> (ClosedRange<Int>?, Bool?) {
+            (viewport.hoveredCommand?.rows, viewport.hoveredCommand?.left)
+        }
+        let before = (viewport.selection, viewport.engagedLink, hovered())
         var outcome = Viewport.PointerOutcome.none
         switch event {
         case 0, 5:
@@ -173,10 +178,13 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
             viewport.engageLink(at: (x, y), linkModifier: linkModifier)
             if event == 3 { outcome = viewport.hover(modifiers: modifiers, at: (x, y)) }
         }
-        var result: Int = (viewport.engagedLink == nil ? 0 : 16)
-            | (before == (viewport.selection, viewport.engagedLink) ? 0 : 8)
+        // A press keeps the bar it's on, so a click on it selects that command's output.
+        if event != 0, event != 5 { viewport.hoverCommand(at: flags & 16 != 0 ? nil : (x, y)) }
+        let after = hovered()
+        var result: Int = (after.1 == false ? 32 : 0) | (viewport.engagedLink == nil ? 0 : 16)
+            | (before.0 == viewport.selection && before.1 == viewport.engagedLink && before.2 == after ? 0 : 8)
         switch outcome {
-        case .report(let pointer): result |= encode(handle, .pointer(pointer)) << 5 | 1
+        case .report(let pointer): result |= encode(handle, .pointer(pointer)) << 6 | 1
         case .select: result |= 2
         case .menu: result |= 3
         case .open: result |= 4
@@ -384,15 +392,19 @@ private func word(_ color: Terminal.RGB) -> UInt32 {
 /// which is 0 until the view has something to show. Unless `marksLinks`, as where a pointer finds them, a link shows
 /// nothing until it's engaged. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless
 /// `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program chose a
-/// steady one, and unless the view `reducesMotion`, blinking text fades.
+/// steady one, and unless the view `reducesMotion`, blinking text fades. The bar of the command a jump lands on shows
+/// in `accent`, `0xrrggbb`, or in the theme's blue while it's negative.
 @_expose(wasm, "thrush_frame")
 func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
-           reducesMotion: Bool) -> Int {
+           reducesMotion: Bool, accent: Int) -> Int {
     guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
+    let accent = accent < 0 ? nil : Terminal.RGB(red: UInt8(truncatingIfNeeded: accent >> 16),
+                                                 green: UInt8(truncatingIfNeeded: accent >> 8),
+                                                 blue: UInt8(truncatingIfNeeded: accent))
     return output.store(words: view.frame(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
                                           focused: focused, at: time, blinksCursor: blinksCursor,
-                                          reducesMotion: reducesMotion))
+                                          reducesMotion: reducesMotion, accent: accent))
 }
 
 /// How many seconds after `time` the view next changes on its own, as an animation, blinking or held synchronized
@@ -537,6 +549,14 @@ func scrollToLatest(handle: Int) {
     views[handle]?.viewport.scrollToLatest()
 }
 
+/// Where ⌘↑ goes, or ⌘↓ unless `older`, from where a scroll in progress is headed, `from`, or from the position while
+/// it's negative, as `Viewport.landOnCommand` finds it. The command it lands on shows its bar from the next frame.
+/// Returns the position to scroll to, or -1 when there's nowhere to go.
+@_expose(wasm, "thrush_land_on_command")
+func landOnCommand(handle: Int, older: Bool, from: Int) -> Int {
+    withViewport(handle) { $0.landOnCommand(older: older, from: from < 0 ? nil : from) ?? -1 } ?? -1
+}
+
 /// The viewport onto a terminal's lines, which draws them with the metrics and theme a browser gives.
 private final class View {
     var viewport = Viewport()
@@ -595,9 +615,9 @@ private final class View {
     /// to move or 2 to draw a line to x and y, 3 for an arc's x1, y1, x2, y2 and radius, 5 for a curve's x1, y1, x2,
     /// y2, x and y, all floats, 4 to stroke or 6 to fill the path.
     func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
-               blinksCursor: Bool, reducesMotion: Bool) -> [UInt32] {
-        guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, marksLinks: marksLinks,
-                                          showsCursor: showsCursor, focused: focused, at: time,
+               blinksCursor: Bool, reducesMotion: Bool, accent: Terminal.RGB?) -> [UInt32] {
+        guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, accent: accent,
+                                          marksLinks: marksLinks, showsCursor: showsCursor, focused: focused, at: time,
                                           blinksCursor: blinksCursor, reducesMotion: reducesMotion)
         else { return [] }
         var words: [UInt32] = []

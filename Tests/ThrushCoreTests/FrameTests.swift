@@ -688,7 +688,7 @@ private func capsule(_ rows: ClosedRange<Int>, paint: UInt32) -> Quad {
         let rows = (0..<terminal.size.rows).map { terminal.row(atAbsoluteIndex: $0) }
         return builder.frame(rows, of: terminal, cursorRow: terminal.history.count + terminal.cursorRow,
                              width: canvas.width, height: canvas.height, metrics: barred, theme: .dark,
-                             hovered: (prompt, left), at: time)
+                             hovered: (terminal.commandRows(from: prompt)!, left), at: time)
     }
     // `ls` runs from its prompt through its output, and its bar fades in over 0.1 s, at 22% of the label color.
     builder.fadeHover(in: true)

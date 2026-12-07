@@ -55,6 +55,7 @@ export interface ViewExports extends Exports {
         time: number,
         blinksCursor: number,
         reducesMotion: number,
+        accent: number,
     ): number;
     thrush_next_frame(handle: number, time: number): number;
     thrush_restart_cursor_blink(handle: number, time: number): number;
@@ -72,6 +73,7 @@ export interface ViewExports extends Exports {
     thrush_resting(handle: number): number;
     thrush_end_scroll(handle: number): void;
     thrush_scroll_to_latest(handle: number): void;
+    thrush_land_on_command(handle: number, older: number, from: number): number;
     thrush_key(handle: number, key: number, modifiers: number): number;
     thrush_character_key(handle: number, scalar: number, modifiers: number): number;
     thrush_text(handle: number, count: number, paste: number): number;

@@ -66,7 +66,7 @@ private final class OffscreenTerminal {
     func draw(_ terminal: Terminal?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
-              hovered: (prompt: Int, left: Bool)? = nil, landed: Int? = nil,
+              hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
               accent: Terminal.RGB? = nil,
               showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
               reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil) throws -> Pixels {
@@ -1219,7 +1219,7 @@ func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedPartStaysRed
     let red = pack(TerminalTheme.dark.palette.ansi[1]), pink = Terminal.RGB(red: 255, green: 45, blue: 85)
     let plain = try await OffscreenTerminal().draw(terminal, theme: .dark)
     // White at 22% over the background, as the label color shows on a dark canvas.
-    let hovered = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (0, false))
+    let hovered = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (terminal.commandRows(from: 0)!, false))
     for row in 0...1 {
         for shift: UInt32 in [0, 8, 16] {
             let blended = (Double(plain[x, middle(row)] >> shift & 0xff) * 0.78 + 255 * 0.22).rounded()
@@ -1230,7 +1230,7 @@ func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedPartStaysRed
     landing.rows.land()
     let landed = try landing.draw(terminal, theme: .dark, landed: 0, accent: pink)
     #expect(landed[x, middle(0)] == pack(pink) && landed[x, middle(1)] == pack(pink))
-    let failed = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (2, false))
+    let failed = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (terminal.commandRows(from: 2)!, false))
     #expect(failed[x, middle(2)] == red)
 }
 

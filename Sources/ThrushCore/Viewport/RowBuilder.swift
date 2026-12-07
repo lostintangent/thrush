@@ -180,9 +180,9 @@ package struct RowBuilder {
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     ///
     /// A failed command's prompt row draws its part of the command bar in the theme's red. Over the rows, the whole
-    /// bar of the `hovered` command shows faintly, fading out once the pointer has `left` it, and the `landed`
-    /// command's shows in `accent`, or the theme's blue without one. Each names its command by its prompt's absolute
-    /// row, like the selection.
+    /// bar beside the `hovered` command's absolute rows shows faintly, fading out once the pointer has `left` it, and
+    /// the `landed` command's shows in `accent`, or the theme's blue without one, which names its command by its
+    /// prompt's absolute row, like the selection.
     ///
     /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
     /// how far a copy's glow, find's pop and the command bars' fades have played. When the view `reducesMotion`,
@@ -196,7 +196,7 @@ package struct RowBuilder {
                                 width: Int, height: Int, metrics: GridMetrics,
                                 theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
                                 links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
-                                hovered: (prompt: Int, left: Bool)? = nil, landed: Int? = nil,
+                                hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
                                 accent: Terminal.RGB? = nil, showsCursor: Bool = true, focused: Bool = true,
                                 at time: Double = 0, blinksCursor: Bool = false,
                                 reducesMotion: Bool = false) -> Viewport.Frame {
@@ -399,13 +399,12 @@ package struct RowBuilder {
             // An animation with nothing to show stops, so the view doesn't draw for it.
             if selection == nil { copyGlow.stop() }
             if currentMatch == nil || reducesMotion { findPop.stop() }
-            // A command whose prompt is gone, as after a clear, has no bar.
-            if let hovered, let lines = terminal.commandRows(from: hovered.prompt) {
+            if let hovered {
                 let shows = hovered.left ? 0.0 : 1
                 hoverShown = hoverFade.progress(at: time).map { hoverFrom + (shows - hoverFrom) * $0 } ?? shows
                 // The label color at 22%, black or white against the canvas, as an unfocused split's handle shows.
                 let ink = table[Int(Paint.background)].ink
-                commandBar(lines, paint: Paint.token(.rgb(ink.red, ink.green, ink.blue), default: 0),
+                commandBar(hovered.rows, paint: Paint.token(.rgb(ink.red, ink.green, ink.blue), default: 0),
                            opacity: Float(0.22 * hoverShown), red: Float(hoverShown))
             } else {
                 hoverFade.stop()

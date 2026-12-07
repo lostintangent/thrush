@@ -1087,6 +1087,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
         let viewportFrame = viewport.frame(width: target.width, height: target.height, theme: resolvedTheme,
+                                           accent: viewport.landedCommand == nil ? nil : accent,
                                            marksLinks: Self.marksLinks,
                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                            focused: drawsFocused, at: framePacer.frameTime,

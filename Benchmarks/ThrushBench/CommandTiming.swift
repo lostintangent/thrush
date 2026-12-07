@@ -3,8 +3,10 @@ import ThrushCore
 
 /// A person reads back through a shell session whose shell marks each command's prompt, output and exit status, at
 /// 200 × 60 with 1,000 rows of history. They jump from the latest command to the oldest and back to the latest, and
-/// at each command on the way back they select its output. Each jump and each selection draws the frame. The
-/// report gives p50 and p95 for one jump and for one selection, over every measured pass.
+/// at each command on the way back they select its output. Each jump and each selection draws the frame. Then a build
+/// prints 9,990 lines, and they move the pointer down the padding beside the middle of its output, a row each move,
+/// where its bar shows. Each move draws the frame. The report gives p50 and p95 for one jump, one selection and one
+/// move, over every measured pass.
 struct CommandTiming: Encodable {
     let grid: BenchmarkGrid
     let commands: Int
@@ -13,6 +15,9 @@ struct CommandTiming: Encodable {
     let measuredPasses: Int
     let jump: Timing
     let select: Timing
+    let buildLines: Int
+    let hovers: Int
+    let hover: Timing
 
     private static let grid = DrawingTiming.grid, metrics = DrawingTiming.metrics
     private static let warmups = 3, measured = 25
@@ -51,7 +56,10 @@ struct CommandTiming: Encodable {
             }
             while time(&jumpTimes, { jump(&$0, older: true) }) { jumps += 1 }
             while true {
-                if time(&selectTimes, { $0.selectOutput(at: top) }) { selections += 1 }
+                if time(&selectTimes, { viewport in
+                    viewport.selection = viewport.output(at: top)
+                    return viewport.selection != nil
+                }) { selections += 1 }
                 guard time(&jumpTimes, { jump(&$0, older: false) }) else { break }
                 jumps += 1
             }
@@ -59,8 +67,42 @@ struct CommandTiming: Encodable {
                 throw BenchmarkError("A pass through the marked session must stop at \(above) commands each way and select output at each, but jumped \(jumps) times and selected \(selections).")
             }
         }
+        let (buildLines, hoverTimes) = try measureHover()
         return CommandTiming(grid: grid, commands: commands.count, jumps: jumps, selections: selections,
-                            measuredPasses: measured, jump: Timing(jumpTimes), select: Timing(selectTimes))
+                             measuredPasses: measured, jump: Timing(jumpTimes), select: Timing(selectTimes),
+                             buildLines: buildLines, hovers: hoverTimes.count / measured, hover: Timing(hoverTimes))
+    }
+
+    /// The pointer moves down the padding beside the middle of a long build's output, in the Mac's padding, where the
+    /// bar fits. Every move must find the build.
+    private static func measureHover() throws -> (lines: Int, samples: [UInt64]) {
+        let lines = 9_990
+        var build = Terminal(size: grid.size, historyLimit: Terminal.historyLimits.upperBound)
+        var log = "\u{1b}]133;A\u{7}$ make\r\n\u{1b}]133;C\u{7}"
+        for line in 0..<lines { log += "cc -c Sources/module\(line).c -o .build/module\(line).o\r\n" }
+        _ = build.write(Array((log + "\u{1b}]133;D;2\u{7}\u{1b}]133;A\u{7}$ ").utf8))
+        let snapshot = build.snapshot()
+        let padded = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (4, 6, 4, 12), advance: 7.83,
+                                 ascent: 12.4, xHeight: 6.8, ascender: 9.6)
+        let (width, height) = padded.canvas(for: grid.size)
+        let x = Double(padded.x(0)) / 2
+        var samples: [UInt64] = []
+        for pass in 0..<(warmups + measured) {
+            var viewport = Viewport()
+            viewport.layout(height: height, metrics: padded, inset: 0)
+            viewport.display(snapshot)
+            viewport.scroll(by: lines / 2 * padded.rowHeightPixels - viewport.position)
+            _ = viewport.frame(width: width, height: height, theme: .dark)
+            for row in 0..<grid.rows {
+                let start = DispatchTime.now().uptimeNanoseconds
+                guard viewport.hoverCommand(at: (x, Double(padded.y(row)) + Double(padded.rowHeightPixels) / 2)) else {
+                    throw BenchmarkError("A move beside row \(row) of the build's output must find the build.")
+                }
+                _ = viewport.frame(width: width, height: height, theme: .dark)
+                if pass >= warmups { samples.append(DispatchTime.now().uptimeNanoseconds - start) }
+            }
+        }
+        return (lines, samples)
     }
 
     /// `swift test` runs from a shell whose integration marks them, unless not `marked`, with one to eleven lines of

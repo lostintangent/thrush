@@ -173,7 +173,8 @@ extension Viewport {
                 return .open(number: number, link: hit.link)
             }
             guard !cancelled, press.plain, !press.moved, modifiers.isEmpty, !linkModifier else { return .none }
-            if !finger, let prompt = command(at: point), let output = box?.terminal.output(around: prompt) {
+            if !finger, let command = command(at: point),
+               let output = box?.terminal.output(around: command.lowerBound) {
                 selection = output
                 return .select
             }

@@ -28,9 +28,10 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var endless = false
     /// The native offset at the last `scrollViewDidScroll`, from which an endless scroll measures its travel.
     private var lastOffset: CGFloat = 0
-    /// A native animation leads the position until it ends: Latest's, or the status bar tap's.
+    /// A native animation leads the position until it ends: Latest's, the status bar tap's, or a jump's to the
+    /// position where a command lands.
     private var animation: Animation?
-    private enum Animation { case latest, top }
+    private enum Animation: Equatable { case latest, top, command(Int) }
     /// Where a glide aimed at the latest ends, with the history's evicted rows when it was aimed, since output that
     /// drops the oldest history moves that place up.
     private var glideToLatest: (position: Int, evictedRows: Int)?
@@ -393,6 +394,25 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
     }
 
+    /// ⌘↑ and ⌘↓ on a hardware keyboard: scrolls to the previous command, or the next unless `older`, as Latest does,
+    /// from where a jump in progress is headed.
+    func landOnCommand(older: Bool) {
+        var from: Int?
+        if case .command(let target) = animation { from = target } else if metalView.viewport.isScrolling { endScroll() }
+        guard let target = metalView.landOnCommand(older: older, from: from) else { return }
+        let viewport = metalView.viewport
+        guard !metalView.reducesMotion else {
+            metalView.updateViewport { viewport in
+                if target == viewport.latest { viewport.scrollToLatest() } else { viewport.scroll(by: target - viewport.position) }
+            }
+            return synchronize()
+        }
+        metalView.updateViewport { $0.beginScroll() }
+        animation = target == viewport.latest ? .latest : .command(target)
+        let y = endless ? scroll.contentOffset.y + points(target - viewport.position) : points(target)
+        scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+    }
+
     /// Shows a selection find made, with no handles or menu until a tap on it brings them up.
     func selectionDidChangeQuietly() {
         selectionControls.endSelection()
@@ -486,6 +506,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             }
             switch outcome {
             case .open(let number, let link): activate((number, link))
+            // A click on a command's bar selected its output.
+            case .select: selectionControls.beginSelection()
             case .click where metalView.onDisplacedTap != nil:
                 // A double click's second press cancels this one, and selects a word instead.
                 displacedClick = Task { [weak self] in

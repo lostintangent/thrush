@@ -57,7 +57,7 @@ nonisolated(unsafe) var clock = 0.0
 func draw(_ terminal: Int, focused: Bool = true) -> [UInt32] {
     clock += 0.1
     return record(frame(handle: terminal, marksLinks: true, showsCursor: true, focused: focused, time: clock,
-                       blinksCursor: true, reducesMotion: false), words: true)
+                       blinksCursor: true, reducesMotion: false, accent: -1), words: true)
 }
 
 /// Keys that type no character, as `thrush_key` counts them, and the characters of chords, each with its
@@ -110,7 +110,7 @@ for path in CommandLine.arguments.dropFirst() {
     scrollToLatest(handle: terminal)
     // A double click and a drag select by word, or reach a program that tracks the pointer, then a wheel turns.
     for (event, x, y) in [(0, 100.0, 100.0), (1, 400, 300), (2, 400, 300)] as [(Int, Double, Double)] {
-        record(pointer(handle: terminal, event: event, button: 0, clicks: 2, modifiers: 0, x: x, y: y) >> 5)
+        record(pointer(handle: terminal, event: event, button: 0, clicks: 2, modifiers: 0, x: x, y: y) >> 6)
     }
     record(selectedText(handle: terminal))
     draw(terminal)

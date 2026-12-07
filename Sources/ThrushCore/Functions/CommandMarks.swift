@@ -38,7 +38,8 @@ extension Terminal {
     }
 
     /// The row the nearest command's prompt starts on, looking from `row` through older rows if `older`, or newer ones
-    /// if not.
+    /// if not. Out of line, so its callers share one copy.
+    @inline(never)
     package func command(from row: Int, older: Bool) -> Int? {
         var row = row
         while (0..<rowCount).contains(row) {

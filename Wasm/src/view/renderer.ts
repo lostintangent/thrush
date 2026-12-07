@@ -252,8 +252,9 @@ export class Renderer {
      * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
      * chose a steady one, and unless the page `reducesMotion`, blinking text fades and find's current match grows as
      * it becomes current. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless
-     * `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged. Returns where the frame
-     * sits in the terminal's lines, as the viewport's position and its latest in device pixels.
+     * `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged. The bar where a jump lands
+     * draws in `accent`, a 0xRRGGBB color, or in the theme's blue at -1. Returns where the frame sits in the
+     * terminal's lines, as the viewport's position and its latest in device pixels.
      */
     draw(
         focused = true,
@@ -262,6 +263,7 @@ export class Renderer {
         reducesMotion = false,
         showsCursor = true,
         marksLinks = true,
+        accent = -1,
     ): Place | undefined {
         const core = this.core;
         // A view has nothing to draw before its first layout, and sets up nothing.
@@ -286,6 +288,7 @@ export class Renderer {
             time,
             blinksCursor ? 1 : 0,
             reducesMotion ? 1 : 0,
+            accent,
         );
         if (count === 0) return;
         const fresh = atlas.empty;
@@ -358,7 +361,7 @@ export class Renderer {
             // over can't hold one frame's glyphs. A page that can't grow draws what fits, so this tries a few times
             // at most.
             atlas.clear(fresh || atlas.dimension < 2048);
-            return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor, marksLinks);
+            return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor, marksLinks, accent);
         }
 
         const { width, height } = this.canvas;

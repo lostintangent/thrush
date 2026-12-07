@@ -14,6 +14,15 @@ extension Terminal.RGB {
     var cgColor: CGColor {
         CGColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
     }
+
+    /// A native color in sRGB, without its opacity, or nil when it has no RGB form.
+    init?(_ color: CGColor) {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let srgb = color.converted(to: space, intent: .defaultIntent, options: nil),
+              let c = srgb.components, c.count >= 3 else { return nil }
+        func byte(_ value: CGFloat) -> UInt8 { UInt8((min(max(value, 0), 1) * 255).rounded()) }
+        self.init(red: byte(c[0]), green: byte(c[1]), blue: byte(c[2]))
+    }
 }
 
 #if os(macOS)

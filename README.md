@@ -76,6 +76,8 @@ A program rings the bell to get attention and posts notifications with OSC 9 or 
 
 A shell whose integration marks its commands with OSC 133 says as each one starts and ends, as fish 4 does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app). Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
 
+The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and the bar in the leading padding beside the command a jump lands on shows in the system's accent color for a second, or the view's tint on iPhone. On the Mac, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output. A right-click in a command offers Select Output and Copy Output, and a menu item whose action is `selectOutput:`, such as Thrush for Mac's ⇧⌘A, selects the output of the command at the top of the view, or of the last one that finished when the view is at the latest.
+
 A dev server prints the address of the pages it serves as it starts. `client.localAddresses` lists the `http` and `https` addresses on the shell's own computer that its programs printed, such as `http://localhost:5173/`, as text or as links, newest first and each once, up to eight, so an app can offer to open them. One on `0.0.0.0` or `[::]`, which a browser can't open, reads as `localhost`. Only a local shell's addresses are on the app's device, and Thrush doesn't check that anything answers there.
 
 ```swift
@@ -160,6 +162,8 @@ const view = new TerminalView({
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. Below 1, `backgroundOpacity` lets the page show through the theme's background while text and every other color stay opaque, as on the Mac. A background the program sets stays opaque, and so does any while the system asks for reduced transparency or more contrast.
 
 The view takes a new `theme`, `fontFamily`, `fontSize` or `lineHeight` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
+
+A shell that marks its commands with OSC 133 lets a person on Apple's systems jump between them with ⌘↑ and ⌘↓, and the bar beside the command a jump lands on shows in the page's `accent-color` for a second, or the theme's blue without one. With a mouse, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output.
 
 A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's systems and a tap does on a touch screen. An app that opens links itself passes `onLink`, such as `onLink: (url, event) => openPane(url, event.shiftKey)`, which gets each link and its click in the new tab's place.
 

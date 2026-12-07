@@ -88,9 +88,10 @@ package struct Viewport {
     var press: Press?
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
-    /// The finished command whose bar shows under the pointer, as its prompt's absolute row, and whether the pointer
-    /// has left it, while its bar fades out.
-    package internal(set) var hoveredCommand: (prompt: Int, left: Bool)?
+    /// The finished command whose bar shows under the pointer, as its absolute rows from its prompt's, and whether the
+    /// pointer has left it, while its bar fades out. Its rows stay found while the pointer moves beside them and the
+    /// frame draws them, so a long command's bar costs what a short one's does.
+    package internal(set) var hoveredCommand: (rows: ClosedRange<Int>, left: Bool)?
     /// The command a jump landed on, as its prompt's absolute row, while its bar shows.
     package internal(set) var landedCommand: Int?
     /// Whether the content is a copy ``resizeAhead(to:)`` resized, until the next content replaces it.
@@ -237,6 +238,7 @@ package struct Viewport {
                 shiftPress(by: -discarded)
                 shiftCommands(by: -discarded)
             }
+            findHoveredCommand()
             updateMatches(from: old, discarded: discarded)
         }
         restore(place, at: row, holdingPlace: holds, from: old)

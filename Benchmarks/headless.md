@@ -149,11 +149,15 @@ Instructions are what a keystroke, or a frame with find open, retired on average
 
 ## Jumping between commands
 
-The viewport jumps between a shell's commands and selects one command's output by the command marks. The runner runs the marked session above at 200 × 60, leaving 1,000 rows of history, and reads it through a viewport at 2× scale. It jumps from the latest command to the oldest and back to the latest, and at each stop on the way back selects the output of the command whose prompt is at the top. Each jump and each selection draws the frame. Each pass must stop at every command above the screen on the way up and on the way down, and select output at each. The table gives p50 and p95 for one jump and for one selection over 25 passes after three warmups. These ran on the Mac above with a one-minute load near 680, so the times are rough.
+The viewport jumps between a shell's commands and selects one command's output by the command marks. The runner runs the marked session above at 200 × 60, leaving 1,000 rows of history, and reads it through a viewport at 2× scale. It jumps from the latest command to the oldest and back to the latest, and at each stop on the way back selects the output of the command whose prompt is at the top. Each jump and each selection draws the frame. Each pass must stop at every command above the screen on the way up and on the way down, and select output at each. Then a build prints 9,990 lines under one prompt, and the pointer moves down the Mac's 12 pt leading padding beside the middle of its output, a row each move, where the build's bar shows. Each move draws the frame, and each must find the build, whose prompt is thousands of rows above the view, so a move beside a long command must cost what one beside a short command does. The tables give p50 and p95 for one jump, one selection and one move over 25 passes after three warmups. These ran on a Mac with a one-minute load in the hundreds, so the times are rough.
 
 | Session | Grid | Commands | Jumps | Jump p50 (µs) | Jump p95 (µs) | Selections | Select p50 (µs) | Select p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Marked session | 200 × 60 | 151 | 284 | 56.667 | 71.250 | 143 | 41.375 | 64.667 |
+| Marked session | 200 × 60 | 151 | 284 | 56.500 | 70.417 | 143 | 40.416 | 62.416 |
+
+| Build | Grid | Lines | Moves | Move p50 (µs) | Move p95 (µs) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Build log | 200 × 60 | 9,990 | 60 | 13.167 | 14.292 |
 
 ## Reading the screen
 
@@ -190,7 +194,7 @@ A client lists the pages on the shell's computer that programs print, such as a 
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 
