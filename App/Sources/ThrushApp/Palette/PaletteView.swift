@@ -2,14 +2,15 @@ import AppKit
 import SwiftUI
 
 /// The palette's panel over a window: one sheet of regular glass with the field, and the list under a hairline. It
-/// grows from 96% as it fades in, and only fades with Reduce Motion. A click outside it closes the palette.
+/// grows from 96% as it fades in, and only fades with Reduce Motion. A click outside it closes the palette. Once the
+/// palette is ready the panel stays in place while it's away, so opening it only shows it and fills its list.
 struct PaletteView: View {
     let palette: Palette
     @State private var panel = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
-        if palette.isShown {
+        if palette.isReady {
             GeometryReader { proxy in
                 Panel(palette: palette, room: proxy.size.height - Palette.top - Palette.fieldHeight - 24)
                     .frame(width: min(Palette.width, proxy.size.width - 48))
@@ -26,6 +27,7 @@ struct PaletteView: View {
             }
             .opacity(palette.appearance.value)
             .allowsHitTesting(palette.isOpen)
+            .accessibilityHidden(!palette.isShown)
             .ignoresSafeArea()
         }
     }
@@ -53,16 +55,17 @@ private struct Panel: View {
             }
             .padding(.horizontal, 16)
             .frame(height: Palette.fieldHeight)
-            if !palette.sections.isEmpty {
-                Divider()
-                Rows(palette: palette, room: room)
-            } else if !palette.typed.isEmpty {
+            if palette.sections.isEmpty, !palette.typed.isEmpty {
                 Divider()
                 Text("No matches")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: Palette.rowHeight)
                     .padding(Palette.inset)
+            } else {
+                // The list stays in place with no rows while the palette is away.
+                Divider().opacity(palette.sections.isEmpty ? 0 : 1)
+                Rows(palette: palette, room: room)
             }
         }
         .surface(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -76,13 +79,24 @@ private struct Rows: View {
     let palette: Palette
     let room: CGFloat
 
+    /// A header or a row, in the list's order.
+    private enum Item {
+        case header(String)
+        case row(Palette.Row)
+    }
+
     var body: some View {
+        let items = palette.sections.flatMap { section in
+            (section.title.map { [Item.header($0)] } ?? []) + section.rows.map(Item.row)
+        }
         ScrollViewReader { proxy in
             ScrollView {
-                // Only the rows that show are made, so a list of every command opens in the frame it's asked for.
+                // Only the rows that show are made, and each is known by its place in the list, so typing changes what
+                // a row says rather than making new ones.
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(palette.sections) { section in
-                        if let title = section.title {
+                    ForEach(items.indices, id: \.self) { index in
+                        switch items[index] {
+                        case .header(let title):
                             Text(title)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.secondary)
@@ -90,10 +104,8 @@ private struct Rows: View {
                                 .padding(.bottom, 5)
                                 .frame(height: Palette.headerHeight, alignment: .bottomLeading)
                                 .accessibilityAddTraits(.isHeader)
-                        }
-                        ForEach(section.rows) { row in
+                        case .row(let row):
                             RowView(row: row, isSelected: row.id == palette.selection)
-                                .id(row.id)
                                 .onTapGesture {
                                     palette.act(row, option: NSEvent.modifierFlags.contains(.option))
                                 }
@@ -106,14 +118,19 @@ private struct Rows: View {
             // The selection says where the list is, so it never draws a scroller, as a menu doesn't.
             .scrollIndicators(.never)
             .frame(height: min(height, max(room, Palette.rowHeight + 2 * Palette.inset)))
+            .opacity(palette.sections.isEmpty ? 0 : 1)
             .onChange(of: palette.selection) { _, id in
-                if let id { proxy.scrollTo(id) }
+                let place = items.firstIndex { item in
+                    if case .row(let row) = item { row.id == id } else { false }
+                }
+                if let place { proxy.scrollTo(place) }
             }
         }
     }
 
-    /// The height of the first nine rows with the headers above them.
+    /// The height of the first nine rows with the headers above them, and none without rows.
     private var height: CGFloat {
+        guard !palette.sections.isEmpty else { return 0 }
         var rows = 0, height = 2 * Palette.inset
         for section in palette.sections where rows < Palette.visibleRows {
             if section.title != nil { height += Palette.headerHeight }
@@ -178,6 +195,7 @@ private struct RowView: View {
     /// The title, with the letters what's typed matched in bold, so a row shows why it's there.
     private var title: AttributedString {
         var title = AttributedString(row.title)
+        guard !row.matched.isEmpty else { return title }
         let characters = title.characters
         for offset in row.matched where offset < characters.count {
             let start = characters.index(characters.startIndex, offsetBy: offset)

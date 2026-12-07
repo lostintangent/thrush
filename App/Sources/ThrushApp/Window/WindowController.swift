@@ -172,6 +172,7 @@ import SwiftUI
                 if takeKeyboard(split) {
                     pendingFocus = nil
                     releaseKeys()
+                    palette.prepare()
                 } else if ContinuousClock.now < deadline {
                     try? await Task.sleep(for: .milliseconds(16))
                 } else {

@@ -89,7 +89,22 @@ import Observation
         clock.attach(to: view)
     }
 
+    /// Makes the panel ahead of time, out of sight, so the first ⇧⌘P only shows it. Making it takes a few frames'
+    /// work, so it waits a second after the window's terminal first takes the keyboard, once the window has settled,
+    /// in the run loop's default mode, which a drag holds off.
+    func prepare() {
+        guard !isReady, !isPreparing else { return }
+        isPreparing = true
+        let timer = Timer(timeInterval: 1, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isReady = true }
+        }
+        RunLoop.main.add(timer, forMode: .default)
+    }
+
     package var isOpen: Bool { list != nil }
+    /// Whether the panel has been made, which happens once the window has settled, or as the palette first opens.
+    private(set) var isReady = false
+    @ObservationIgnored private var isPreparing = false
     /// Whether the field has the keyboard. Keys typed before it does wait for it.
     package var hasKeyboard: Bool { field?.currentEditor() != nil }
     /// Whether the panel shows, which it does while it fades out too.
@@ -110,6 +125,7 @@ import Observation
     /// Opens the palette on a list, in place of what it shows.
     func show(_ list: List) {
         guard let window = controller.window else { return }
+        isReady = true
         if !isOpen {
             leaveLocationField()
             keyboard = Self.keeper(of: window.firstResponder)
