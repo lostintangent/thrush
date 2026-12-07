@@ -101,6 +101,6 @@ The server and streaming meet their bars, and the app at rest is close to nothin
 - **325 MB of IOSurface,** about 3.5 surfaces per tab at about 4.6 MB each. Each hidden tab's Metal layer kept the drawables it drew into, including the last frame it showed. A hidden view now gives them up and draws as it shows, as [rendering](../docs/rendering.md#when-a-frame-draws) explains. A run with that change measured the app at **281 MiB**, 315 MiB less. Select's frame now draws the tab it shows, and its work peaked at 7.5 ms, against 6.6 ms before.
 - **224 MB of malloc,** about 11 MB per terminal for 10,000 rows of 80 columns. The server keeps the same rows in its 204 MiB. A cell now takes 4 bytes rather than 8, as [the emulator design](../docs/emulator.md) explains, which halves what history keeps.
 
-With both changes, a run at f3f5073f measured **181 MiB** in the app and **109 MiB** in the server, so both meet the bar. Its one-minute load averages of 82 to 93 don't change memory.
+With both changes, a run at 9b3c6493 measured **199 MiB** in the app and **129 MiB** in the server, so both meet the bar. A row's first style there makes room for eight, which costs about 20 MiB in each beside room for one, for fewer allocations as a program styles its rows. The run's one-minute load averages of 45 to 95 don't change memory.
 
 **Launch misses even in processor time.** The app used 356 ms of processor time before its window's first frame, so the window misses 300 ms on an idle Mac too. The wall times here mostly measure the wait for a core at this load.
