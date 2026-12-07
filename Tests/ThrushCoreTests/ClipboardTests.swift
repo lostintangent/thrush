@@ -53,6 +53,14 @@ private func reply(_ terminal: inout Terminal, _ text: String) -> String {
     #expect(terminal.encode(.paste("a\nb")) == Array("\(esc)[200~a\rb\(esc)[201~".utf8))
 }
 
+@Test func aBracketedPasteCantEndItsOwnBrackets() {
+    // Text that holds the closing marker would otherwise run the rest as if typed. Without brackets an ESC goes as is.
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    #expect(terminal.encode(.paste("a\(esc)[201~rm\n")) == Array("a\(esc)[201~rm\r".utf8))
+    _ = terminal.write("\(esc)[?2004h".utf8)
+    #expect(terminal.encode(.paste("a\(esc)[201~rm\n")) == Array("\(esc)[200~a[201~rm\r\(esc)[201~".utf8))
+}
+
 @Test func capabilitiesReportOnlyHowToCopy() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     // Only the hex letter is read in either case. A control byte doesn't fold into a digit.

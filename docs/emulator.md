@@ -129,7 +129,7 @@ A view shows the terminal to the user and takes what they do. Each platform's vi
 `Terminal.encode` turns what a user does into the bytes the program expects, reading the modes its output set. A `Terminal.Input` is text, a paste, a key with modifiers, a pointer event, or a change of focus or appearance.
 
 - **Keys** go through one table that maps each key to its sequence, with one rule for modifiers. Up sends `ESC [ A`, or `ESC O A` once the program turns on application cursor keys. Option is Meta on a character key, so Option-B sends `ESC b`, and text that Option composes arrives as text. A program that pushes kitty keyboard flags hears the chords legacy encoding can't tell apart, as [choices beyond the reference](#choices-beyond-the-reference) describes.
-- **Pastes** turn line endings into carriage returns, and are wrapped in markers when the program asks for bracketed paste, so a program can tell a paste from typing.
+- **Pastes** turn line endings into carriage returns, and are wrapped in markers when the program asks for bracketed paste, so a program can tell a paste from typing. A bracketed paste leaves out every ESC, so no text in it can end the markers early and run what follows.
 - **Pointer events** become reports only while the program tracks the mouse, in the format it chose.
 - **Scrolling** reaches a program that reports the mouse, as wheel reports, or one on the alternate buffer, as Up and Down, one per row of travel. Otherwise a scroll moves the viewport and the program never hears it.
 - **Focus and appearance** reach a program that set mode 1004 or 2031.

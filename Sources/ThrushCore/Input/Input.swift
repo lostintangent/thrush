@@ -89,7 +89,9 @@ extension Terminal {
             for byte in text.utf8 {
                 if byte == 0x0a {
                     if previous != 0x0d { bytes.append(0x0d) }
-                } else {
+                } else if byte != 0x1b || !modes.bracketedPaste {
+                    // A pasted ESC could end the brackets early with its own ESC [ 201 ~, and the rest would run as if
+                    // typed, so a bracketed paste leaves every ESC out.
                     bytes.append(byte)
                 }
                 previous = byte
