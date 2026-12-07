@@ -84,29 +84,26 @@ extension Viewport {
     /// A wide character takes one press, and a point on either half finds it. A point past the text finds its end, and
     /// the text ends at the first cell nothing was printed in, so the space before a right prompt isn't part of it.
     package func arrows(to point: (x: Double, y: Double)) -> (key: Terminal.Input.Key, count: Int)? {
-        guard programListens, !reportsPointer, let box, let start = box.terminal.commandLineStart,
-              let cell = cell(at: point), cell >= start else { return nil }
-        let terminal = box.terminal
-        let line = terminal.logicalRows(containing: start.row)
+        guard programListens, let box, box.terminal.modes.mouseTracking == .off,
+              let start = box.terminal.commandLineStart, let cell = cell(at: point) else { return nil }
+        let terminal = box.terminal, columns = terminal.size.columns
+        let last = terminal.logicalRows(containing: start.row).upperBound
         let cursor = Cell(row: terminal.history.count + terminal.cursorRow, column: terminal.cursorColumn)
-        guard line.contains(cursor.row), line.contains(cell.row), cursor >= start else { return nil }
-        // Places along the line count its cells across its rows, so a row that wraps on runs into the next.
-        let columns = terminal.size.columns
-        func place(_ cell: Cell) -> Int { (cell.row - line.lowerBound) * columns + cell.column }
-        let from = place(cursor), to = place(cell)
-        // A place's character is the number of characters that end at or before it.
-        var count = 0
-        var row = start.row, column = start.column
-        while row <= line.upperBound {
-            if column >= (row < line.upperBound ? terminal.textEnd(in: row) : columns) {
-                (row, column) = (row + 1, 0)
-                continue
+        guard cursor >= start, cell >= start, cursor.row <= last, cell.row <= last else { return nil }
+        // A cell's character is the number of characters that end at or before it. One that ends a row that wraps on
+        // ends before the next row's first cell.
+        let far = max(cursor, cell)
+        var count = 0, row = start.row, column = start.column
+        walk: while row <= last {
+            let cells = terminal.row(atAbsoluteIndex: row), end = row < last ? terminal.textEnd(in: row) : columns
+            while column < end {
+                let character = cells[column]
+                column += max(1, character.width)
+                let after = Cell(row: row, column: column)
+                guard !character.text.isEmpty, after <= far else { break walk }
+                count += (after <= cell ? 1 : 0) - (after <= cursor ? 1 : 0)
             }
-            let character = terminal.row(atAbsoluteIndex: row)[column]
-            column += max(1, character.width)
-            let end = place(Cell(row: row, column: column))
-            guard !character.text.isEmpty, end <= max(from, to) else { break }
-            count += (end <= to ? 1 : 0) - (end <= from ? 1 : 0)
+            (row, column) = (row + 1, 0)
         }
         return count == 0 ? nil : (count > 0 ? .right : .left, abs(count))
     }

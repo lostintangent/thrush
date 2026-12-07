@@ -122,8 +122,8 @@ func programListens(handle: Int, listens: Bool) {
 
 // Out of line, so the exports that send input share one copy.
 @inline(never)
-private func encode(_ handle: Int, _ action: Terminal.Input) -> Int {
-    output.store(terminals[handle]!.encode(action))
+private func encode(_ handle: Int, _ action: Terminal.Input, times: Int = 1) -> Int {
+    output.store(terminals[handle]!.encode(action), times: times)
 }
 
 private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
@@ -193,8 +193,7 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
         case .arrows(let key, let count):
             // They're input, which takes the view to the latest as typing does.
             if viewport.prepareForInput() { result |= 8 }
-            let arrow = terminals[handle]!.encode(.key(key))
-            result |= output.store(Array(repeatElement(arrow, count: count).joined())) << 6 | 5
+            result |= encode(handle, .key(key), times: count) << 6 | 5
         case .none: break
         }
         return result
@@ -720,10 +719,14 @@ private struct Bytes {
         return base
     }
 
-    mutating func store(_ bytes: [UInt8]) -> Int {
-        let base = reserve(bytes.count)
-        bytes.withUnsafeBufferPointer { if let start = $0.baseAddress { base.update(from: start, count: $0.count) } }
-        return bytes.count
+    /// Stores `bytes` `times` times over, and returns their length.
+    mutating func store(_ bytes: [UInt8], times: Int = 1) -> Int {
+        let base = UnsafeMutableRawPointer(reserve(bytes.count * times))
+        bytes.withUnsafeBytes {
+            guard let start = $0.baseAddress else { return }
+            for time in 0..<times { (base + time * $0.count).copyMemory(from: start, byteCount: $0.count) }
+        }
+        return bytes.count * times
     }
 
     /// Stores `text` as UTF-8, and returns its length.
