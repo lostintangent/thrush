@@ -173,6 +173,8 @@ public struct Terminal: Sendable {
         self.init(screen: Screen(size: size, historyLimit: historyLimit), palette: palette, cursorColor: cursorColor)
     }
 
+    /// Out of line, so `init(size:)` and `restart` share one copy of the terminal's setup.
+    @inline(never)
     private init(screen: Screen, palette: Palette, cursorColor: RGB) {
         self.screen = screen
         self.palette = palette
