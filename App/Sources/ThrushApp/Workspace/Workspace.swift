@@ -176,6 +176,8 @@ import Thrush
     var isMuted: Bool { pages.contains(where: \.isMuted) }
     /// Whether the tab offers Mute Tab, while a page in it plays sound or none is muted, rather than Unmute Tab.
     var offersMute: Bool { isPlayingSound || !isMuted }
+    /// What VoiceOver hears of the tab's sound, while it shows a sound mark.
+    var soundState: String { offersMute ? "Playing sound" : "Muted" }
 
     /// Mutes or unmutes every page in the tab.
     func mute(_ muted: Bool) {

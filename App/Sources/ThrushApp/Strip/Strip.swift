@@ -258,6 +258,7 @@ struct TabLabel: View {
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(tab.offersMute ? "Mute Tab" : "Unmute Tab")
+                        .accessibilityValue(tab.soundState)
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { Workspace.shared.toggleMute(tab) }
                         .transition(.opacity)
@@ -330,7 +331,7 @@ struct TabIcon: View {
                 } else if showsSound {
                     SoundMark(tab: tab, isEmphasized: isEmphasized)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(tab.isMuted && !tab.isPlayingSound ? "Muted" : "Playing sound")
+                        .accessibilityLabel(tab.soundState)
                         .accessibilityAddTraits(.isImage)
                 } else {
                     SplitIcon(split: tab.focused, tint: tab.shownColor)
@@ -449,7 +450,7 @@ private struct SoundMark: View {
                 .frame(width: 16, height: 16)
                 .opacity(isMuted ? 0 : 1)
             Image(systemName: "speaker.slash.fill")
-                .font(.system(size: 12))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(isEmphasized ? AnyShapeStyle(.primary.opacity(0.85)) : AnyShapeStyle(.secondary))
                 .opacity(isMuted ? 1 : 0)
         }
