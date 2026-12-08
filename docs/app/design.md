@@ -438,7 +438,7 @@ Thrush's own light and dark themes follow the system, and they're what a new ins
 | A theme with one appearance | Gives its windows that appearance while it's in use, whatever the system's is, so the strip's glass, a sheet and a page all match the canvas |
 | The list | Thrush first, then the themes with both appearances, then the rest, each group by name. The selection starts on the theme in use, so opening the list changes nothing. |
 
-![The palette as the list of themes over a tab of three splits, in Dark and Light. Each row has a swatch cut corner to corner, the theme's name and six dots of its hues, and Dracula's swatch is one dark square. Gruvbox is selected behind a quiet fill that leaves its hues their colors, and the terminals behind are already drawn in it.](themes.png)
+![The palette as the list of themes over a tab of three splits, in Dark and Light. Each row has a swatch cut corner to corner, the theme's name and six dots of its hues, and Dracula's swatch is one dark square. Gruvbox is selected behind a quiet fill that leaves its hues their colors, and the terminals behind are already drawn in it. Thrush, the theme in use, has the checkmark.](themes.png)
 
 **The preview is your own terminals.** As ↑ and ↓ move the selection, or typing narrows the list to its first match, every terminal in every window redraws in the selected theme in the same frame, and each tab takes its tint from that theme's hues. No thumbnail shows a theme as well as the build you were just reading. Return keeps the theme. Esc, ⇧⌘P or a click outside puts back the one you had.
 
