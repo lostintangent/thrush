@@ -424,7 +424,8 @@ private struct MacInputFixture {
     #expect(writes.isEmpty)
 }
 
-/// The app's own items follow a separator below Select All, asked for each time the menu opens.
+/// The app's own items follow a separator below Select All, asked for each time the menu opens, and VoiceOver offers
+/// them as custom actions.
 @MainActor
 @Test func appKitMenuEndsWithTheAppsOwnItems() throws {
     let host = try MacInputFixture()
@@ -443,6 +444,22 @@ private struct MacInputFixture {
     #expect(try menu().items.map(\.title) == ["Copy", "Paste", "Select All", "", "Split Right", "Maximize Split"])
     title = "Restore Split"
     #expect(try menu().items.last?.title == "Restore Split")
+    // VoiceOver offers the same items as custom actions, and only those that act.
+    var split = 0
+    let action = NSMenuItem(title: "Split Right", action: #selector(Counter.count), keyEquivalent: "")
+    let counter = Counter { split += 1 }
+    action.target = counter
+    host.view.menuItems = { [action, NSMenuItem(title: title, action: nil, keyEquivalent: "")] }
+    let actions = try #require(host.input.accessibilityCustomActions())
+    #expect(actions.map(\.name) == ["Split Right"])
+    #expect(actions[0].handler?() == true && split == 1)
+}
+
+/// A menu item's target that counts its presses.
+private final class Counter: NSObject {
+    let press: () -> Void
+    init(_ press: @escaping () -> Void) { self.press = press }
+    @objc func count() { press() }
 }
 
 /// A link's menu and tooltip name where it goes, and a file link only copies its path.

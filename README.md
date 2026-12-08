@@ -62,7 +62,7 @@ TerminalView(
 
 A program that hasn't turned bracketed paste on takes each line of a paste as if it were typed, Return and all, so a paste can run commands. The view calls `confirmPaste` with a paste or dropped text that would, one holding a line break while the program hasn't turned it on, and pastes it once your function returns `true`. Mutation asks in a sheet.
 
-On the Mac, pass `optionAsMeta: .left`, `.right` or `.both` in place of `showsKeyRow` to make those Option keys Meta, so Option-B reaches the program as Escape and B. Without it, Option types é and ∂ as in any Mac app. Beside it, `menuItems` gives the terminal's right-click menu your own items, after a separator below Select All. The view asks for them each time the menu opens, so their titles can follow your app's state.
+On the Mac, pass `optionAsMeta: .left`, `.right` or `.both` in place of `showsKeyRow` to make those Option keys Meta, so Option-B reaches the program as Escape and B. Without it, Option types é and ∂ as in any Mac app. Beside it, `menuItems` gives the terminal's right-click menu your own items, after a separator below Select All, and VoiceOver gets them as custom actions. The view asks for them each time, so their titles can follow your app's state.
 
 Powerline's separators fill their cells in any font. A Nerd Font draws its own icons, and with any other font the view draws them from Symbols Nerd Font Mono when it can find it. To show them for everyone, bundle that font with your app and name it in your Info.plist, under `ATSApplicationFontsPath` on the Mac or `UIAppFonts` on iPhone, as [Mutation](https://github.com/lostintangent/mutation) does. Otherwise they show only where a person installed it.
 

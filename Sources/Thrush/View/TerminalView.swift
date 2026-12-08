@@ -72,8 +72,8 @@ import ThrushCore
     /// - Parameters:
     ///   - optionAsMeta: The Option keys that are Meta. The default is neither, so Option types é and ∂ as it does in
     ///     any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
-    ///   - menuItems: Items for the terminal's menu, which it adds after a separator below Select All. The view asks
-    ///     each time the menu opens, so a title can follow the app's state.
+    ///   - menuItems: Items for the terminal's menu, which it adds after a separator below Select All, and offers to
+    ///     VoiceOver as custom actions. The view asks each time, so a title can follow the app's state.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
                 confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys,

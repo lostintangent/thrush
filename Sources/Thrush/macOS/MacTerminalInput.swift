@@ -1142,6 +1142,13 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                 return true
             })
         }
+        // The app's own items in the terminal's menu, which a pointer reaches with a right-click.
+        for item in metalView.menuItems?() ?? [] {
+            guard let action = item.action, item.isEnabled, !item.isSeparatorItem else { continue }
+            actions.append(NSAccessibilityCustomAction(name: item.title) {
+                NSApplication.shared.sendAction(action, to: item.target, from: item)
+            })
+        }
         return actions.isEmpty ? nil : actions
     }
 
