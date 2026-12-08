@@ -173,6 +173,14 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Linked log | 200 × 60 | 30 | 10,262 | 313.667 | 2,668.625 | 4,988,693 |
 
+## Telling new text from a redraw
+
+A client whose view is hidden marks its tab unseen when the text a person reads changes, not when bytes arrive, since a program such as lazygit draws its screen again every few seconds with nothing new. So after a write while hidden, it hashes the screen's text and the rows history has taken, until the hash differs from the one it took as the view hid. The runner hashes the 200 × 60 styled screen above, whose every row reaches the last column. Each pass must hash as the first did, and one changed character must change the hash. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 33, so the times are rough, and the instructions aren't.
+
+| Screen | Grid | p50 (µs) | p95 (µs) | Instructions |
+| --- | --- | ---: | ---: | ---: |
+| Styled screen | 200 × 60 | 48.958 | 49.625 | 444,861 |
+
 ## Receiving a large copy
 
 A program can copy up to 10 MB to the clipboard with OSC 52, and the client hands the view a copy of the terminal after each read while the rest still arrives. The runner writes a 10,000,004-byte OSC 52 copy, 7,499,997 bytes of text as base64, to an 80 × 24 terminal in 4 KiB chunks. After each chunk it takes a reader's copy and holds it in a mailbox until the next replaces it, as the view's `OutputMailbox` does. The text must reach the app whole. A reader's copy that shared the payload still arriving would have each write copy all of it, so a pass would grow with the square of the copy's size. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. Decoding the base64 once the copy ends takes most of each pass. These ran on the Mac above with a one-minute load near 165, so the times are rough, and the instructions aren't.
@@ -200,7 +208,7 @@ A client lists the pages on the shell's computer that programs print, such as a 
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection or scroll didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none or misses a URL, or a drag doesn't select what its gesture reaches or rebuilds rows its selection or scroll didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the styled screen's text hash changes when nothing does or stays when a character changes, or the OSC 52 copy doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 
