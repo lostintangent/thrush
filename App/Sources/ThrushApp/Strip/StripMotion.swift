@@ -193,11 +193,11 @@ import SwiftUI
                height: Self.capsuleHeight)
     }
 
-    /// The button under a point: New Tab's `plus` in its leading 36 pt and its chevron in the rest, or Settings' in the
-    /// corner's leading half and the palette's in its trailing half.
+    /// The button under a point: New Tab's `plus` in its leading 36 pt and its chevron in the rest, or the palette's in
+    /// the corner's leading half and Settings' in its trailing half.
     func button(at point: CGPoint) -> Button? {
         let corner = cornerFrame
-        if corner.contains(point) { return point.x < corner.midX ? .settings : .palette }
+        if corner.contains(point) { return point.x < corner.midX ? .palette : .settings }
         let frame = newTabFrame
         guard frame.contains(point) else { return nil }
         return point.x < frame.minX + Self.capsuleHeight ? .newTab : .newTabList

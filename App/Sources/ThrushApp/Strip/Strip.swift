@@ -664,7 +664,7 @@ private struct NewTabButton: View {
 }
 
 /// The corner's capsule, two buttons in one as New Tab is, which holds the row's trailing corner on every tab, so the
-/// hand learns where it is: `gearshape` opens Settings and closes it, and `command` opens the palette and closes it.
+/// hand learns where it is: `command` opens the palette and closes it, and `gearshape` opens Settings and closes it.
 /// Each half holds a selected tab's fill while what it opens is open. The strip's control takes their clicks, as New
 /// Tab's.
 private struct CornerButton: View {
@@ -675,12 +675,12 @@ private struct CornerButton: View {
         let hovered = motion.hoveredButton
         let palette = controller.palette
         HStack(spacing: 0) {
-            half(Symbol.settings, size: 13.5, isOpen: motion.showsSettings, isHovered: hovered == .settings)
-                .accessibilityLabel("Settings")
-                .accessibilityAction { controller.toggleSettings(selectingFirst: true) }
             half(Symbol.palette, size: 13, isOpen: palette.isOpen, isHovered: hovered == .palette)
                 .accessibilityLabel("Command Palette")
                 .accessibilityAction { palette.toggle() }
+            half(Symbol.settings, size: 13.5, isOpen: motion.showsSettings, isHovered: hovered == .settings)
+                .accessibilityLabel("Settings")
+                .accessibilityAction { controller.toggleSettings(selectingFirst: true) }
         }
         .frame(width: StripMotion.cornerWidth, height: StripMotion.capsuleHeight)
         // The line between the halves, which says they do different things.
