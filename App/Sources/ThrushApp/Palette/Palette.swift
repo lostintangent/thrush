@@ -21,7 +21,8 @@ import Observation
     /// The rows the list shows before it scrolls.
     static let visibleRows = 9
 
-    /// One thing the palette offers: a command, a tab, a folder or a theme.
+    /// One thing the palette offers: a command, a tab, a folder, a setting, or one of a setting's choices, such as a
+    /// theme.
     struct Row: Identifiable {
         enum Icon {
             case symbol(String)
@@ -39,6 +40,10 @@ import Observation
         var detail: String?
         /// Whether the row is a toggle that's on, which shows the menu's checkmark in place of its detail.
         var isOn = false
+        /// The setting the row is, which draws its value, and acts with the palette open.
+        var setting: Setting?
+        /// The font family the row is, which draws in its own face with a sample, or empty for SF Mono.
+        var family: String?
         /// Runs the row, as ⌥Return or an ⌥-click does when `option` is true.
         let perform: @MainActor (_ option: Bool) -> Void
         /// The letters of the title that what's typed matched, by their offsets, which draw bold.
@@ -52,12 +57,13 @@ import Observation
         var id: String { title ?? "" }
     }
 
-    /// What the palette lists: its sections for what's typed, the row it starts on, what follows the selection as it
-    /// moves, and what puts things back when the palette closes without running a row.
+    /// What the palette lists: its sections for what's typed, what follows the selection as it moves, and what puts
+    /// things back when the palette closes without running a row. A list of choices, such as the themes, has the one
+    /// in use, which it starts on and marks with a checkmark.
     struct List {
         var placeholder = "Actions, tabs and folders"
         let sections: @MainActor (_ typed: String) -> [Section]
-        var selection: Row.ID?
+        var chosen: Row.ID?
         var preview: (@MainActor (Row) -> Void)?
         var cancel: (@MainActor () -> Void)?
     }
@@ -170,7 +176,7 @@ import Observation
         selection = nil
         self.list = list
         fit()
-        refresh(selecting: list.selection)
+        refresh(selecting: list.chosen)
         appearance.move(to: 1, on: Motion.fade(0.12))
         clock.start()
         if let field, field.window === window {
@@ -197,13 +203,19 @@ import Observation
 
     /// Runs the selected row.
     func act(option: Bool = false) {
-        guard let row = rows.first(where: { $0.id == selection }) else { return }
+        guard let row = selectedRow else { return }
         act(row, option: option)
     }
 
-    /// Closes the palette, gives the keyboard back, then runs a row.
+    /// Closes the palette, gives the keyboard back, then runs a row. A setting acts with the palette open, since the
+    /// next may want changing too, and a choice's list takes the palette's place.
     func act(_ row: Row, option: Bool = false) {
         guard isOpen else { return }
+        if let setting = row.setting {
+            row.perform(option)
+            if setting.kind == .toggle { announce(row) }
+            return
+        }
         close()
         row.perform(option)
     }
@@ -245,6 +257,7 @@ import Observation
     }
 
     private func fadeOut() {
+        QuickTerminal.shared.stopRecordingHotkey()
         appearance.move(to: 0, on: Motion.fade(0.1))
         clock.start()
     }
@@ -287,14 +300,21 @@ import Observation
         selection = id
         guard let row = rows.first(where: { $0.id == id }) else { return }
         list?.preview?(row)
-        // The keyboard stays in the field, so VoiceOver says the row the selection lands on.
-        if NSWorkspace.shared.isVoiceOverEnabled, let field {
-            NSAccessibility.post(element: field, notification: .announcementRequested, userInfo: [
-                .announcement: [row.title, row.isOn ? "On" : row.detail].compactMap { $0 }.joined(separator: ", "),
-                .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ])
-        }
+        announce(row)
     }
+
+    /// The keyboard stays in the field, so VoiceOver says the row the selection lands on, and a switch's new value.
+    private func announce(_ row: Row) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, let field else { return }
+        let value = row.setting?.value ?? (row.isOn ? "On" : row.detail)
+        NSAccessibility.post(element: field, notification: .announcementRequested, userInfo: [
+            .announcement: [row.title, value].compactMap { $0 }.joined(separator: ", "),
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+
+    /// The selected row.
+    var selectedRow: Row? { rows.first { $0.id == selection } }
 
     // MARK: Frames
 
@@ -369,8 +389,9 @@ extension Palette {
 
 extension Palette {
     /// The palette's own list over a window: the other tabs in every window, the menu bar's commands and, once
-    /// something's typed, the favorite and recent folders. With nothing typed the tabs come most recently shown first,
-    /// so ⇧⌘P and Return go back to the last one, and the commands run from the palette last come first.
+    /// something's typed, the settings and the favorite and recent folders. With nothing typed the tabs come most
+    /// recently shown first, so ⇧⌘P and Return go back to the last one, and the commands run from the palette last come
+    /// first.
     static func workspace(for window: Window) -> List {
         let workspace = Workspace.shared
         let several = workspace.windows.count > 1
@@ -406,8 +427,16 @@ extension Palette {
                     workspace.open(location, in: window, inSplit: option)
                 }
             }
+        let settings = Setting.allCases.map { setting in
+            Row(id: "setting \(setting.title)", icon: .symbol(setting.symbol), title: setting.title,
+                setting: setting) { _ in
+                let controller = workspace.controller(of: window)
+                setting.act(in: controller?.window) { controller?.palette.show($0) }
+            }
+        }
         return List { typed in
             rank([Section(title: "Tabs", rows: tabs), Section(title: "Actions", rows: commands),
+                  Section(title: "Settings", rows: typed.isEmpty ? [] : settings),
                   Section(title: "Folders", rows: typed.isEmpty ? [] : folders)], for: typed)
         }
     }
@@ -416,7 +445,8 @@ extension Palette {
 
     /// The menu bar's commands as they stand: each enabled command in each menu, with the app's own menu last. It
     /// leaves out the Help menu, submenus, alternates, the system's list of windows, the commands that show a tab by
-    /// its number, since tabs are rows by name, and the palette's own command.
+    /// its number, since tabs are rows by name, the palette's own command, and a command that's a setting, such as
+    /// Theme, which the palette lists as the setting.
     static func commands(in bar: NSMenu?) -> [NSMenuItem] {
         guard let menus = bar?.items.compactMap(\.submenu), !menus.isEmpty else { return [] }
         return (menus.dropFirst() + menus.prefix(1))
@@ -427,7 +457,7 @@ extension Palette {
                 return menu.items.filter { item in
                     item.isEnabled && !item.isHidden && !item.isAlternate && !item.isSeparatorItem
                         && item.submenu == nil && item.action != nil && !(item.target is NSWindow)
-                        && item.title != command && !showsTab(item)
+                        && item.title != command && !showsTab(item) && Setting(rawValue: item.title) == nil
                 }
             }
     }

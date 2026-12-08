@@ -152,11 +152,12 @@ import SwiftUI
         window?.toolbar?.isVisible = true
     }
 
-    /// A click in another window, Settings included, closes the palette as a click outside it does, so a theme it
-    /// previews doesn't outlast it, and closes New Tab's list.
+    /// A click in another window closes the palette as a click outside it does, so a theme it previews doesn't outlast
+    /// it, and closes New Tab's list and Settings.
     package func windowDidResignKey(_ notification: Notification) {
         palette.cancel()
         closeNewTabList(refocus: true)
+        closeSettings(refocus: true)
     }
 
     package func windowWillClose(_ notification: Notification) {
@@ -167,6 +168,7 @@ import SwiftUI
         heldKeys = []
         palette.cancel()
         palette.attach(to: nil)
+        closeSettings(refocus: false)
         Workspace.shared.windowWillClose(model)
         // ⇧⌘T makes a new window under the same name, which only one window can hold at a time.
         window?.setFrameAutosaveName("")
@@ -254,6 +256,26 @@ import SwiftUI
         focus(model.selectedTab.focus)
     }
 
+    /// Opens Settings, with its first row selected for ⌘,, or closes it. It closes the palette and New Tab's list,
+    /// which hang in the same place.
+    func toggleSettings(selectingFirst: Bool) {
+        guard !strip.showsSettings else { return closeSettings(refocus: true) }
+        palette.cancel()
+        closeNewTabList(refocus: false)
+        if model.isLocating { model.isLocating = false }
+        strip.settingsSelectsFirst = selectingFirst
+        strip.showsSettings = true
+    }
+
+    /// Closes Settings, and gives the keyboard back to the focused split unless something else is taking it.
+    func closeSettings(refocus: Bool) {
+        guard strip.showsSettings else { return }
+        strip.showsSettings = false
+        guard refocus else { return }
+        window?.makeFirstResponder(nil)
+        focus(model.selectedTab.focus)
+    }
+
     /// Holds a key typed while the keyboard is on its way to a split, so what someone types right after ⌘T, ⌘D or
     /// Return in the location field reaches the new split, which SwiftUI hasn't placed yet, rather than the window or
     /// the split they left. The palette's field takes the keys typed right after ⇧⌘P the same way. Shortcuts go on to
@@ -276,11 +298,12 @@ import SwiftUI
         for key in keys { NSApp.sendEvent(key) }
     }
 
-    /// Focuses the split that took the keyboard, unless the keyboard is in the palette or New Tab's list, which float
-    /// over the splits. While the keyboard is on its way to another split, only a click takes it elsewhere, since AppKit
-    /// hands it on by itself as views come and go.
+    /// Focuses the split that took the keyboard, unless the keyboard is in the palette, New Tab's list or Settings,
+    /// which float over the splits. While the keyboard is on its way to another split, only a click takes it elsewhere,
+    /// since AppKit hands it on by itself as views come and go.
     func followKeyboard(onClick: Bool) {
-        guard !palette.isOpen, !strip.showsNewTabList, let view = window?.firstResponder as? NSView, let split = split(holding: view)
+        guard !palette.isOpen, !strip.showsNewTabList, !strip.showsSettings,
+              let view = window?.firstResponder as? NSView, let split = split(holding: view)
         else { return }
         if let pending = pendingFocus, pending != split {
             guard onClick else { return }

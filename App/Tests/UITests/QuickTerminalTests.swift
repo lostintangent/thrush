@@ -14,15 +14,15 @@ final class QuickTerminalTests: AppTestCase {
         defer { app.terminate() }
 
         // Settings records the hotkey from the next key typed with a modifier.
-        app.typeKey(",", modifierFlags: .command)
-        let record = app.buttons["Record Hotkey"]
-        XCTAssertTrue(record.waitForExistence(timeout: 10), app.debugDescription)
+        openSettings()
+        let record = setting("Quick Terminal Hotkey")
+        XCTAssertEqual(record.value as? String, "Record Hotkey", app.debugDescription)
         record.click()
-        XCTAssertTrue(app.buttons["Type a Hotkey"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(wait { record.value as? String == "Type a hotkey" }, app.debugDescription)
         app.typeKey("`", modifierFlags: .control)
-        XCTAssertTrue(app.buttons["⌃`"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(wait { record.value as? String == "⌃`" }, app.debugDescription)
         save("settings")
-        app.typeKey("w", modifierFlags: .command)
+        closeSettings()
 
         // TextEdit comes forward with a new document.
         textEdit = XCUIApplication(bundleIdentifier: "com.apple.TextEdit")

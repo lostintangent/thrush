@@ -44,14 +44,15 @@ import Observation
         app.appearance = inUse.appearance
     }
 
-    /// The palette's list of themes, which starts on the chosen theme and shows the one the selection is on. Return
-    /// chooses it, and closing the list any other way puts back the one you had.
+    /// The list of themes, which starts on the chosen theme and shows the one the selection is on. Return chooses it,
+    /// and closing the list any other way puts back the one you had.
     var list: Palette.List {
         let rows = Self.themes.map { theme in
             Palette.Row(id: theme.name, icon: .theme(theme), title: theme.name) { [self] _ in chosen = theme }
         }
-        return Palette.List(placeholder: "Theme", sections: { Palette.rank([.init(title: nil, rows: rows)], for: $0) },
-                            selection: chosen.name, preview: { [self] row in previewed = Self.theme(named: row.id) },
+        return Palette.List(placeholder: Setting.theme.title,
+                            sections: { Palette.rank([.init(title: nil, rows: rows)], for: $0) },
+                            chosen: chosen.name, preview: { [self] row in previewed = Self.theme(named: row.id) },
                             cancel: { [self] in previewed = nil })
     }
 }

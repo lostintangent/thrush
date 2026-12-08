@@ -25,13 +25,15 @@ import SwiftUI
     static let tabSpacing: CGFloat = 2
     /// What the line after the pinned tabs adds to the gap there.
     static let hairline: CGFloat = 9
-    /// The space between the capsule, New Tab, what the selected tab offers and the palette's button.
+    /// The space between the capsule, New Tab, what the selected tab offers and the corner's capsule.
     static let spacing: CGFloat = 8
     static let newTabWidth: CGFloat = 60
-    /// The row's end the tabs and New Tab never enter: the palette's button, then what the selected tab offers.
-    static let trailing: CGFloat = 172
-    /// How far what the selected tab offers ends from the window's trailing edge, past the palette's button.
-    static let offeredInset = spacing + capsuleHeight + spacing
+    /// The corner's capsule, which holds Settings' button and the palette's.
+    static let cornerWidth: CGFloat = 64
+    /// The row's end the tabs and New Tab never enter: the corner's capsule, then what the selected tab offers.
+    static let trailing: CGFloat = 200
+    /// How far what the selected tab offers ends from the window's trailing edge, past the corner's capsule.
+    static let offeredInset = spacing + cornerWidth + spacing
     /// The location field's width at the trailing end.
     static let fieldWidth: CGFloat = 300
     /// How far a pressed tab travels before it lifts.
@@ -85,6 +87,10 @@ import SwiftUI
     private(set) var hoveredButton: Button?
     /// Whether New Tab's list is open under it.
     var showsNewTabList = false
+    /// Whether Settings' list is open under the corner's capsule, and whether it opened on its first row, as ⌘, opens
+    /// it, rather than on none, as the gear does.
+    var showsSettings = false
+    var settingsSelectsFirst = false
     /// The tab a person is dragging, and where.
     private(set) var held: UUID?
     private(set) var heldX: Double = 0
@@ -117,8 +123,8 @@ import SwiftUI
     @ObservationIgnored var onLayout: (() -> Void)?
 
     /// What the strip's buttons do: New Tab's `plus` opens a terminal, its chevron opens New Tab's list, and the
-    /// palette's button opens and closes the palette.
-    enum Button { case newTab, newTabList, palette }
+    /// corner's `gearshape` and `command` open and close Settings and the palette.
+    enum Button { case newTab, newTabList, settings, palette }
 
     /// A gap for a tab in hand, before the tab at `index` among the ones the strip shows, and where it's going.
     struct Gap {
@@ -181,15 +187,17 @@ import SwiftUI
         CGRect(x: capsuleFrame.maxX + Self.spacing, y: Self.capsuleY, width: Self.newTabWidth, height: Self.capsuleHeight)
     }
 
-    /// The palette's button, which holds the row's trailing corner.
-    var paletteFrame: CGRect {
-        CGRect(x: width - Self.spacing - Self.capsuleHeight, y: Self.capsuleY, width: Self.capsuleHeight,
+    /// The corner's capsule, which holds the row's trailing corner.
+    var cornerFrame: CGRect {
+        CGRect(x: width - Self.spacing - Self.cornerWidth, y: Self.capsuleY, width: Self.cornerWidth,
                height: Self.capsuleHeight)
     }
 
-    /// The button under a point: New Tab's `plus` in its leading 36 pt and its chevron in the rest, or the palette's.
+    /// The button under a point: New Tab's `plus` in its leading 36 pt and its chevron in the rest, or Settings' in the
+    /// corner's leading half and the palette's in its trailing half.
     func button(at point: CGPoint) -> Button? {
-        if paletteFrame.contains(point) { return .palette }
+        let corner = cornerFrame
+        if corner.contains(point) { return point.x < corner.midX ? .settings : .palette }
         let frame = newTabFrame
         guard frame.contains(point) else { return nil }
         return point.x < frame.minX + Self.capsuleHeight ? .newTab : .newTabList

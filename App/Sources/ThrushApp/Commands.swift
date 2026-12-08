@@ -17,7 +17,9 @@ struct WorkspaceCommands: Commands {
                 Button("Check for Updates…", systemImage: Symbol.checkForUpdates) { updater.checkNow() }
             }
         }
-        CommandGroup(after: .appSettings) {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…", systemImage: Symbol.settings, action: toggleSettings)
+                .keyboardShortcut(",")
             Toggle("Secure Keyboard Entry", systemImage: Symbol.secureKeyboardEntry,
                    isOn: Bindable(SecureKeyboardEntry.shared).isOn)
         }
@@ -53,10 +55,9 @@ struct WorkspaceCommands: Commands {
                 .disabled(window == nil)
         }
         CommandGroup(replacing: .saveItem) {
-            // Settings can be open with no terminal window behind it, and the menu can't watch which window is in
-            // front, so Close is always on.
+            // The menu can't watch which window is in front, so Close is always on.
             Button("Close", systemImage: Symbol.close) {
-                // Another window in front, such as Settings, closes as any Mac window does.
+                // Another window in front, such as About, closes as any Mac window does.
                 guard let window, let controller = NSApp.keyWindow?.windowController as? WindowController else {
                     NSApp.keyWindow?.performClose(nil)
                     return
@@ -212,6 +213,17 @@ struct WorkspaceCommands: Commands {
 
     private func newWindow() {
         workspace.newWindow(in: window?.selectedTab.focused.folder)
+    }
+
+    /// Opens Settings in the window in front with its first row selected, or closes it. With no window open, it opens
+    /// one first.
+    private func toggleSettings() {
+        if workspace.windows.isEmpty { workspace.newWindow() }
+        guard let window = window ?? workspace.windows.last, let controller = workspace.controller(of: window) else {
+            return
+        }
+        if window !== self.window { workspace.show(window) }
+        controller.toggleSettings(selectingFirst: true)
     }
 
     private func split(_ axis: SplitTree.Axis) {

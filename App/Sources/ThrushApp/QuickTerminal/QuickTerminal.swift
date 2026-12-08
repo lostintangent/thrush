@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import Thrush
 
@@ -10,8 +11,8 @@ import Thrush
     package static let shared = QuickTerminal()
 
     /// The defaults Settings keeps the hotkey and the menu bar item in.
-    package static let hotkeyKey = "quickTerminalHotkey"
-    static let menuBarItemKey = "showsMenuBarItem"
+    package nonisolated static let hotkeyKey = "quickTerminalHotkey"
+    nonisolated static let menuBarItemKey = "showsMenuBarItem"
     /// The share of each screen's height the sheet takes there, by the screen's name.
     private static let sharesKey = "quickTerminalHeights"
 
@@ -32,8 +33,9 @@ import Thrush
     private(set) var isShown = false
     /// Whether the sheet has slid away and shows nothing, so its terminal lets go of what it draws into.
     fileprivate private(set) var isAway = true
-    /// While Settings records a hotkey, the old one types into the recorder rather than calling the sheet.
-    @ObservationIgnored var isRecordingHotkey = false { didSet { applySettings() } }
+    /// Whether Settings is recording a new hotkey, while the old one types into it rather than calling the sheet.
+    private(set) var isRecordingHotkey = false { didSet { applySettings() } }
+    @ObservationIgnored private var recorder: Any?
     /// Where the sheet rests, and how far above that and how opaque it is on its way in and out.
     @ObservationIgnored private var rest = CGRect.zero
     @ObservationIgnored private var offset = SpringValue(0)
@@ -257,6 +259,37 @@ import Thrush
 
     // MARK: Settings and the menu bar item
 
+    /// Records the next key typed in `window` with a modifier as the hotkey. Esc stops recording, and Delete clears the
+    /// hotkey. Every other key typed in the window goes to the recording until it stops.
+    func recordHotkey(in window: NSWindow?) {
+        guard let window, recorder == nil else { return }
+        isRecordingHotkey = true
+        recorder = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak window] event in
+            guard event.window === window else { return event }
+            MainActor.assumeIsolated { self?.record(event) }
+            return nil
+        }
+    }
+
+    func stopRecordingHotkey() {
+        guard let recorder else { return }
+        NSEvent.removeMonitor(recorder)
+        self.recorder = nil
+        isRecordingHotkey = false
+    }
+
+    private func record(_ key: NSEvent) {
+        let defaults = UserDefaults.standard
+        switch Int(key.keyCode) {
+        case kVK_Escape: break
+        case kVK_Delete, kVK_ForwardDelete: defaults.removeObject(forKey: Self.hotkeyKey)
+        default:
+            guard let hotkey = Hotkey(key) else { return NSSound.beep() }
+            defaults.set(hotkey.rawValue, forKey: Self.hotkeyKey)
+        }
+        stopRecordingHotkey()
+    }
+
     private func applySettings() {
         let defaults = UserDefaults.standard
         let hotkey = isRecordingHotkey ? nil : defaults.string(forKey: Self.hotkeyKey).flatMap(Hotkey.init(rawValue:))
@@ -304,7 +337,7 @@ import Thrush
         item?.menu = nil
     }
 
-    /// Brings Thrush forward with its Settings window, as the app menu's Settings does.
+    /// Brings Thrush forward with Settings open, as the app menu's Settings does.
     @objc private func openSettings() {
         NSApp.activate()
         guard let menu = NSApp.mainMenu?.items.first?.submenu,

@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close or sound button, dragging
-/// a tab, its menu and tooltip, scrolling the tabs, New Tab and the palette's button, and dragging or zooming the window
-/// from the empty row. What the selected tab offers at the trailing end takes its own clicks.
+/// a tab, its menu and tooltip, scrolling the tabs, New Tab and the corner's capsule, and dragging or zooming the
+/// window from the empty row. What the selected tab offers at the trailing end takes its own clicks.
 struct StripControl: NSViewRepresentable {
     let window: Window
     let motion: StripMotion
@@ -25,9 +25,9 @@ struct StripControl: NSViewRepresentable {
         /// moves, and whether the window server has been offered the drag. On some Macs it takes a drag it's handed
         /// from a drag event, and on others it declines at once, so the strip moves the window itself.
         private var windowMove: (mouse: CGPoint, origin: CGPoint, isOffered: Bool)?
-        /// Where the tabs' and New Tab's tooltips are, and the palette's button's, which follows the trailing edge.
+        /// Where the tabs' and New Tab's tooltips are, and the corner's halves', which follow the trailing edge.
         private var tips: [CGRect] = []
-        private var paletteTip: (frame: CGRect, tag: NSView.ToolTipTag)?
+        private var cornerTips: [(frame: CGRect, tag: NSView.ToolTipTag)] = []
 
         init(window: Window, motion: StripMotion) {
             model = window
@@ -175,10 +175,11 @@ struct StripControl: NSViewRepresentable {
             if let button = pressed {
                 pressed = nil
                 guard motion.button(at: point) == button else { return }
-                if button == .palette {
-                    Workspace.shared.controller(of: model)?.palette.toggle()
-                } else {
-                    Workspace.shared.newTab(in: model)
+                let controller = Workspace.shared.controller(of: model)
+                switch button {
+                case .settings: controller?.toggleSettings(selectingFirst: false)
+                case .palette: controller?.palette.toggle()
+                case .newTab, .newTabList: Workspace.shared.newTab(in: model)
                 }
                 return
             }
@@ -209,7 +210,7 @@ struct StripControl: NSViewRepresentable {
 
         /// A secondary click on New Tab opens its list, as its chevron does.
         override func rightMouseDown(with event: NSEvent) {
-            guard let button = motion.button(at: location(event)), button != .palette else {
+            guard let button = motion.button(at: location(event)), button == .newTab || button == .newTabList else {
                 return super.rightMouseDown(with: event)
             }
             motion.showsNewTabList = true
@@ -325,17 +326,18 @@ struct StripControl: NSViewRepresentable {
                 let (column, after) = rest.divided(atDistance: button.width, from: .minXEdge)
                 return [before, column, after]
             }.filter { !$0.isEmpty } + [plus, chevron]
-            // A resize that leaves every tab in place leaves their tooltips alone, and moves only the palette's.
+            // A resize that leaves every tab in place leaves their tooltips alone, and moves only the corner's.
             if tips != self.tips {
                 self.tips = tips
                 removeAllToolTips()
-                paletteTip = nil
+                cornerTips = []
                 for frame in tips { addToolTip(frame, owner: self, userData: nil) }
             }
-            let palette = motion.paletteFrame
-            guard palette != paletteTip?.frame else { return }
-            if let paletteTip { removeToolTip(paletteTip.tag) }
-            paletteTip = (palette, addToolTip(palette, owner: self, userData: nil))
+            let corner = motion.cornerFrame
+            let (settings, palette) = corner.divided(atDistance: corner.width / 2, from: .minXEdge)
+            guard [settings, palette] != cornerTips.map(\.frame) else { return }
+            for tip in cornerTips { removeToolTip(tip.tag) }
+            cornerTips = [settings, palette].map { ($0, addToolTip($0, owner: self, userData: nil)) }
         }
 
         func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
@@ -343,6 +345,7 @@ struct StripControl: NSViewRepresentable {
             switch motion.button(at: point) {
             case .newTab: return "New Tab"
             case .newTabList: return "More ways to open a tab"
+            case .settings: return "Settings"
             case .palette: return "Command Palette"
             case nil: break
             }

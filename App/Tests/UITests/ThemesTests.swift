@@ -5,8 +5,8 @@ import XCTest
 /// palette's Theme command on the theme in use, and the selection previews each theme on the open terminals. Return
 /// keeps one, and Esc, ⇧⌘P and a click outside put back the one you had. A theme with only a dark appearance turns
 /// the app dark while it's in use, which shows on a Mac in Light. The theme kept outlasts a relaunch. Opening Settings
-/// ends a preview, and Settings' pop-up names the kept theme and chooses another. Its captures are the gallery over two
-/// splits of colored output.
+/// ends a preview, and Settings' Theme row names the kept theme and its page chooses another. Its captures are the
+/// gallery over two splits of colored output.
 final class ThemesTests: AppTestCase {
 
     func testTheGallery() throws {
@@ -77,18 +77,18 @@ final class ThemesTests: AppTestCase {
         XCTAssertEqual(selected()?.label, "Nord", app.debugDescription)
         app.typeText("drac")
         XCTAssertEqual(selected()?.label, "Dracula", app.debugDescription)
-        app.typeKey(",", modifierFlags: .command)
-        let names = ["Thrush", "Catppuccin", "GitHub", "Gruvbox", "One", "Rosé Pine", "Solarized", "Tokyo Night",
-                     "Dracula", "Nord"]
-        let picker = app.popUpButtons.matching(NSPredicate(format: "value IN %@", names)).firstMatch
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(picker.value as? String, "Nord")
-        picker.click()
-        save("themes-settings", of: XCUIScreen.main)
-        picker.menuItems["Thrush"].click()
-        XCTAssertTrue(wait { picker.value as? String == "Thrush" }, app.debugDescription)
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(wait { !picker.exists }, "⌘W should close Settings.")
+        openSettings()
+        XCTAssertTrue(gallery.waitForNonExistence(timeout: 10), "Settings should close the list.")
+        let theme = setting("Theme")
+        XCTAssertEqual(theme.value as? String, "Nord")
+        theme.click()
+        let thrush = setting("Thrush")
+        XCTAssertTrue(thrush.waitForExistence(timeout: 10), "Theme should open its page. \(app.debugDescription)")
+        XCTAssertTrue(setting("Nord").isSelected, "The page should open on Nord. \(app.debugDescription)")
+        save("themes-settings")
+        thrush.click()
+        XCTAssertTrue(wait { theme.value as? String == "Thrush" }, app.debugDescription)
+        closeSettings()
         XCTAssertTrue(wait { self.isThrush(light) }, "Settings should choose Thrush, and Dracula's preview end.")
     }
 

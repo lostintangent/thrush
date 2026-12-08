@@ -74,6 +74,31 @@ import XCTest
         return row()
     }
 
+    /// Settings, the list under the gear in the strip's corner.
+    var settingsList: XCUIElement {
+        let list = NSPredicate(format: "label == 'Settings' AND elementType != %d",
+                               XCUIElement.ElementType.button.rawValue)
+        return app.windows.firstMatch.descendants(matching: .any).matching(list).firstMatch
+    }
+
+    /// A row of Settings, which reads its value, or a choice on one of its pages, by its name.
+    func setting(_ title: String) -> XCUIElement {
+        settingsList.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
+    }
+
+    /// Opens Settings with ⌘,, which opens a window first when there's none.
+    func openSettings() {
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(settingsList.waitForExistence(timeout: 10), "⌘, should open Settings. \(app.debugDescription)")
+    }
+
+    /// Closes Settings with Esc, which goes back from a page first.
+    func closeSettings() {
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(settingsList.waitForNonExistence(timeout: 10),
+                      "Esc should close Settings. \(app.debugDescription)")
+    }
+
     func wait(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

@@ -127,14 +127,17 @@ private struct Selectable: ViewModifier {
     }
 }
 
-/// The line between the list's groups.
-private struct Hairline: View {
+/// The line between a glass list's groups.
+struct Hairline: View {
+    /// The line and the room above and below it.
+    static let height: CGFloat = 11
+
     var body: some View {
         Capsule()
             .fill(.primary.opacity(0.14))
             .frame(height: 1)
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, (Self.height - 1) / 2)
     }
 }
 

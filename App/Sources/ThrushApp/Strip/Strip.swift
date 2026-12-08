@@ -4,9 +4,9 @@ import Thrush
 import WebKit
 
 /// The window's one row of controls, on glass over the canvas: the window buttons, a capsule holding every tab, New
-/// Tab, and at the trailing end what the selected tab offers and the palette's button. ``StripMotion`` says where
-/// everything is, and an AppKit view over the row takes the pointer, so a press lands where tabs are going rather than
-/// where they're drawn.
+/// Tab, and at the trailing end what the selected tab offers and the corner's capsule of Settings and the palette.
+/// ``StripMotion`` says where everything is, and an AppKit view over the row takes the pointer, so a press lands where
+/// tabs are going rather than where they're drawn.
 struct Strip: View {
     let window: Window
     let motion: StripMotion
@@ -18,11 +18,11 @@ struct Strip: View {
             TabsLayer(motion: motion)
             LiftedTab(motion: motion)
             NewTabButton(window: window, motion: motion)
-            PaletteButton(motion: motion, palette: controller.palette)
+            CornerButton(motion: motion, controller: controller)
             StripControl(window: window, motion: motion)
             TrailingEnd(window: window, motion: motion, controller: controller)
         }
-        // New Tab's list hangs below the row, so it's an overlay, which leaves the row's height as it is.
+        // New Tab's list and Settings hang below the row, so they're overlays, which leave the row's height as it is.
         .overlay(alignment: .topLeading) {
             if motion.showsNewTabList {
                 NewTabList(window: window, motion: motion, controller: controller)
@@ -31,7 +31,16 @@ struct Strip: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if motion.showsSettings {
+                SettingsList(motion: motion, controller: controller)
+                    .padding(.leading, SettingsList.x(in: motion))
+                    .padding(.top, NewTabList.y)
+                    .transition(.opacity)
+            }
+        }
         .animation(.easeOut(duration: 0.12), value: motion.showsNewTabList)
+        .animation(.easeOut(duration: 0.12), value: motion.showsSettings)
         .coordinateSpace(.named(Strip.space))
         // The window's view gives the strip a new width before SwiftUI lays the window out for it, so this follows
         // only the window's tabs.
@@ -654,33 +663,52 @@ private struct NewTabButton: View {
     }
 }
 
-/// The palette's button, a glass circle that holds the row's trailing corner on every tab, so the hand learns where it
-/// is. It opens the palette and closes it, and holds a selected tab's fill while the palette is open. The strip's
-/// control takes its clicks, as New Tab's.
-private struct PaletteButton: View {
+/// The corner's capsule, two buttons in one as New Tab is, which holds the row's trailing corner on every tab, so the
+/// hand learns where it is: `gearshape` opens Settings and closes it, and `command` opens the palette and closes it.
+/// Each half holds a selected tab's fill while what it opens is open. The strip's control takes their clicks, as New
+/// Tab's.
+private struct CornerButton: View {
     let motion: StripMotion
-    let palette: Palette
+    let controller: WindowController
 
     var body: some View {
-        Image(systemName: Symbol.palette)
-            .font(.system(size: 14, weight: .medium))
+        let hovered = motion.hoveredButton
+        let palette = controller.palette
+        HStack(spacing: 0) {
+            half(Symbol.settings, size: 13.5, isOpen: motion.showsSettings, isHovered: hovered == .settings)
+                .accessibilityLabel("Settings")
+                .accessibilityAction { controller.toggleSettings(selectingFirst: true) }
+            half(Symbol.palette, size: 13, isOpen: palette.isOpen, isHovered: hovered == .palette)
+                .accessibilityLabel("Command Palette")
+                .accessibilityAction { palette.toggle() }
+        }
+        .frame(width: StripMotion.cornerWidth, height: StripMotion.capsuleHeight)
+        // The line between the halves, which says they do different things.
+        .overlay {
+            Capsule()
+                .fill(.primary.opacity(0.14))
+                .frame(width: 1, height: 16)
+        }
+        .surface(Capsule())
+        .padding(.trailing, StripMotion.spacing)
+        .padding(.top, StripMotion.capsuleY)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func half(_ symbol: String, size: CGFloat, isOpen: Bool, isHovered: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size, weight: .medium))
             .foregroundStyle(.primary.opacity(0.85))
-            .frame(width: StripMotion.capsuleHeight, height: StripMotion.capsuleHeight)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if palette.isOpen {
+                if isOpen {
                     TabFill().padding(4)
-                } else if motion.hoveredButton == .palette {
+                } else if isHovered {
                     HoverFill()
                 }
             }
-            .surface(Circle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Command Palette")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { palette.toggle() }
-            .padding(.trailing, StripMotion.spacing)
-            .padding(.top, StripMotion.capsuleY)
-            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

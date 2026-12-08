@@ -107,7 +107,7 @@ Every motion is interruptible, keeps up with the pointer, and becomes a cross-fa
 - One app, signed and notarized, attached to each Thrush release on GitHub, that updates itself from those releases.
 - A hotkey quick terminal that drops from the top of the screen, from a menu bar item.
 - A command palette (⇧⌘P) for every action, open tab, and favorite or recent folder.
-- Settings in a native settings window, saved like any Mac app's.
+- Settings in a list under the gear in the strip's corner, and in the palette, saved like any Mac app's.
 - New Thrush Tab Here in Finder's Services menu, and folders dropped on the Dock icon open in a new tab.
 - Full VoiceOver, keyboard navigation and Dynamic Type for the chrome.
 

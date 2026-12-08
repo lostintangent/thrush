@@ -59,7 +59,7 @@ import Thrush
         defer { app.appearance = nil }
 
         var list = gallery.list
-        #expect(list.placeholder == "Theme" && list.selection == "Gruvbox")
+        #expect(list.placeholder == "Theme" && list.chosen == "Gruvbox")
         let rows = list.sections("")[0].rows
         list.preview?(try #require(rows.first { $0.id == "Nord" }))
         #expect(gallery.inUse == .nord && gallery.chosen == .gruvbox)
@@ -77,7 +77,7 @@ import Thrush
         // A theme Settings chooses while the list previews another shows at once.
         gallery.previewed = .nord
         gallery.chosen = .solarized
-        #expect(gallery.inUse == .solarized && gallery.list.selection == "Solarized")
+        #expect(gallery.inUse == .solarized && gallery.list.chosen == "Solarized")
     }
 
     /// A theme the list previews goes with the list when another window takes the keyboard or its own window closes.
@@ -102,6 +102,26 @@ import Thrush
         #expect(gallery.inUse == .dracula)
         window.close()
         #expect(gallery.inUse == .thrush)
+    }
+
+    /// A setting's row acts with the palette open, since the next setting may want changing too.
+    @Test func aSettingActsWithThePaletteOpen() throws {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: "asksBeforePasting")
+        defer { defaults.set(saved, forKey: "asksBeforePasting") }
+        defaults.removeObject(forKey: "asksBeforePasting")
+        let id = UUID()
+        let client = TerminalClient(url: URL(string: "ws://127.0.0.1:1")!, id: id.uuidString)
+        let model = Window(tabs: [Tab(Split(id: id, content: .terminal(client)))])
+        let controller = WindowController(window: model)
+        let window = try #require(controller.window)
+        defer { window.close() }
+
+        controller.palette.show(Palette.workspace(for: model))
+        controller.palette.typed = "before pasting"
+        #expect(controller.palette.selectedRow?.setting == .asksBeforePasting)
+        controller.palette.act()
+        #expect(!Setting.asksBeforePasting.isOn && controller.palette.isOpen)
     }
 
     /// The palette makes its panel ahead of time only once the app has gone a second without a key, click or scroll,

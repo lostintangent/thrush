@@ -40,12 +40,22 @@ import Thrush
         #expect(light.palette.ansi[9] == rgb(0xBB4413))
     }
 
-    @Test func settingsOpenWithNothingFocused() async throws {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.makeKeyAndOrderFront(nil)
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(!(window.firstResponder is NSText), "A stray key would change the size every terminal draws.")
+    /// Font's page shows each family on every terminal as the selection moves, keeps the one chosen, and puts back
+    /// the one in use when it closes without a choice.
+    @Test func fontsShowTheSelectedFamilyAndPutBackTheOneInUse() throws {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: "fontFamily")
+        defer { defaults.set(saved, forKey: "fontFamily") }
+        defaults.set("Monaco", forKey: "fontFamily")
+        let list = try #require(Setting.font.choices)
+        let rows = list.sections("").flatMap(\.rows)
+        #expect(rows.first?.title == "SF Mono" && list.chosen == "Monaco")
+        let menlo = try #require(rows.first { $0.id == "Menlo" })
+        list.preview?(menlo)
+        #expect(TerminalSettings().fontFamily == "Menlo")
+        list.cancel?()
+        #expect(TerminalSettings().fontFamily == "Monaco")
+        menlo.perform(false)
+        #expect(TerminalSettings().fontFamily == "Menlo")
     }
 }

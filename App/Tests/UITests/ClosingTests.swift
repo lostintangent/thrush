@@ -49,18 +49,13 @@ final class ClosingTests: AppTestCase {
         XCTAssertFalse(sheet.exists, "Closing shouldn't ask again.")
         app.typeKey("t", modifierFlags: [.command, .shift])
         XCTAssertTrue(wait { self.terminal(busy) != nil }, app.debugDescription)
-        app.typeKey(",", modifierFlags: .command)
-        // A grouped form draws a toggle as a switch beside its title, which is a text of its own.
-        let title = app.staticTexts.matching(NSPredicate(format: "value == %@", "Ask before closing a running program"))
-            .firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        let ask = try XCTUnwrap(app.switches.allElementsBoundByIndex.first { abs($0.frame.midY - title.frame.midY) < 6 },
-                                app.debugDescription)
-        XCTAssertEqual("\(ask.value ?? "")", "0", "Don’t ask again should turn the setting off.")
+        openSettings()
+        let ask = setting("Ask before closing a running program")
+        XCTAssertEqual(ask.value as? String, "Off", "Don’t ask again should turn the setting off.")
         ask.click()
-        XCTAssertTrue(wait { "\(ask.value ?? "")" == "1" }, "The switch should turn asking back on.")
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(wait { self.terminal(busy) != nil }, "⌘W should close Settings alone.")
+        XCTAssertTrue(wait { ask.value as? String == "On" }, "The switch should turn asking back on.")
+        closeSettings()
+        XCTAssertTrue(wait { self.terminal(busy) != nil }, "Esc should close Settings alone.")
 
         // The window's close button asks for the whole window.
         app.windows.firstMatch.buttons[XCUIIdentifierCloseWindow].click()

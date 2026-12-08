@@ -7,9 +7,9 @@ package struct ThrushApp: App {
     package init() {}
 
     package var body: some Scene {
-        // The workspace opens and restores its windows itself, with their terminals, so the app's only scene is its
-        // Settings window, which carries its menus.
-        Settings { SettingsView() }
+        // The workspace opens and restores its windows itself, with their terminals, and Settings is a list in each
+        // window, so the app's only scene is an empty Settings scene, which carries its menus.
+        Settings { EmptyView() }
             .commands { WorkspaceCommands() }
     }
 

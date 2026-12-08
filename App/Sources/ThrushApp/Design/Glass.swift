@@ -29,12 +29,13 @@ private struct Surface<S: Shape>: ViewModifier {
 }
 
 extension View {
-    /// A glass list under the strip, as the location field's and New Tab's are, as wide as the field.
-    func glassList() -> some View {
+    /// A glass list under the strip, as the location field's, New Tab's and Settings are, as wide as the field unless
+    /// it says otherwise.
+    func glassList(width: CGFloat = StripMotion.fieldWidth) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return font(.system(size: 13))
             .padding(6)
-            .frame(width: StripMotion.fieldWidth)
+            .frame(width: width)
             .surface(shape)
             // Glass this small barely blurs, so a terminal's text would read through it. A material under the glass
             // frosts it as the palette's larger panel is frosted.

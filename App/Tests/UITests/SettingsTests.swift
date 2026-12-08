@@ -1,18 +1,18 @@
 import AppKit
 import XCTest
 
-/// Takes Thrush for Mac's Settings window through Option as Meta and the font size with a terminal open, which follows
-/// each change as it's made, and zooms one split from the keyboard. Then it quits and opens the app again
-/// to find them all kept. It also names the shell new terminals start.
+/// Takes Thrush for Mac's Settings, the list under the gear, through Option as Meta and the font size with a terminal
+/// open, which follows each change as it's made, and zooms one split from the keyboard. Then it quits and opens the app
+/// again to find them all kept. It also names the shell new terminals start.
 final class SettingsTests: AppTestCase {
 
     func testOpenTerminalsFollowSettings() throws {
         try launch()
         defer { app.terminate() }
 
-        // With Option as Meta off, ⌥B types ∫ as in any Mac app. ⌘W closes Settings, not the terminal behind it.
+        // With Option as Meta off, ⌥B types ∫ as in any Mac app.
         change(optionAsMeta: "Off", size: 13)
-        XCTAssertTrue(wait { self.visibleTerminals().count == 1 }, "⌘W should close only Settings. \(app.debugDescription)")
+        XCTAssertTrue(wait { self.visibleTerminals().count == 1 }, app.debugDescription)
         typeBackWord("off", expecting: "two∫x")
         let columns = self.columns()
 
@@ -52,27 +52,31 @@ final class SettingsTests: AppTestCase {
         XCTAssertGreaterThan(reset, larger, "⌘0 should bring the split back to the Settings size.")
         XCTAssertLessThan(reset, columns * 3 / 4, "⌘0 should keep the Settings size.")
 
-        // With no terminal window open, ⌘W still closes Settings.
+        // With no window open, ⌘, opens one to show Settings in.
         app.typeKey("w", modifierFlags: [.command, .shift])
         XCTAssertTrue(wait { self.app.windows.count == 0 }, app.debugDescription)
-        app.typeKey(",", modifierFlags: .command)
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(wait { self.app.windows.count == 0 }, "⌘W should close Settings alone. \(app.debugDescription)")
+        openSettings()
+        XCTAssertEqual(app.windows.count, 1, "⌘, should open a window for Settings. \(app.debugDescription)")
+        closeSettings()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
     }
 
     func testNewTerminalsStartTheShellSettingsNames() throws {
         try launch()
         defer { app.terminate() }
-        XCTAssertEqual(shell(), "zsh", "The server starts zsh.")
+        XCTAssertEqual(self.shell(), "zsh", "The server starts zsh.")
 
-        // Other… picks bash in the open panel, so a new tab starts it, and the terminal that was open keeps zsh.
-        app.typeKey(",", modifierFlags: .command)
-        XCTAssertTrue(shellPicker.waitForExistence(timeout: 10), app.debugDescription)
-        shellPicker.click()
-        shellPicker.menuItems["Other…"].click()
+        // Other… closes Settings and picks bash in the open panel, so a new tab starts it, and the terminal that was
+        // open keeps zsh.
+        openSettings()
+        let shell = setting("Shell")
+        shell.click()
+        let other = setting("Other…")
+        XCTAssertTrue(other.waitForExistence(timeout: 10), "Shell should open its choices. \(app.debugDescription)")
+        other.click()
         let panel = app.sheets.firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 10), "Other… should open the open panel. \(app.debugDescription)")
+        XCTAssertFalse(settingsList.exists, "Other… should close Settings.")
         save("shell-panel", of: XCUIScreen.main)
         // Go to Folder selects bash, and some releases of macOS choose it with the same Return.
         app.typeKey("g", modifierFlags: [.command, .shift])
@@ -81,35 +85,30 @@ final class SettingsTests: AppTestCase {
         XCTAssertTrue(wait { !panel.exists || choose.isEnabled }, "The panel should choose bash. \(app.debugDescription)")
         if panel.exists { choose.click() }
         XCTAssertTrue(wait { !panel.exists }, app.debugDescription)
-        XCTAssertEqual(shellPicker.value as? String, "/bin/bash")
-        save("shell-bash", of: XCUIScreen.main)
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(wait { !self.shellPicker.exists }, "⌘W should close Settings.")
+        openSettings()
+        XCTAssertEqual(shell.value as? String, "/bin/bash")
+        save("shell-bash")
+        closeSettings()
         app.typeKey("t", modifierFlags: .command)
-        XCTAssertEqual(shell(), "bash", "A new terminal should start the shell Settings names.")
+        XCTAssertEqual(self.shell(), "bash", "A new terminal should start the shell Settings names.")
         save("shell-new-tab")
         app.typeKey("1", modifierFlags: .command)
-        XCTAssertEqual(shell(), "zsh", "An open terminal should keep its shell.")
+        XCTAssertEqual(self.shell(), "zsh", "An open terminal should keep its shell.")
 
         // Login Shell names none again, so a new terminal starts the server's.
-        app.typeKey(",", modifierFlags: .command)
-        XCTAssertTrue(shellPicker.waitForExistence(timeout: 10), app.debugDescription)
-        shellPicker.click()
-        shellPicker.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Login Shell'")).firstMatch.click()
-        XCTAssertTrue(wait { (self.shellPicker.value as? String)?.hasPrefix("Login Shell") == true }, app.debugDescription)
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(wait { !self.shellPicker.exists }, "⌘W should close Settings.")
+        openSettings()
+        shell.click()
+        let login = settingsList.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Login Shell'")).firstMatch
+        XCTAssertTrue(login.waitForExistence(timeout: 10), app.debugDescription)
+        login.click()
+        XCTAssertTrue(wait { (shell.value as? String)?.hasPrefix("Login Shell") == true }, app.debugDescription)
+        closeSettings()
         app.typeKey("t", modifierFlags: .command)
-        XCTAssertEqual(shell(), "zsh", "With no shell named, a new terminal should start the server's.")
+        XCTAssertEqual(self.shell(), "zsh", "With no shell named, a new terminal should start the server's.")
         app.typeKey("w", modifierFlags: .command)
         app.typeKey("2", modifierFlags: .command)
         app.typeKey("w", modifierFlags: .command)
-    }
-
-    /// The pop-up button that names the shell, showing the login shell or a path.
-    private var shellPicker: XCUIElement {
-        let shown = NSPredicate(format: "value BEGINSWITH 'Login Shell' OR value BEGINSWITH '/'")
-        return app.popUpButtons.matching(shown).firstMatch
     }
 
     /// The shell the focused terminal runs, bash or zsh, from the variable each sets.
@@ -126,27 +125,24 @@ final class SettingsTests: AppTestCase {
         return shell
     }
 
+    /// Chooses Option as Meta on its page, then steps Font Size with − and +, which step it while its row is selected.
     private func change(optionAsMeta: String, size: Int) {
-        app.typeKey(",", modifierFlags: .command)
-        // A grouped form labels a row beside its control, so the picker is the pop-up button offering these choices.
-        let choices = ["Off", "Left Option Key", "Right Option Key", "Both Option Keys"]
-        let picker = app.popUpButtons.matching(NSPredicate(format: "value IN %@", choices)).firstMatch
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
-        // Settings opens with nothing focused, the second time too, so a stray key changes nothing.
-        let field = app.textFields["Size"]
-        let shown = field.value as? String
-        app.typeText("7")
-        XCTAssertEqual(field.value as? String, shown, "Settings should open with nothing focused.")
-        picker.click()
-        picker.menuItems[optionAsMeta].click()
-        XCTAssertEqual(picker.value as? String, optionAsMeta)
-        field.click()
-        field.typeKey("a", modifierFlags: .command)
-        field.typeText("\(size)\n")
-        XCTAssertEqual(field.value as? String, "\(size)")
-        save("settings-\(size)", of: XCUIScreen.main)
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(wait { !picker.exists }, "⌘W should close Settings.")
+        openSettings()
+        let meta = setting("Option as Meta")
+        meta.click()
+        let choice = setting(optionAsMeta)
+        XCTAssertTrue(choice.waitForExistence(timeout: 10),
+                      "Option as Meta should open its choices. \(app.debugDescription)")
+        choice.click()
+        XCTAssertTrue(wait { meta.value as? String == optionAsMeta }, app.debugDescription)
+        // Going back selects the row the page came from, and Font Size is the row above it.
+        app.typeKey(.upArrow, modifierFlags: [])
+        let fontSize = setting("Font Size")
+        let shown = Int(fontSize.value as? String ?? "") ?? 13
+        app.typeText(String(repeating: size > shown ? "+" : "-", count: abs(size - shown)))
+        XCTAssertTrue(wait { fontSize.value as? String == "\(size)" }, app.debugDescription)
+        save("settings-\(size)")
+        closeSettings()
     }
 
     /// Types `echo WORD-STEP two`, then ⌥B and x, and waits for the shell to print what it read.

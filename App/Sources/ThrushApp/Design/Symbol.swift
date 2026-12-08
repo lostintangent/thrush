@@ -27,6 +27,7 @@ enum Symbol {
     static let findNext = "chevron.down"
     static let findPrevious = "chevron.up"
     static let palette = "command"
+    static let settings = "gearshape"
     static let quickTerminal = "menubar.dock.rectangle"
     static let theme = "swatchpalette"
     static let openLocation = "globe"

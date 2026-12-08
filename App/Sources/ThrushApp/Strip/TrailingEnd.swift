@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// What the selected tab offers at the strip's trailing end, beside the palette's button: the location field while
+/// What the selected tab offers at the strip's trailing end, beside the corner's capsule: the location field while
 /// it's open, a page's controls, or a local address a terminal in the tab printed.
 struct TrailingEnd: View {
     let window: Window
