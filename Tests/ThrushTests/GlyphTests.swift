@@ -118,8 +118,9 @@ func privateUseIconsTheFontLacksDrawFromTheSymbolsFont() throws {
     }
     let plain = try GlyphAtlas(device: device, metrics: metrics)
     let font = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../App/Resources/Fonts/SymbolsNerdFontMono-Regular.ttf") as CFURL
-    // The font is the one Thrush for Mac bundles, unless this Mac has it installed already.
+        .appending(path: "Fonts/SymbolsNerdFontMono-Regular.ttf") as CFURL
+    // An app bundles the font, as the README says, so the test registers it for this process alone, unless this Mac
+    // has it installed already.
     let registered = CTFontManagerRegisterFontsForURL(font, .process, nil)
     defer { if registered { CTFontManagerUnregisterFontsForURL(font, .process, nil) } }
     try #require(GridMetrics.symbolsFont(size: metrics.pointSize) != nil)

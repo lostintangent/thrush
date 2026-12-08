@@ -60,11 +60,11 @@ TerminalView(
 )
 ```
 
-A program that hasn't turned bracketed paste on takes each line of a paste as if it were typed, Return and all, so a paste can run commands. The view calls `confirmPaste` with a paste or dropped text that would, one holding a line break while the program hasn't turned it on, and pastes it once your function returns `true`. Thrush for Mac asks in a sheet.
+A program that hasn't turned bracketed paste on takes each line of a paste as if it were typed, Return and all, so a paste can run commands. The view calls `confirmPaste` with a paste or dropped text that would, one holding a line break while the program hasn't turned it on, and pastes it once your function returns `true`. Mutation asks in a sheet.
 
 On the Mac, pass `optionAsMeta: .left`, `.right` or `.both` in place of `showsKeyRow` to make those Option keys Meta, so Option-B reaches the program as Escape and B. Without it, Option types é and ∂ as in any Mac app. Beside it, `menuItems` gives the terminal's right-click menu your own items, after a separator below Select All. The view asks for them each time the menu opens, so their titles can follow your app's state.
 
-Powerline's separators fill their cells in any font. A Nerd Font draws its own icons, and with any other font the view draws them from Symbols Nerd Font Mono when it can find it. To show them for everyone, bundle that font with your app and name it in your Info.plist, under `ATSApplicationFontsPath` on the Mac or `UIAppFonts` on iPhone, as Thrush for Mac does. Otherwise they show only where a person installed it.
+Powerline's separators fill their cells in any font. A Nerd Font draws its own icons, and with any other font the view draws them from Symbols Nerd Font Mono when it can find it. To show them for everyone, bundle that font with your app and name it in your Info.plist, under `ATSApplicationFontsPath` on the Mac or `UIAppFonts` on iPhone, as [Mutation](https://github.com/lostintangent/mutation) does. Otherwise they show only where a person installed it.
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it as `theme:`. Text under the cursor and in the selection takes black or white, whichever reads better, unless the theme sets `cursorForeground` or `selectionForeground`. So does text on the palette's colors, or in them, that would contrast by less than 4.5:1, such as bright white on blue in a powerline prompt. Find's matches draw on the palette's yellow unless it sets `match` or `currentMatch`. Below 1, `backgroundOpacity` lets what's behind the view show through the theme's background, such as a window's glass, while text and every other color stay opaque. A background the program sets stays opaque, and so does any under Reduce Transparency or Increase Contrast.
 
@@ -76,7 +76,7 @@ A program rings the bell to get attention and posts notifications with OSC 9 or 
 
 A shell whose integration marks its commands with OSC 133 says as each one starts and ends, as fish 4 does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app). Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
 
-The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and the bar in the leading padding beside the command a jump lands on shows in the system's accent color for a second, or the view's tint on iPhone. On the Mac, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output. A right-click in a command offers Select Output and Copy Output, and a menu item whose action is `selectOutput:`, such as Thrush for Mac's ⇧⌘A, selects the output of the command at the top of the view, or of the last one that finished when the view is at the latest.
+The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and the bar in the leading padding beside the command a jump lands on shows in the system's accent color for a second, or the view's tint on iPhone. On the Mac, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output. A right-click in a command offers Select Output and Copy Output, and a menu item whose action is `selectOutput:`, such as Mutation's ⇧⌘A, selects the output of the command at the top of the view, or of the last one that finished when the view is at the latest.
 
 A dev server prints the address of the pages it serves as it starts. `client.localAddresses` lists the `http` and `https` addresses on the shell's own computer that its programs printed, such as `http://localhost:5173/`, as text or as links, newest first and each once, up to eight, so an app can offer to open them. One on `0.0.0.0` or `[::]`, which a browser can't open, reads as `localhost`. An address stays listed after it leaves the screen, but the client reads the screen a moment after output, so one that scrolls past sooner isn't listed. Only a local shell's addresses are on the app's device, and Thrush doesn't check that anything answers there.
 
@@ -268,7 +268,7 @@ import ThrushServer
 enum Main {
     @MainActor static func main() throws {
         TerminalServer.runShellIfLaunched()
-        guard CommandLine.arguments.contains("--server") else { return ThrushApp.main() }
+        guard CommandLine.arguments.contains("--server") else { return MyApp.main() }
         let secret = UUID().uuidString
         // Run until SIGTERM, with a port the system chooses.
         try TerminalServer(port: 0, secret: secret, limit: 64).run { port in

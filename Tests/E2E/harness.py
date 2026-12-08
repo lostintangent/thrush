@@ -3,7 +3,6 @@ window, the UI test runner, thrush-server, and captures read in sRGB and checked
 import collections
 from contextlib import contextmanager
 import functools
-import http.server
 from itertools import groupby
 import json
 import os
@@ -12,7 +11,6 @@ import plistlib
 import re
 import shutil
 import signal
-import socketserver
 import struct
 import subprocess
 import sys
@@ -60,15 +58,6 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
-class LoopbackServer(http.server.ThreadingHTTPServer):
-    """An HTTP server for a loopback address. HTTPServer looks up its own name as it binds, and on a hosted Mac that
-    lookup can raise "Allow Python to find devices on local networks?", which then covers every test after it."""
-
-    def server_bind(self):
-        socketserver.TCPServer.server_bind(self)
-        self.server_name, self.server_port = self.server_address[:2]
-
-
 @contextmanager
 def mock_server(out):
     """Serves the scripted tests in peers/mock-server.ts on a loopback port and yields its address."""
@@ -95,10 +84,10 @@ def mock_server(out):
                 server.wait()
 
 
-def mac_app(out, kind="e2e", **source):
-    """Packages the end-to-end test app, or Thrush for Mac as `app`, and saves what it was built from."""
-    subprocess.run([ROOT / "scripts/build-app.sh", kind, "mac"], cwd=ROOT, check=True)
-    bundle = ROOT / f".build/{kind}/mac/Thrush.app"
+def mac_app(out, **source):
+    """Packages the end-to-end test app for the Mac and saves what it was built from."""
+    subprocess.run([ROOT / "scripts/build-app.sh", "e2e", "mac"], cwd=ROOT, check=True)
+    bundle = ROOT / ".build/e2e/mac/Thrush.app"
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
                                    toolchain=info["ThrushToolchain"], **source,
@@ -233,17 +222,14 @@ def save_checks(**fields):
 
 
 def build_test_runner(work, out, source, *, mac=False):
-    """Builds a UI-test bundle of one XCTest source, named for it, and returns its test plan. A Support.swift beside
-    the source holds what the tests in its folder share, and builds with each of them."""
+    """Builds a UI-test bundle of one XCTest source, named for it, and returns its test plan."""
     # XCUITest needs a UI-test bundle. Keep the product and its generated project inside
     # the disposable build directory; the real app is always the normal SwiftPM bundle.
     name = source.stem
     project = work / (name + ".xcodeproj")
     shared = project / "xcshareddata/xcschemes"
     shared.mkdir(parents=True)
-    sources = [source, *source.parent.glob("Support.swift")]
-    for file in sources:
-        (work / file.name).symlink_to(file)
+    (work / (name + ".swift")).symlink_to(source)
     objects = {}
 
     def item(key, isa, **values):
@@ -252,20 +238,16 @@ def build_test_runner(work, out, source, *, mac=False):
     item("PROJECT", "PBXProject", mainGroup="GROUP", productRefGroup="PRODUCTS", buildConfigurationList="CFG",
          targets=["TARGET"], projectDirPath="", projectRoot="", compatibilityVersion="Xcode 14.0",
          developmentRegion="en", knownRegions=["en", "Base"])
-    item("GROUP", "PBXGroup", children=[f"SOURCE{index}" for index in range(len(sources))] + ["PRODUCTS"],
-         sourceTree="<group>")
+    item("GROUP", "PBXGroup", children=["SOURCE", "PRODUCTS"], sourceTree="<group>")
     item("PRODUCTS", "PBXGroup", children=["BUNDLE"], name="Products", sourceTree="<group>")
-    for index, file in enumerate(sources):
-        item(f"SOURCE{index}", "PBXFileReference", lastKnownFileType="sourcecode.swift", path=file.name,
-             sourceTree="<group>")
-        item(f"BUILD{index}", "PBXBuildFile", fileRef=f"SOURCE{index}")
+    item("SOURCE", "PBXFileReference", lastKnownFileType="sourcecode.swift", path=name + ".swift", sourceTree="<group>")
     item("BUNDLE", "PBXFileReference", explicitFileType="wrapper.cfbundle", path=name + ".xctest",
          sourceTree="BUILT_PRODUCTS_DIR")
     item("TARGET", "PBXNativeTarget", name=name, productName=name, productReference="BUNDLE",
          productType="com.apple.product-type.bundle.ui-testing", buildConfigurationList="TARGETCFG",
          buildPhases=["COMPILE", "LINK"], buildRules=[], dependencies=[])
-    compiled = [f"BUILD{index}" for index in range(len(sources))]
-    for key, kind, files in [("COMPILE", "PBXSourcesBuildPhase", compiled), ("LINK", "PBXFrameworksBuildPhase", [])]:
+    item("TEST", "PBXBuildFile", fileRef="SOURCE")
+    for key, kind, files in [("COMPILE", "PBXSourcesBuildPhase", ["TEST"]), ("LINK", "PBXFrameworksBuildPhase", [])]:
         item(key, kind, buildActionMask="2147483647", files=files, runOnlyForDeploymentPostprocessing="0")
     platform = dict(SDKROOT="macosx", MACOSX_DEPLOYMENT_TARGET="27.0") if mac else dict(
         SDKROOT="iphoneos", IPHONEOS_DEPLOYMENT_TARGET="27.2", TARGETED_DEVICE_FAMILY="1")
@@ -303,14 +285,6 @@ def configure(plan, **environment):
     plan.write_bytes(plistlib.dumps(settings))
 
 
-def keep_recording(plan):
-    """Keeps XCTest's recording of the screen through the plan's test when it passes, as it does when it fails."""
-    settings = plistlib.loads(plan.read_bytes())
-    target, = (value for key, value in settings.items() if not key.startswith("__"))
-    target["SystemAttachmentLifetime"] = "keepAlways"
-    plan.write_bytes(plistlib.dumps(settings))
-
-
 def export_attachments(result, out, work):
     """Saves the runner's screenshots, and returns every attachment's file and time."""
     # XCTest retains completed frames and motion intervals when a later gesture fails.
@@ -322,8 +296,7 @@ def export_attachments(result, out, work):
         for attachment in test["attachments"]:
             match = re.search(r"thrush-e2e__([a-z0-9-]+)__", attachment["suggestedHumanReadableName"])
             test_name = re.sub(r"\W", "", test.get("testIdentifier", "test").split("/")[-1])
-            # XCTest keeps its own recording of the screen through a test that failed, and through any of Thrush for
-            # Mac's.
+            # XCTest keeps its own recording of the screen through a test that failed.
             if attachment["suggestedHumanReadableName"].startswith("Screen Recording"):
                 recordings = len(list(out.glob(f"{test_name}*.mp4")))
                 shutil.copyfile(exported / Path(attachment["exportedFileName"]).name,

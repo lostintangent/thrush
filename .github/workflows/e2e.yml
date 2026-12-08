@@ -38,23 +38,18 @@ jobs:
             live simulator --appearance dark
             live mac --appearance dark
           # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails in its own step
-          # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40, and a line
-          # of several app tests, such as "app page location", gets the sum of theirs.
+          # and its job still uploads the evidence and shuts the phone down. A test not listed here gets 40.
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
-            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10, "app workspace": 10,
-            "app settings": 12, "app page": 10, "app pageunderstrip": 10, "app location": 10, "app browse": 12, "app palette": 15, "app closing": 10,
-            "app themes": 10, "app update": 10, "app securekeyboardentry": 10}
+            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
         run: |
           if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
           tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") |
-            [splits(" +")] as $words | ($words[0:2] | join(" ")) as $test |
-            ($words[1:] | (map(startswith("-")) | index(true)) as $end | if $end then .[:$end] else . end) as $names |
+            ([splits(" +")][0:2] | join(" ")) as $test |
             {command: .,
-            name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")
-              | sub("^app"; "Thrush for Mac")),
+            name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
             artifact: (gsub("--"; "") | gsub(" +"; "-")),
-            minutes: (if $words[0] == "app" then $names | map($minutes["app " + .] // 40) | add else $minutes[$test] // 40 end),
+            minutes: ($minutes[$test] // 40),
             phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
           { echo "phone=$(jq -c 'map(select(.phone))' <<< "$tests")"
             echo "mac=$(jq -c 'map(select(.phone | not))' <<< "$tests")"; } >> "$GITHUB_OUTPUT"
@@ -106,28 +101,11 @@ jobs:
           case "$TEST" in
             "live "* | "mac echo"*) if [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi ;;
           esac
-      # Several app tests on one line share this runner and the app's build, one after another, and each passes or
-      # fails on its own line of the summary.
       - name: Run the test
         timeout-minutes: ${{ matrix.minutes }}
         run: |
           read -ra test <<< "$TEST"
-          if [[ "${test[0]}" != app ]]; then exec scripts/test-e2e.sh "${test[@]}"; fi
-          names=() options=()
-          for word in "${test[@]:1}"; do
-            if [[ ${#options[@]} -eq 0 && "$word" != -* ]]; then names+=("$word"); else options+=("$word"); fi
-          done
-          failed=0
-          for name in "${names[@]}"; do
-            if scripts/test-e2e.sh app "$name" ${options[@]+"${options[@]}"}; then
-              echo "- app $name passed" >> "$GITHUB_STEP_SUMMARY"
-            else
-              failed=1
-              echo "- app $name failed" >> "$GITHUB_STEP_SUMMARY"
-              echo "::error title=app $name::The app $name test failed."
-            fi
-          done
-          exit $failed
+          scripts/test-e2e.sh "${test[@]}"
       # A test that runs out of time leaves its phone booted, which slows the upload and can hold the runner
       # long after the job ends.
       - name: Shut down any phone the test left running
