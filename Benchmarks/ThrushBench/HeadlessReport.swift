@@ -38,7 +38,6 @@ struct HeadlessReport: Encodable {
     let drawings: [DrawingTiming]
     let drags: [DragTiming]
     let accessibleText: AccessibleTextTiming
-    let textHash: TextHashTiming
     let finds: [FindTiming]
     let commands: CommandTiming
     let localAddresses: [LocalAddressTiming]
@@ -73,7 +72,6 @@ struct HeadlessReport: Encodable {
         drawings = try DrawingTiming.measure()
         drags = try DragTiming.measure()
         accessibleText = try AccessibleTextTiming.measure()
-        textHash = try TextHashTiming.measure()
         finds = try FindTiming.measure()
         commands = try CommandTiming.measure()
         localAddresses = try LocalAddressTiming.measure()
@@ -158,11 +156,6 @@ struct HeadlessReport: Encodable {
                        Double(accessibleText.build.p50Nanoseconds) / 1e3,
                        Double(accessibleText.build.p95Nanoseconds) / 1e3)
               + (accessibleText.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
-        print("\nText hash           Grid      p50 µs   p95 µs   Instructions")
-        print(columns(textHash.screen, textHash.grid)
-              + String(format: "%8.3f %8.3f ", Double(textHash.hash.p50Nanoseconds) / 1e3,
-                       Double(textHash.hash.p95Nanoseconds) / 1e3)
-              + (textHash.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted"))
         print("\nFind in shell-log    Grid       Matches   p50 µs   p95 µs   Instructions"
               + "   Closed p50 µs   Closed p95 µs")
         for find in finds {

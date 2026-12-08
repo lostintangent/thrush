@@ -216,7 +216,7 @@ struct DrawingTiming: Encodable {
     /// Source code, listings and links in every style a program sets: 16, 256 and direct colors, bold and
     /// italic faces, each underline, inverse and faint text, wide glyphs, emoji and box drawing, with a rule down
     /// the last column.
-    static func styledScreen(_ grid: BenchmarkGrid) -> Terminal {
+    private static func styledScreen(_ grid: BenchmarkGrid) -> Terminal {
         let styles = ["1;34", "32", "38;5;208", "38;2;180;120;255;48;2;30;30;40", "4;33", "4:3;58:5:196", "7", "2;3",
                       "9;31", "53;36", "1;3;35", "4:4", "44;97", "4:2;91", "4:5;38;5;45", "0"]
         let words = ["let", "drawing", "=", "rows.draw(snapshot,", "width:", "1024)", "翼漢字", "─┼─╮", "😀",

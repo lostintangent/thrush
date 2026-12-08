@@ -320,19 +320,6 @@ public struct Terminal: Sendable {
     }
     /// How many times RIS has started the screens over. Rows, links and their numbers after one are new.
     package var resets: UInt64 { screen.resets }
-    /// Changes when the text a person reads does: a character on the screen, or a row scrolling into history.
-    /// Styles, the cursor and a redraw of the same characters leave it as it was, so a client can tell a program
-    /// that only drew its screen again from one that wrote something new. It reads every cell, so it's for a client
-    /// to take now and then, never on the way to a frame.
-    package var textHash: Int {
-        var hasher = Hasher()
-        // Rows ever scrolled in, so a line the same as the one before still counts. Clearing history adds what it
-        // cleared to `evictedRows`, so the sum stays.
-        let history = screen.normal.history
-        hasher.combine(history.count &+ history.evictedRows)
-        for row in 0..<size.rows { screen[row: row].hashText(into: &hasher) }
-        return hasher.finalize()
-    }
 
     /// Zero is the oldest row in history, and the screen's rows follow it. Out of line, so the finder, hit testing
     /// and the viewport's lines share one copy.

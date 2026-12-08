@@ -274,25 +274,6 @@ extension Terminal {
             return result
         }
 
-        /// Hashes the text `text` reads without building it, with trailing spaces left out as unused cells are. So a
-        /// row the program draws again with the same characters hashes the same, in any style and however it was
-        /// erased first.
-        func hashText(into hasher: inout Hasher) {
-            var end = length
-            while end > 0, cells[end - 1].scalar == 0 || cells[end - 1].scalar == 32 { end -= 1 }
-            hasher.combine(end)
-            for column in 0..<end {
-                let glyph = cells[column].glyph
-                hasher.combine(glyph == 0 ? 32 : glyph)
-            }
-            // A dictionary's order depends on its history, so the clusters go in column order.
-            guard !clusters.isEmpty else { return }
-            for column in clusters.keys.sorted() where column < end {
-                hasher.combine(column)
-                for scalar in clusters[column]!.unicodeScalars { hasher.combine(scalar.value) }
-            }
-        }
-
         /// Puts the cells in `range` in use for the caller to write every one of them. Unused cells
         /// before the range become blanks in the default style.
         private mutating func prepareToWrite(_ range: Range<Int>) {

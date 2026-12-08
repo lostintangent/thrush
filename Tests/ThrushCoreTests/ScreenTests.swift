@@ -394,37 +394,3 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     // Row's padding keeps it at 64 bytes, so a field that grows it fails here rather than slowing every scroll.
     #expect(MemoryLayout<Terminal.Row>.stride == 64)
 }
-
-@Test func theTextHashChangesOnlyWhenTheTextDoes() {
-    var terminal = Terminal(size: .init(columns: 16, rows: 3))
-    _ = terminal.write("$ lazygit".utf8)
-    let shell = terminal.textHash
-    _ = terminal.write("\u{1b}[?1049h\u{1b}[H\u{1b}[1mfiles\u{1b}[0m  main\r\n> cafe\u{301}".utf8)
-    let drawn = terminal.textHash
-    #expect(drawn != shell)
-    // A full-screen program draws the same characters again, erased first, padded with spaces and in other styles,
-    // and leaves the cursor somewhere else.
-    _ = terminal.write("\u{1b}[H\u{1b}[2J\u{1b}[2mfiles  main    \u{1b}[0m\r\n".utf8)
-    _ = terminal.write("\u{1b}[7m> cafe\u{301}\u{1b}[0m\u{1b}[3;9H".utf8)
-    #expect(terminal.textHash == drawn)
-    _ = terminal.write("\u{1b}[2;6He".utf8)
-    #expect(terminal.textHash != drawn)
-    // Leaving the alternate screen shows the shell's text as it was.
-    _ = terminal.write("\u{1b}[?1049l".utf8)
-    #expect(terminal.textHash == shell)
-}
-
-@Test func aLineScrollingIntoHistoryChangesTheTextHashThoughTheScreenReadsTheSame() {
-    var terminal = Terminal(size: .init(columns: 4, rows: 2), historyLimit: 2)
-    _ = terminal.write("y\r\ny".utf8)
-    var last = terminal.textHash
-    // The last two lines scroll into a full history, which drops a row for each.
-    for _ in 0..<4 {
-        _ = terminal.write("\r\ny".utf8)
-        #expect(terminal.textHash != last)
-        last = terminal.textHash
-    }
-    // Clearing history leaves the screen's text as it was.
-    _ = terminal.write("\u{1b}[3J".utf8)
-    #expect(terminal.textHash == last)
-}
