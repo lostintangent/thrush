@@ -24,7 +24,7 @@ import Testing
             Workspace.Saved.Tab(id: UUID(), color: .green, pinned: true, focus: pinned, tree: SplitTree(pinned),
                                 splits: [.init(id: pinned, location: folder)]),
             Workspace.Saved.Tab(id: UUID(), title: "API", focus: terminal, tree: tree,
-                                splits: [.init(id: page, location: address), .init(id: terminal, zoom: 2)]),
+                                splits: [.init(id: page, location: address, muted: true), .init(id: terminal, zoom: 2)]),
         ]
         let window = Workspace.Saved.Window(id: UUID(), tabs: tabs, selection: tabs[1].id)
         try JSONEncoder().encode(Workspace.Saved(windows: [window], front: window.id)).write(to: file)
@@ -42,6 +42,7 @@ import Testing
         #expect(!second.isPinned && second.color == nil && second.shownTitle == "API")
         #expect(second.tree == tree && second.focus == terminal)
         #expect(second.splits[page]?.location?.url == address && second.splits[terminal]?.zoom == 2)
+        #expect(second.splits[page]?.page?.isMuted == true && second.isMuted, "A muted tab stays muted from one launch to the next.")
     }
 }
 

@@ -40,6 +40,8 @@ enum Symbol {
     static let restore = "arrow.down.right.and.arrow.up.left"
     static let pin = "pin"
     static let unpin = "pin.slash"
+    static let mute = "speaker.slash"
+    static let unmute = "speaker.wave.2"
     static let tabColor = "paintpalette"
     static let renameTab = "pencil"
     static let favorite = "star"

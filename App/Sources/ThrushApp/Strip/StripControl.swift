@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close button, dragging a tab,
-/// its menu and tooltip, scrolling the tabs, New Tab and the palette's button, and dragging or zooming the window from
-/// the empty row. What the selected tab offers at the trailing end takes its own clicks.
+/// The AppKit view over the strip that takes the pointer: hover, a press on a tab or its close or sound button, dragging
+/// a tab, its menu and tooltip, scrolling the tabs, New Tab and the palette's button, and dragging or zooming the window
+/// from the empty row. What the selected tab offers at the trailing end takes its own clicks.
 struct StripControl: NSViewRepresentable {
     let window: Window
     let motion: StripMotion
@@ -16,6 +16,9 @@ struct StripControl: NSViewRepresentable {
         let motion: StripMotion
         /// The tab whose close button is pressed, which closes if the press ends on it.
         private var closing: UUID?
+        /// The tab whose sound button is pressed and where, which mutes or unmutes the tab if the press ends on it, or
+        /// picks the tab up once it travels.
+        private var muting: (id: UUID, point: CGPoint)?
         /// The button pressed, which acts if the press ends on it.
         private var pressed: StripMotion.Button?
         /// Where the pointer and the window were at a press on the empty row, which moves the window once the pointer
@@ -72,6 +75,7 @@ struct StripControl: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             windowMove = nil
             pressed = nil
+            muting = nil
             let point = location(event)
             motion.pointerMoved(to: point)
             if let button = motion.button(at: point) {
@@ -92,6 +96,11 @@ struct StripControl: NSViewRepresentable {
                 // A click on a close button doesn't select its tab first.
                 if motion.hover == slot.id, motion.canClose(slot), motion.closeFrame(of: slot).contains(point) {
                     closing = slot.id
+                    return
+                }
+                // Nor does a click on its sound button.
+                if motion.hasSoundButton(slot), motion.soundFrame(of: slot).contains(point) {
+                    muting = (slot.id, point)
                     return
                 }
                 // A double-click on the selected tab's title renames the tab.
@@ -143,6 +152,14 @@ struct StripControl: NSViewRepresentable {
                 return
             }
             guard closing == nil else { return }
+            // A press on a sound button that travels picks its tab up, as a press anywhere on a tab does.
+            if let muting {
+                let point = location(event)
+                guard hypot(point.x - muting.point.x, point.y - muting.point.y) >= StripMotion.liftDistance,
+                      let slot = motion.slots.first(where: { $0.id == muting.id && !$0.isClosing }) else { return }
+                self.muting = nil
+                motion.press(slot, at: muting.point)
+            }
             let controller = Workspace.shared.controller(of: model)
             if let move = controller?.move { return move.drag(to: NSEvent.mouseLocation) }
             guard let torn = motion.drag(to: location(event)), let controller, let move = Move(torn, from: controller) else {
@@ -170,6 +187,14 @@ struct StripControl: NSViewRepresentable {
                 if let slot = motion.slots.first(where: { $0.id == id && !$0.isClosing }),
                    motion.closeFrame(of: slot).contains(point) {
                     close(slot.tab)
+                }
+                return
+            }
+            if let muting {
+                self.muting = nil
+                if let slot = motion.slots.first(where: { $0.id == muting.id && !$0.isClosing }),
+                   motion.hasSoundButton(slot), motion.soundFrame(of: slot).contains(point) {
+                    Workspace.shared.toggleMute(slot.tab)
                 }
                 return
             }
@@ -221,6 +246,11 @@ struct StripControl: NSViewRepresentable {
             menu.addItem(Item(tab.isPinned ? "Unpin Tab" : "Pin Tab", tab.isPinned ? Symbol.unpin : Symbol.pin) {
                 workspace.pin(tab, in: model)
             })
+            if tab.isPlayingSound || tab.isMuted {
+                menu.addItem(Item(tab.offersMute ? "Mute Tab" : "Unmute Tab", tab.offersMute ? Symbol.mute : Symbol.unmute) {
+                    workspace.toggleMute(tab)
+                })
+            }
             let colors = NSMenu()
             let project = Item("Project") { workspace.color(tab, nil) }
             project.state = tab.color == nil ? .on : .off
@@ -286,8 +316,15 @@ struct StripControl: NSViewRepresentable {
         private func updateToolTips() {
             let visible = motion.capsuleFrame
             let (plus, chevron) = motion.newTabFrame.divided(atDistance: StripMotion.capsuleHeight, from: .minXEdge)
-            let tips = motion.slots.filter { !$0.isClosing }.map { motion.frame(of: $0).intersection(visible) }
-                .filter { !$0.isEmpty } + [plus, chevron]
+            let tips = motion.slots.filter { !$0.isClosing }.flatMap { slot in
+                let frame = motion.frame(of: slot).intersection(visible)
+                guard !slot.isPinned else { return [frame] }
+                // Where a sound button would be is a rect apart, so its tooltip shows as the pointer comes onto it.
+                let button = motion.soundFrame(of: slot)
+                let (before, rest) = frame.divided(atDistance: max(0, button.minX - frame.minX), from: .minXEdge)
+                let (column, after) = rest.divided(atDistance: button.width, from: .minXEdge)
+                return [before, column, after]
+            }.filter { !$0.isEmpty } + [plus, chevron]
             // A resize that leaves every tab in place leaves their tooltips alone, and moves only the palette's.
             if tips != self.tips {
                 self.tips = tips
@@ -309,7 +346,12 @@ struct StripControl: NSViewRepresentable {
             case .palette: return "Command Palette"
             case nil: break
             }
-            guard let tab = motion.slot(at: point)?.tab else { return "" }
+            guard let slot = motion.slot(at: point) else { return "" }
+            let button = motion.soundFrame(of: slot)
+            if motion.hasSoundButton(slot), button.minX <= point.x, point.x < button.maxX {
+                return slot.tab.offersMute ? "Mute Tab" : "Unmute Tab"
+            }
+            let tab = slot.tab
             switch tab.focused.content {
             case .terminal:
                 guard let folder = tab.focused.folder?.path(percentEncoded: false) else { return tab.shownTitle }

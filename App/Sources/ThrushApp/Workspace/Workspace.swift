@@ -170,6 +170,20 @@ import Thrush
     /// What happened in the tab while nobody was looking: the mark of its split that says the most.
     var mark: Split.Mark? { splits.values.compactMap(\.mark).max() }
 
+    /// Whether a page in the tab plays sound a person hears.
+    var isPlayingSound: Bool { pages.contains { $0.isPlayingSound && !$0.isMuted } }
+    /// Whether a page in the tab is muted.
+    var isMuted: Bool { pages.contains(where: \.isMuted) }
+    /// Whether the tab offers Mute Tab, while a page in it plays sound or none is muted, rather than Unmute Tab.
+    var offersMute: Bool { isPlayingSound || !isMuted }
+
+    /// Mutes or unmutes every page in the tab.
+    func mute(_ muted: Bool) {
+        for page in pages { page.isMuted = muted }
+    }
+
+    private var pages: [Page] { splits.values.compactMap(\.page) }
+
     /// Whether a program in the tab wrote while nobody could see it.
     var hasUnseenOutput: Bool {
         splits.values.contains { split in
@@ -506,6 +520,12 @@ import Thrush
 
     func color(_ tab: Tab, _ color: Tint?) {
         tab.color = color
+        save()
+    }
+
+    /// Mutes a tab while it offers Mute Tab, and otherwise unmutes it, as its sound button does.
+    func toggleMute(_ tab: Tab) {
+        tab.mute(tab.offersMute)
         save()
     }
 
@@ -899,12 +919,13 @@ import Thrush
             var tree: SplitTree
             var splits: [Split]
         }
-        /// Where a split is, a terminal's folder or a page's address, and its zoom if it has one. A terminal's folder
-        /// only matters when its shell is gone, as after the Mac restarts.
+        /// Where a split is, a terminal's folder or a page's address, its zoom if it has one, and whether a page is
+        /// muted. A terminal's folder only matters when its shell is gone, as after the Mac restarts.
         struct Split: Codable {
             var id: UUID
             var location: URL?
             var zoom: Double?
+            var muted: Bool?
         }
         var windows: [Window]
         /// The window that was in front.
@@ -919,7 +940,7 @@ import Thrush
     func save() {
         func saved(_ split: Split) -> Saved.Split {
             Saved.Split(id: split.id, location: split.location?.url,
-                        zoom: split.zoom == 0 ? nil : split.zoom)
+                        zoom: split.zoom == 0 ? nil : split.zoom, muted: split.page?.isMuted == true ? true : nil)
         }
         let saved = Saved(windows: windows.map { window in
             Saved.Window(id: window.id, tabs: window.tabs.map { tab in
@@ -955,6 +976,7 @@ import Thrush
                     let savedSplit = saved.splits.first { $0.id == id }
                     let split = split(id: id, at: savedSplit?.location.map { Location($0) })
                     split.zoom = savedSplit?.zoom ?? 0
+                    if savedSplit?.muted == true { split.page?.isMuted = true }
                     return split
                 }, focus: saved.focus)
                 tab.isPinned = saved.pinned ?? false

@@ -144,6 +144,12 @@ struct WorkspaceCommands: Commands {
                 if let window { window.renaming = window.selectedTab.id }
             }
                 .disabled(window?.selectedTab.isPinned != false)
+            let tab = window?.selectedTab
+            Button(tab?.offersMute == false ? "Unmute Tab" : "Mute Tab",
+                   systemImage: tab?.offersMute == false ? Symbol.unmute : Symbol.mute) {
+                if let tab { workspace.toggleMute(tab) }
+            }
+                .disabled(tab.map { !$0.isPlayingSound && !$0.isMuted } ?? true)
             Button("Move Tab to New Window", systemImage: Symbol.moveToNewWindow) {
                 if let window { workspace.moveToNewWindow(window.selectedTab, from: window) }
             }

@@ -79,6 +79,8 @@ import SwiftUI
     private(set) var width: Double = 0
     /// The tab under the pointer, which shows its close button.
     private(set) var hover: UUID?
+    /// Whether the pointer is on the hovered tab's sound button, which shows its circle.
+    private(set) var hoversSound = false
     /// The button under the pointer, which shows a hovered tab's fill.
     private(set) var hoveredButton: Button?
     /// Whether New Tab's list is open under it.
@@ -208,6 +210,24 @@ import SwiftUI
         let frame = frame(of: slot)
         return CGRect(x: frame.minX + 3, y: frame.minY, width: 28, height: frame.height)
     }
+
+    /// Whether a tab shows its sound button: while a page in it plays sound or is muted. A pinned tab has none, since a
+    /// click on it selects it, and neither has a tab whose title is a field.
+    func hasSoundButton(_ slot: Slot) -> Bool {
+        !slot.isPinned && (slot.tab.isPlayingSound || slot.tab.isMuted) && window.renaming != slot.id
+    }
+
+    /// Where a tab's sound button takes clicks, whether or not it shows: the 22 pt circle around its 16 pt bars, which
+    /// sit before its shortcut, inside the label's 9 pt padding with the label's 6 pt between them.
+    func soundFrame(of slot: Slot) -> CGRect {
+        let frame = frame(of: slot)
+        let center = frame.maxX - 9 - (shortcut(slot) == nil ? 0 : Self.shortcutTextWidth + 6) - 8
+        return CGRect(x: center - 11, y: frame.midY - 11, width: 22, height: 22)
+    }
+
+    /// How wide a tab's shortcut is, ⌘ and a digit, all of which are as wide as each other.
+    private static let shortcutTextWidth = NSAttributedString(
+        string: "⌘1", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)]).size().width
 
     /// Whether a tab's title looks selected. The tab the selection leaves keeps that look until the wash is halfway to
     /// the next, which by then has grown in if it's new, so every frame shows one selected tab.
@@ -443,11 +463,14 @@ import SwiftUI
     }
 
     private func updateHover() {
-        var next: UUID?
+        var next: Slot?
         if let pointer, !quiet, held == nil, capsuleFrame.minY <= pointer.y, pointer.y < capsuleFrame.maxY {
-            next = slot(at: pointer)?.id
+            next = slot(at: pointer)
         }
-        if next != hover { hover = next }
+        if next?.id != hover { hover = next?.id }
+        let sound = next.flatMap { slot in pointer.map { hasSoundButton(slot) && soundFrame(of: slot).contains($0) } }
+            ?? false
+        if sound != hoversSound { hoversSound = sound }
         let button = held == nil ? pointer.flatMap(button(at:)) : nil
         if button != hoveredButton { hoveredButton = button }
     }
