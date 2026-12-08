@@ -1,10 +1,10 @@
 # Thrush for Mac design
 
-**Thrush for Mac is one sheet of glass with one row of controls on it.** The terminal's canvas is the window, lit faintly by whatever is behind it, and it runs edge to edge under a single strip of Liquid Glass that holds the window buttons, the tabs, New Tab and the palette's button. There's no title bar, no second row and no status bar. [The spec](README.md) says what the app does, and this document says how it looks and moves.
+**Thrush for Mac is one sheet of glass with one row of controls on it.** The terminal's canvas is the window, lit faintly by whatever is behind it, and it runs edge to edge under a single strip of Liquid Glass that holds the window buttons, the tabs, New Tab, Settings and the palette's button. There's no title bar, no second row and no status bar. [The spec](README.md) says what the app does, and this document says how it looks and moves.
 
-![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs with their shortcuts, New Tab and the palette's button at the corner, over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
+![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs with their shortcuts, New Tab, and Settings and the palette in a capsule at the corner, over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here comes from a native prototype on macOS 27.2, with a mock grid in the library's metrics over a stand-in wallpaper. [The glass beside a plain background](#glass) and [the native window tabs](#the-strip) are captures of its window, with the system's own material and glass. The prototype draws every other board offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow. The same prototype plays the strip's and the splits' motions, and their numbers were settled by stepping recordings of it frame by frame. The timings of [the strip's menus and a tab's sound](#the-strip), [a page that hasn't loaded](#the-web-tab), [the location field and New Tab's list](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) haven't been stepped in a recording. A board drawn before [the corner's capsule](#the-strip) shows the palette's button alone in the corner.
+Every image here comes from a native prototype on macOS 27.2, with a mock grid in the library's metrics over a stand-in wallpaper. [The glass beside a plain background](#glass) and [the native window tabs](#the-strip) are captures of its window, with the system's own material and glass. The prototype draws every other board offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow. The same prototype plays the strip's and the splits' motions, and their numbers were settled by stepping recordings of it frame by frame. The timings of [the strip's menus and a tab's sound](#the-strip), [a page that hasn't loaded](#the-web-tab), [the location field and New Tab's list](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) haven't been stepped in a recording.
 
 Four rules shape the rest.
 
@@ -44,7 +44,7 @@ A split that doesn't take keys draws its background at 86%, as [focus](#focus) d
 
 **Reduce Transparency** and **Increase Contrast** draw the opaque theme, and the strip's glass becomes the theme's opaque backing with its outline, the treatment [Glass in Thrush](../design/glass.md) gives Latest.
 
-![The same window in Dark and Light with Reduce Transparency. The canvas is the theme's opaque background, and the tabs' capsule, New Tab and the palette's button are opaque with an outline.](reduce-transparency.png)
+![The same window in Dark and Light with Reduce Transparency. The canvas is the theme's opaque background, and the tabs' capsule, New Tab and the corner's capsule are opaque with an outline.](reduce-transparency.png)
 
 The material stays active in a window that isn't key, so a build you're watching beside a browser keeps its look. The strip dims with the system's toolbar glass and the cursor draws hollow, which is how an inactive window reads. The window server draws the material, so the app still draws no frames while nothing changes.
 
@@ -62,7 +62,7 @@ Native window tabs are free, and they're wrong for this app in three ways the ca
 
 What native tabs give for free the app builds: dragging a tab out into a window and into another window's strip, Merge All Windows and Move Tab to New Window in the Window menu, and ⌃Tab, ⌃⇧Tab, ⇧⌘[ and ⇧⌘]. The system's tab overview has no equivalent in version one. The window's title, for Mission Control and the Window menu, is its selected tab's.
 
-![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a finished one, each with its shortcut, then New Tab with its chevron, a local address button and the palette's button at the corner.](strip.png)
+![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a finished one, each with its shortcut, then New Tab with its chevron, a local address button, and Settings and the palette in the corner's capsule.](strip.png)
 
 From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Settings and the palette share a capsule in the trailing corner. Beside it the trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between, up to the edge of whatever the trailing end shows, is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
 
@@ -177,7 +177,7 @@ Springs keep their velocity when a new motion interrupts them, so closing three 
 
 ## The web tab
 
-![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload, beside the palette's button. The strip's row is the page's own color.](web.png)
+![A web tab in Dark and Light. The tab is like any other, and a glass capsule at the strip's trailing end holds back, forward, the page's icon and address, and reload, beside the corner's capsule. The strip's row is the page's own color.](web.png)
 
 A page has no second row either, and its tab is a tab like any other, with the page's icon and title. What the page needs sits at the strip's trailing end in one glass capsule: back and forward, the favicon and the address's host, with its port when it has one, and reload. The capsule takes the room the row has left, up to 268 pt, and a host too long for it fades out at its end, as a tab's title does. With less than 200 pt the capsule drops the address and keeps its three buttons. While the row has room for all 268 pt and 120 pt of empty row beside it, which is how the window drags, the capsule stays in sight. On a shorter row it shows only while the pointer is over the strip or the page loads, so a crowded row stays quiet. Going between the two is the capsule's own 0.15 s fade. A two-finger swipe goes back and forward, as in Safari.
 
@@ -206,7 +206,7 @@ A terminal waits on the same canvas as a page when the server already runs as ma
 
 ## The location field
 
-![The location field at the strip's trailing end, beside the palette's button. In Dark "loc" is typed and completed to localhost:5173, over a glass list of a favorite page behind a quiet fill, another local address and a folder. In Light nothing is typed, and the list shows two favorites with filled stars and five recent pages and folders, with an xmark and an outlined star on the recent under the pointer.](field.png)
+![The location field at the strip's trailing end, beside the corner's capsule. In Dark "loc" is typed and completed to localhost:5173, over a glass list of a favorite page behind a quiet fill, another local address and a folder. In Light nothing is typed, and the list shows two favorites with filled stars and five recent pages and folders, with an xmark and an outlined star on the recent under the pointer.](field.png)
 
 ⌘T opens a terminal at once, since that's what a new tab is nine times in ten, so nothing stands between the key and the prompt. The field is how a tab becomes anything else. ⌘L, or a click on a page's address, opens the field at the strip's trailing end, where a toolbar's search field opens on the Mac. It's a glass capsule 300 pt wide with the system's focus ring and `magnifyingglass` at its leading edge, and it takes an address, a folder or a command. Empty, it says so with the placeholder "Address, folder or command".
 
@@ -221,7 +221,7 @@ A terminal waits on the same canvas as a page when the server already runs as ma
 
 ![New Tab's list in Dark and Light, hanging under New Tab's chevron. New Terminal Tab and New Web Tab sit over two favorites with filled stars and five recents, and Clear Recents is the last row. In Dark the pointer is on a recent, which shows an xmark and an outlined star on the palette's fill. In Light the pointer is on a recent's xmark.](new-tab.png)
 
-The field grows from beside the palette's button with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. While the tabs fit beside it no tab moves. When the row lacks room the tabs narrow together to make it, in the same Glide, as they do for a new tab, and take their widths back as the field closes, which it does the way it came, going back into the trailing end in Glide as it fades out over 0.15 s. The field never covers a tab or New Tab, so the tab you're in stays in view while you type. With Reduce Motion the field fades in at full width, leaves at once, and the tabs change width at once.
+The field grows from beside the corner's capsule with Glide, or out of the page's controls when they're showing, and the list fades in 0.12 s. While the tabs fit beside it no tab moves. When the row lacks room the tabs narrow together to make it, in the same Glide, as they do for a new tab, and take their widths back as the field closes, which it does the way it came, going back into the trailing end in Glide as it fades out over 0.15 s. The field never covers a tab or New Tab, so the tab you're in stays in view while you type. With Reduce Motion the field fades in at full width, leaves at once, and the tabs change width at once.
 
 ## Splits
 
