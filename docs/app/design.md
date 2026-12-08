@@ -4,7 +4,7 @@
 
 ![A terminal tab in Dark and Light. One strip of glass holds the window buttons, four tabs with their shortcuts, New Tab and the palette's button at the corner, over a canvas that takes a soft wash of color from the desktop behind it.](window.png)
 
-Every image here comes from a native prototype on macOS 27.2, with a mock grid in the library's metrics over a stand-in wallpaper. [The glass beside a plain background](#glass) and [the native window tabs](#the-strip) are captures of its window, with the system's own material and glass. The prototype draws every other board offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow. The same prototype plays the strip's and the splits' motions, and their numbers were settled by stepping recordings of it frame by frame. The timings of [the strip's menus and a tab's sound](#the-strip), [a page that hasn't loaded](#the-web-tab), [the location field and New Tab's list](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) haven't been stepped in a recording.
+Every image here comes from a native prototype on macOS 27.2, with a mock grid in the library's metrics over a stand-in wallpaper. [The glass beside a plain background](#glass) and [the native window tabs](#the-strip) are captures of its window, with the system's own material and glass. The prototype draws every other board offscreen, where the system gives it no material and no glass, so both are imitated there with a blur of what's beneath, a rim and a shadow. The same prototype plays the strip's and the splits' motions, and their numbers were settled by stepping recordings of it frame by frame. The timings of [the strip's menus and a tab's sound](#the-strip), [a page that hasn't loaded](#the-web-tab), [the location field and New Tab's list](#the-location-field), [a moving split](#moving), [a command's bar](#commands), [the close sheet](#closing-a-running-program), [the quick terminal](#the-quick-terminal), [the command palette](#the-command-palette), [the list of themes](#themes) and [the paste sheet](#pasting) haven't been stepped in a recording. A board drawn before [the corner's capsule](#the-strip) shows the palette's button alone in the corner.
 
 Four rules shape the rest.
 
@@ -64,7 +64,7 @@ What native tabs give for free the app builds: dragging a tab out into a window 
 
 ![The strip in Dark and Light with every state: two pinned tabs, the selected tab, a tab with a progress ring, a hovered tab with its close button, a tab with an activity dot, a bell, a failed command and a finished one, each with its shortcut, then New Tab with its chevron, a local address button and the palette's button at the corner.](strip.png)
 
-From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. The palette's button holds the trailing corner. Beside it the trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between, up to the edge of whatever the trailing end shows, is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
+From the leading edge, the strip holds the window buttons, one glass capsule with every tab, and New Tab. Settings and the palette share a capsule in the trailing corner. Beside it the trailing end belongs to the selected tab, and holds a page's controls, a local address a terminal offers, or the location field. The row between, up to the edge of whatever the trailing end shows, is empty and drags the window, and a double click there zooms it, as on any title bar. The app draws the strip itself, in the window's content under an empty unified toolbar that seats the window buttons in the row, so it owns every frame of the strip's motion. Each capsule is the system's regular glass.
 
 | Part | Size |
 | --- | --- |
@@ -77,8 +77,8 @@ From the leading edge, the strip holds the window buttons, one glass capsule wit
 | A tab's width | 160 pt, selected or not, and 34 pt when pinned |
 | A tab's shortcut | 12 pt in the tertiary label color at the tab's trailing end, 9 pt in |
 | New Tab | a glass capsule 36 pt tall and 60 pt wide, with `plus` in its leading 36 pt, a hairline 16 pt tall, and `chevron.down` at 9 pt in its trailing 24 pt |
-| The palette's button | a 36 pt glass circle with `command`, 8 pt from the window's trailing edge |
-| The trailing end | the row's last 172 pt, which the tabs' capsule and New Tab never enter: the palette's button, then 128 pt for what the selected tab offers, or the location field's 300 pt and its margins while it's open |
+| The corner's capsule | 36 pt tall and 64 pt wide, regular glass, 8 pt from the window's trailing edge, with `gearshape` in its leading half, a hairline 16 pt tall, and `command` in its trailing half |
+| The trailing end | the row's last 200 pt, which the tabs' capsule and New Tab never enter: the corner's capsule, then 128 pt for what the selected tab offers, or the location field's 300 pt and its margins while it's open |
 
 **A tab never changes size because of selection.** Every tab is one width, so selecting moves only the selection, and the tab under the pointer stays under it. While the tabs fit they're 160 pt wide. Past that they all narrow together and share the row equally, down to 72 pt, and then the capsule scrolls under a fade at each end and keeps the selected tab in view. A swipe or the scroll wheel over the strip scrolls it. A title that doesn't fit fades out at its end.
 
@@ -123,7 +123,7 @@ Mute Tab, or Unmute Tab, is also in the tab's menu and the palette while the tab
 
 **New Tab** is two buttons in one capsule, as a Mac toolbar's button is when it has an action of its own and a menu. `plus` opens a terminal at once, and it sits where it would in a circle, so the capsule only adds the chevron beside it. The chevron, or a secondary click on either half, opens [New Tab's list](#the-location-field). The hairline between them is the one after the pinned tabs, and it says the halves do different things, where a chevron alone would make the whole button a menu. Each half takes a hovered tab's fill under the pointer, 4 pt inside the capsule, and the chevron's keeps it while the list is open. Their tooltips are “New Tab” and “More ways to open a tab”.
 
-**The palette's button** opens [the palette](#the-command-palette) and closes it, and holds the selected tab's fill, 4 pt inside the circle, while the palette is open. It shows on every tab and never moves, so it's a place the hand learns, where New Tab slides along with the tabs. Its tooltip is “Command Palette”.
+**Settings and the palette** share the corner's capsule, two buttons in one as New Tab is. `gearshape` opens [Settings](#settings) and closes it, and `command`, the palette's button, opens [the palette](#the-command-palette) and closes it. Each half takes a hovered tab's fill under the pointer and holds the selected tab's fill while what it opens is open, 4 pt inside the capsule. The capsule shows on every tab and never moves, so it's a place the hand learns, where New Tab slides along with the tabs, and `command` keeps the corner itself. So the strip ends as it begins, with a capsule of two buttons and a glass list under it. Their tooltips are “Settings” and “Command Palette”.
 
 **A tab's menu** is the system's menu, so it looks the way macOS draws a contextual menu. On macOS 27 that's titles alone: the system shows a menu item's image only where it chooses to, and it shows no shortcuts in a contextual menu. The app still gives every action one symbol, the same in the menu bar, a tab's menu, New Tab's list and [the palette](#the-command-palette), so the palette's rows and any menu where macOS does show an image can't drift apart.
 
@@ -391,7 +391,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 | --- | --- |
 | The sheet | 8 pt inside the screen's sides and 6 pt under the menu bar, with the window's 16 pt corners, its shadow and its canvas. It floats over every app and every full-screen space. |
 | Its height | 45% of the screen's at first. Its bottom edge drags to resize it, and it keeps the height per screen. |
-| The hotkey | None until Settings records one, since any default would take a key from another app. Its row in Settings says ⌃\` is the usual choice. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
+| The hotkey | None until Settings records one, since any default would take a key from another app. Its row's tooltip in Settings says ⌃\` is the usual choice. It works from any app. The app in front stays in front, and has the keyboard back when the sheet leaves. |
 | The menu bar item | Thrush's mark as a template image. A click summons the sheet, as Quick Terminal in the palette does, and a Control-click or right-click offers Settings and Quit. Settings can hide it. |
 | The terminal | Starts in the home folder the first time and keeps running while the sheet is away, as any Thrush terminal does. When its program ends, the sheet leaves and a new one starts behind it, so a summon never finds it empty. |
 
@@ -411,7 +411,7 @@ The quick terminal is one terminal that's a keystroke away from any app. It's a 
 | The panel | 600 pt wide, or the window's width less 48 pt, centered, its top 96 pt below the window's. 14 pt corners and a soft shadow. |
 | The field | 48 pt tall, with `magnifyingglass` and 17 pt text. The placeholder reads "Actions, tabs and folders". |
 | A row | 32 pt tall, with a 16 pt icon, a 13 pt title and a trailing detail in the secondary label color. A symbol draws at 13 pt and medium weight in the secondary label color, so it holds its own beside the title. The detail is an action's shortcut, a tab's window when there are several, or a folder's path. An action that's a toggle, such as Secure Keyboard Entry, shows `checkmark` at 13 pt and medium weight in its shortcut's place while it's on, as its menu does. A tab's icon is the one its tab shows, in its tint with its mark. |
-| The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions and Folders each sit under a header 28 pt tall, in 11 pt semibold in the secondary label color. |
+| The list | Up to 9 rows under a hairline, then it scrolls. Tabs, Actions, Settings and Folders each sit under a header 28 pt tall, in 11 pt semibold in the secondary label color. |
 | The selected row | A fill of the label color at 14% in Dark and 10% in Light, in a 7 pt rounded rectangle inset 6 pt from the panel's edges. The row's text and icon keep their colors, so a tab's tint and mark still read on it. It starts on the first row. |
 
 ![The palette over a tab of three splits. In Dark nothing is typed, so it lists the other tabs, each with its tab's icon, and then actions with their shortcuts, with a quiet fill behind the first row. In Light "sp" is typed, and it lists three actions and two folders with their paths, with the matched letters in bold. The first tab shows the Finished mark in the strip and in its row, and the palette's button holds its fill.](palette.png)
@@ -420,16 +420,20 @@ With nothing typed it lists the other open tabs, most recently used first, then 
 
 The panel grows from 96% as it fades in over 0.12 s and fades out in 0.1 s, and only fades with Reduce Motion. The list changes at once as you type, with no motion. With Reduce Transparency or Increase Contrast the panel is the theme's opaque backing with its outline, as the strip is. With Increase Contrast the selected row's fill is deeper and has a 1 pt outline, so the selection never rests on a faint fill alone.
 
-**Every list selects the same way.** The list of themes and the location field's list use this fill too. The system's accent would be the loudest thing in the window and would say only "selected", and it would turn a tab's tint, a mark and a theme's hues white on the one row you're about to choose.
+**Settings are in the palette too.** Typing finds each of [Settings](#settings)' rows under its own header, drawn as an action's row with the setting's value where a shortcut would be. With nothing typed none of them list. Return on a choice turns the palette into that choice's list, as Theme always has: the selection starts on the one in use, ↑ and ↓ preview it on the terminals, Return keeps it, and Esc puts back the one you had. Return or a click flips a switch and leaves the palette open, since the next one may want flipping too. Font Size steps with its two buttons, and with − and + while its row is selected, which then don't type into the field. The hotkey records in its row. Theme in the View menu is the Theme setting, so the palette lists it once, with its value. Settings itself, with ⌘, beside it, is an action that opens the list under the gear.
+
+![The palette finding a setting. In Dark “font” is typed, and Font and Font Size list under a Settings header with their values, with Font selected. In Light the palette is the list of fonts, each in its own face with a sample, SF Mono has the checkmark, Menlo is selected, and the terminals are drawn in Menlo. The palette's half of the corner's capsule holds its fill.](palette-settings.png)
+
+**Every list selects the same way.** The list of themes, Settings and the location field's list use this fill too. The system's accent would be the loudest thing in the window and would say only "selected", and it would turn a tab's tint, a mark and a theme's hues white on the one row you're about to choose.
 
 ## Themes
 
-Thrush's own light and dark themes follow the system, and they're what a new install shows. The gallery holds the others, and it's the palette: Theme in the View menu, or the same action in the palette, turns the palette into the list of themes.
+Thrush's own light and dark themes follow the system, and they're what a new install shows. The gallery holds the others, and it's the palette: Theme in the View menu, or Theme found in the palette, turns the palette into the list of themes. [Settings](#settings) lists the same rows on Theme's page.
 
 | Part | Is |
 | --- | --- |
 | The field | The palette's, with the placeholder "Theme" |
-| A row | The palette's 32 pt row, with a 16 pt swatch of the theme's background, its name, and six 8 pt dots in its red, yellow, green, cyan, blue and magenta |
+| A row | The palette's 32 pt row, with a 16 pt swatch of the theme's background, its name, and six 8 pt dots in its red, yellow, green, cyan, blue and magenta. It ends in a 16 pt slot with `checkmark` on the theme in use. |
 | A theme with a light and a dark | Follows the system as Thrush's does. Its swatch is cut corner to corner, light above and dark below. |
 | A theme with one appearance | Gives its windows that appearance while it's in use, whatever the system's is, so the strip's glass, a sheet and a page all match the canvas |
 | The list | Thrush first, then the themes with both appearances, then the rest, each group by name. The selection starts on the theme in use, so opening the list changes nothing. |
@@ -477,7 +481,39 @@ The tab arrives as any new tab does, at the end of the capsule. The Dock icon's 
 
 ## Settings
 
-Settings is the system's settings window with one pane, a grouped form. Its sections are Theme, with a pop-up button of the gallery's themes and their swatches, Font, with the family and size, Keyboard, with Option as Meta and the quick terminal's hotkey, and General, with the shell, the menu bar item, updating automatically, and asking before closing a running program and before pasting several lines. Shell is a pop-up button of your login shell, which is the default, the other shells in `/etc/shells`, and Other, which picks one in the system's open panel. The next terminal that opens starts it, and the ones already open keep theirs. Every open terminal follows a change as it's made, so the terminals behind the window are the preview. It opens with nothing focused, so a stray key can't change the size of every terminal.
+Settings is a list in the window, with no window of its own. `gearshape` in [the corner's capsule](#the-strip) opens it, and so do ⌘,, Settings in the Thrush menu, Settings in the menu bar item's menu and Settings in the palette. It's the app's glass list, the one New Tab's chevron opens, at the strip's other end. It hangs 6 pt under the capsule with their trailing edges together, 340 pt wide, and stays 8 pt inside the window, scrolling when the window is shorter than it. It sits in the window's corner so the terminals it changes stay in view beside it.
+
+![Settings as a glass list under the gear at the strip's trailing corner, in Dark and Light. Nine rows in three groups each show a value: a choice with a chevron, a size between two buttons, a hotkey on a chip, and three switches. In Dark the pointer is on Font. In Light the hotkey's row is selected and its chip reads “Type a hotkey” inside an accent ring.](settings.png)
+
+Each of its nine rows shows its value, and a hairline divides them into three groups.
+
+| Row | Symbol | Shows | A click or Return |
+| --- | --- | --- | --- |
+| Theme | `swatchpalette` | The theme in use | Opens the themes |
+| Font | `textformat` | The family in use | Opens the monospaced families this Mac has, SF Mono first |
+| Font Size | `textformat.size` | The size between `minus` and `plus` | Each button steps it a point, and so do − and + on the keyboard while its row is selected |
+| Option as Meta | `option` | Off, Left Option Key, Right Option Key or Both Option Keys | Opens those four |
+| Quick Terminal Hotkey | `keyboard` | The keys on a chip, or “Record Hotkey” | Records. The chip reads “Type a hotkey” inside an accent ring, and the next keys typed with a modifier are the hotkey. Esc stops, and Delete clears it. |
+| Shell | `terminal` | The shell new terminals start | Opens your login shell, which is the default, the other shells in `/etc/shells`, and Other, which closes the list and picks one in the system's open panel |
+| Show Quick Terminal in Menu Bar | `menubar.rectangle` | A switch | Flips it |
+| Ask before closing a running program | `xmark.circle` | A switch | Flips it |
+| Ask before pasting several lines | `doc.on.clipboard` | A switch | Flips it |
+
+A row is 30 pt tall, as in New Tab's list, with a 16 pt symbol in the secondary label color, a 13 pt title at medium weight, and its value at its trailing end in the secondary label color. A choice ends in `chevron.right`, and a switch is the system's smallest. The row under the pointer is the selected row, as in a menu, on the palette's fill.
+
+**A choice's page** takes the rows' place, under a header with `chevron.left` and the setting's name in semibold. A click on the header, ← or Esc goes back. Each choice ends in a 16 pt slot with `checkmark` on the one in use, because here the selection follows the pointer and can't say which is yours. A theme's row has its swatch and its six hues, as in [the palette's list](#themes). A font's row is drawn in its own face with `0O 1lI {} ->` at its trailing end, so two families can be told apart before either is tried. Two pages end in a note, in 11 pt in the secondary label color under a hairline. Option as Meta's reads “A Meta key sends Escape and the key, for shortcuts such as ⌥B and ⌥F at the prompt and in Emacs. An Option key that isn't Meta types characters such as é and ∂.” Shell's reads “The next terminal that opens starts it, and open ones keep theirs.” A page shows up to ten choices and then scrolls under its header.
+
+![A choice's page in Dark and Light. In Dark the list shows nine themes under a header with a back chevron, Thrush has the checkmark, the pointer is on Gruvbox, and the terminals and the tabs' tints are already Gruvbox's. In Light it shows eight fonts, each in its own face with a sample, SF Mono has the checkmark, the pointer is on Menlo, and the terminals are drawn in Menlo.](settings-choices.png)
+
+**The preview is your own terminals.** On Theme's page and Font's, every terminal in every window redraws in the selected choice in the same frame, as [the list of themes](#themes) does. ↑ and ↓ preview at once. The pointer previews a row once it has rested there for 0.1 s, so crossing the list on the way to a row flashes nothing, and the terminals go back to the one in use when it leaves the page. A click or Return keeps the choice and goes back to the rows, and going back any other way keeps the one you had. Font Size redraws every terminal on each step. Every change is made as it's shown, with nothing to save and nothing waiting for the list to close.
+
+**Opening and closing.** The list fades in over 0.12 s, as New Tab's does. ⌘, opens it with its first row selected, and the gear opens it with none selected until the pointer or an arrow reaches one, so a stray key changes nothing. With no window open, ⌘, opens one first, and from the menu bar item Thrush comes forward with it. Esc on the rows, ⌘,, the gear or a click anywhere else closes it. Going to a page and back, the rows cross-fade in 0.12 s while the list's height travels with Glide and its top and trailing edges stay put. With Reduce Motion the height changes at once. A terminal's cursor goes hollow while the list is open.
+
+**Keys and VoiceOver.** ↑ and ↓ move the selection, Return or → acts on a row, and typing selects the row that starts with what's typed, as in a menu. VoiceOver hears a list named Settings. A row reads its name and its value, “Font, SF Mono”, a switch is a switch, and on a page the choice in use reads as selected. With Reduce Transparency or Increase Contrast the list is the theme's opaque backing with its outline, as the strip is.
+
+![The list with Reduce Transparency, in Dark and Light. In Dark it's opaque with an outline, with Theme selected. In Light it shows Option as Meta's four choices, with Left Option Key selected and checked, over the note about what a Meta key sends.](settings-reduce-transparency.png)
+
+[The palette finds every setting too](#the-command-palette), for whoever would sooner type its name.
 
 **Secure Keyboard Entry** is a checked item in the Thrush menu under Settings, as it is in Terminal, with `lock.shield`, and it's saved like a setting. While it's on and Thrush has the keys, in a window or the quick terminal's sheet, macOS keeps every other app from reading what's typed. It turns off whenever Thrush loses the keys, so no other app inherits it.
 
