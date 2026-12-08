@@ -40,8 +40,14 @@ import UIKit
     /// Whether the client can reach its shell, or has closed. A new client starts disconnected.
     public private(set) var status = Status.disconnected
     /// Whether the program wrote while the ``TerminalView`` was hidden or its window covered, since the view last
-    /// showed, so an app can mark the tab. A replay that restores the screen as a view reattaches doesn't count.
-    public internal(set) var hasUnseenOutput = false
+    /// showed, so an app can mark the tab. A replay that restores the screen as a view reattaches doesn't count. An app
+    /// clears it when a person no longer needs to hear about that output, as when they mute the tab, and the program's
+    /// next write while the view is hidden sets it again.
+    public var hasUnseenOutput = false {
+        // A hidden view hears no more of the program's writes once it marks one, so clearing the mark lets the next
+        // write reach it.
+        didSet { if oldValue, !hasUnseenOutput { output?.wakeForNextOutput() } }
+    }
     /// Whether the program has turned bracketed paste on, as of the output the app last heard about.
     @ObservationIgnored var bracketsPaste = false
     /// The mailbox of the view that last showed the client, until that view's hide. A view that takes the client from

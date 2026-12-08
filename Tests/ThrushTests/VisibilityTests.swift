@@ -79,6 +79,12 @@ import ThrushCore
     try peer.send("\r\nwritten after hiding", opcode: .binary)
     try await waitFor("the unseen output") { client.hasUnseenOutput }
     #expect(metalView.viewport.source == nil)
+    // An app that clears the mark, as one that mutes the tab does, hears the program's next write.
+    client.hasUnseenOutput = false
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!client.hasUnseenOutput)
+    try peer.send("\r\nwritten after clearing", opcode: .binary)
+    try await waitFor("the unseen output") { client.hasUnseenOutput }
     update()
     #expect(metalView.viewport.shownRows.contains { $0.text == "written after hiding" })
 

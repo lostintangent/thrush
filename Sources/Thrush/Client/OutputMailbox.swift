@@ -35,6 +35,9 @@ final class OutputMailbox: Sendable {
         }
     }
 
+    /// Lets the next offer wake the view, even while output it hasn't taken waits.
+    func wakeForNextOutput() { state.withLock { $0.notified = false } }
+
     /// Keeps a screen the client hands the view in order rather than through the mailbox, as the newest.
     func keep(_ screen: Terminal) { state.withLock { $0.newest = screen } }
 
