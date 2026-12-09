@@ -8,8 +8,8 @@ import UIKit
 
 /// When the view draws: program output once its writes pause for a millisecond and at most once per refresh, and
 /// a blink when the latest frame said the picture next changes. On the Mac every other change draws through it
-/// too, at most once per refresh. It runs the view's one display link only while a change or a fade needs ticks,
-/// and sleeps on a timer otherwise.
+/// too, at most once per refresh. It runs the view's one display link while a change or a fade needs ticks, and for
+/// one refresh after, and sleeps on a timer otherwise.
 /// "When a frame draws" in docs/rendering.md explains the schedule.
 @MainActor
 final class FramePacer {
@@ -64,6 +64,10 @@ final class FramePacer {
     private var awaitingTick = false
     /// The next tick draws a frame, one that couldn't draw or one that wakes the compositor.
     private var tickDraws = false
+    /// The link ticked once with nothing to tick for. It goes at the next such tick, so changes that come at every
+    /// refresh, as a window's resize makes, keep one link.
+    private var idle = false
+    private var needsTicks: Bool { pending != nil || awaitingTick || changing || tickDraws }
 
     init(view: TerminalMetalView) { self.view = view }
 
@@ -213,7 +217,7 @@ final class FramePacer {
         self.pending = nil
     }
 
-    fileprivate func tick(_ link: CADisplayLink) {
+    func tick(_ link: CADisplayLink) {
         schedule.observe(target: link.targetTimestamp, duration: link.targetTimestamp - link.timestamp)
         target = link.targetTimestamp
         awaitingTick = false
@@ -234,17 +238,20 @@ final class FramePacer {
             // A fade draws at every tick, unless a waiting frame draws this refresh with it.
             view.redraw()
         }
-        updateLink()
+        if needsTicks {
+            updateLink()
+        } else if idle {
+            // A paused link would still wake the main thread at the next few refreshes, so the pacer lets it go.
+            self.link?.invalidate()
+            self.link = nil
+        } else {
+            idle = true
+        }
     }
 
     private func updateLink() {
-        let output = pending != nil || awaitingTick
-        guard output || changing || tickDraws else {
-            // A paused link would still wake the main thread at the next few refreshes, so the pacer lets it go.
-            link?.invalidate()
-            link = nil
-            return
-        }
+        guard needsTicks else { return }
+        idle = false
         if link == nil {
             let tick = Tick { [weak self] link in
                 guard let self else { return link.invalidate() }
@@ -259,6 +266,7 @@ final class FramePacer {
             linkAtDisplayRate = nil
         }
         guard let link else { return }
+        let output = pending != nil || awaitingTick
         let displayRate = output || changing && moves
         if linkAtDisplayRate != displayRate {
             linkAtDisplayRate = displayRate

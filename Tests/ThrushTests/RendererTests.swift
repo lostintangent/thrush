@@ -1117,8 +1117,18 @@ func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     #expect(rate() == fade)
     pacer.drew(next: past, moves: true)
     #expect(rate() == .default)
-    // With nothing to tick for, it keeps no link, since a paused one still wakes the main thread.
+    // With nothing to tick for, it lets its link go after a refresh, since a paused one still wakes the main thread.
+    // A change at every refresh, as a window's resize makes, keeps the one link.
     pacer.drew(next: nil)
+    let link = try #require(pacer.link)
+    for _ in 1...3 {
+        pacer.tick(link)
+        pacer.frameChanged()
+        pacer.drew(next: nil)
+    }
+    pacer.tick(link)
+    #expect(pacer.link === link)
+    pacer.tick(link)
     #expect(pacer.link == nil)
     // Output takes the display's rate until the refresh after it arrives, whatever the frame said.
     pacer.drew(next: past, moves: false)
