@@ -829,6 +829,7 @@ export class TerminalView {
         this.#frame = 0;
         if (this.#hidden) return;
         const time = performance.now() / 1000;
+        const d0 = performance.now();
         const place = this.#renderer.draw(
             this.#focused,
             time,
@@ -855,6 +856,8 @@ export class TerminalView {
             if (this.#over) this.#pointer(4, this.#held);
         }
         this.#schedule(time);
+        const f74 = (globalThis as any).f74;
+        if (f74 && place) f74.after.push(performance.now() - d0 - f74.times.at(-1).slice(0, 4).reduce((a: number, b: number) => a + b, 0));
     }
 
     /**

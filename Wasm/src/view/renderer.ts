@@ -214,7 +214,7 @@ export class Renderer {
         private readonly redraw: () => void,
     ) {
         this.fontNumbers = measure(font);
-        this.output = canvas.getContext("2d")!;
+        this.output = (globalThis as any).f74?.mode === "direct" ? (null as any) : canvas.getContext("2d")!;
         renderers.add(this);
     }
 
@@ -288,7 +288,9 @@ export class Renderer {
         const core = this.core;
         // A view has nothing to draw before its first layout, and sets up nothing.
         if (!this.key) return;
-        context ??= setUp();
+        const f74 = (globalThis as any).f74 ?? { mode: "main", times: [] };
+        const t0 = performance.now();
+        context ??= setUp(f74.mode === "direct" ? (this.canvas as any) : undefined);
         const { gl, atlases } = context;
         // A lost context draws nothing, and the view keeps its last frame until the browser restores it.
         if (gl.isContextLost()) return;
@@ -311,6 +313,7 @@ export class Renderer {
             accent,
         );
         if (count === 0) return;
+        const t1 = performance.now();
         const fresh = atlas.empty;
         // The frame stays in the module's memory until the next call into it, and its quads go to the GPU from
         // there.
@@ -338,6 +341,11 @@ export class Renderer {
             at += colors + 1;
         }
         const next = new Map<number, Row>();
+        const lastTops: Map<number, number> = ((this as any).lastTops ??= new Map());
+        const tops = new Map<number, number>();
+        let bandTop = Infinity, bandBottom = -Infinity, full = !!hasColors;
+        const extend = (top: number, bottom: number) => { bandTop = Math.min(bandTop, top); bandBottom = Math.max(bandBottom, bottom); };
+        const rh = this.style.rowHeight;
         const visible: [Row, number][] = [];
         for (let index = 0; index < rowCount!; index++) {
             const id = frame[at]!,
@@ -345,6 +353,9 @@ export class Renderer {
                 quads = frame[at + 2]!;
             at += 3;
             let row = next.get(id) ?? gpu.rows.get(id);
+            tops.set(id, top);
+            const was = lastTops.get(id);
+            if (quads !== keptRow || was !== top) { extend(top, top + rh); if (was !== undefined) extend(was, was + rh); }
             if (quads !== keptRow) {
                 row ??= gpu.spares.pop() ?? makeRow(gl);
                 upload(gl, row, frame, at, quads);
@@ -355,6 +366,8 @@ export class Renderer {
             next.set(id, row);
             visible.push([row, top]);
         }
+        for (const [id, was] of lastTops) if (!tops.has(id)) extend(was, was + rh);
+        (this as any).lastTops = tops;
         gpu.spares.push(...gpu.rows.values());
         gpu.rows = next;
         if (cursorCount) upload(gl, gpu.cursor, frame, at, cursorCount);
@@ -421,6 +434,7 @@ export class Renderer {
             return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor, marksLinks, accent);
         }
 
+        const t2 = performance.now();
         const { width, height } = this.canvas;
         // The view draws at the shared canvas's bottom left, where GL counts its rows from, and the canvas grows to
         // fit the largest view.
@@ -479,9 +493,37 @@ export class Renderer {
             clip(clipTop!, clipBottom!);
         }
         if (cursorCount) drawRow(gpu.cursor, cursorTop);
-        // The frame replaces the last one rather than drawing over it, and resizing the canvas resets how it draws.
-        this.output.globalCompositeOperation = "copy";
-        this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
+        const t3 = performance.now();
+        const lastCursor: number[] = (this as any).lastCursor ?? [];
+        if (cursorCount) extend(cursorTop, cursorTop + rh);
+        for (const top of lastCursor) extend(top, top + rh);
+        (this as any).lastCursor = cursorCount ? [cursorTop] : [];
+        const lastOverlays: number[] = (this as any).lastOverlays ?? [];
+        for (const overlay of overlays) extend(overlay.top - rh, overlay.top + 2 * rh);
+        for (const top of lastOverlays) extend(top - rh, top + 2 * rh);
+        (this as any).lastOverlays = overlays.map((overlay) => overlay.top);
+        if ((this as any).lastSize !== `${width}x${height}x${clipTop}x${clipBottom}`) full = true;
+        (this as any).lastSize = `${width}x${height}x${clipTop}x${clipBottom}`;
+        let copied = height;
+        if (f74.mode === "main") {
+            this.output.globalCompositeOperation = "copy";
+            this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
+        } else if (f74.mode === "over") {
+            this.output.globalCompositeOperation = "source-over";
+            this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
+        } else if (f74.mode === "band") {
+            let top = full ? 0 : Math.max(0, Math.floor(bandTop)), bottom = full ? height : Math.min(height, Math.ceil(bandBottom));
+            if (bottom > top) {
+                this.output.globalCompositeOperation = "copy";
+                if (top > 0 || bottom < height) this.output.globalCompositeOperation = "source-over";
+                this.output.drawImage(gl.canvas, 0, gl.canvas.height - height + top, width, bottom - top, 0, top, width, bottom - top);
+            }
+            copied = Math.max(0, bottom - top);
+        } else if (f74.mode === "skip" || f74.mode === "direct") {
+            copied = 0;
+        }
+        const t4 = performance.now();
+        f74.times.push([t1 - t0, t2 - t1, t3 - t2, t4 - t3, copied, rowCount, glyphCount]);
         return place;
     }
 
