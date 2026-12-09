@@ -164,6 +164,13 @@ struct ServerStateTests {
         #expect(server(.resize(1, size(120, 24))) == [])
         #expect(server(.output("a", queued: 0))
             == [.write("a", reply: false), .send(1)] + server.resize("a", size(120, 24)) + [.answer(1, size(120, 24))])
+        // A shell at a prompt it draws again whole is sure to draw for its grid, so it holds the next however long its
+        // prompt takes, since that grid taken first would land the prompt's redraw at the wrong width.
+        _ = server(.resize(1, size(130, 24)))
+        _ = server(.expire("a", timer: server.timer, willDraw: true))
+        #expect(server(.expire("a", timer: server.timer, willDraw: true)) == [])
+        #expect(server(.output("a", queued: 0))
+            == [.write("a", reply: false), .send(1)] + server.resize("a", size(130, 24)) + [.answer(1, size(130, 24))])
     }
 
     @Test func makesRoomByEndingTheIdlestDetachedShell() {

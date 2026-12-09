@@ -57,8 +57,9 @@ package struct ClientState: Sendable {
         case close(canReattach: Bool)
         /// The terminal marked its first prompt, or the wait for one ended.
         case prompt(attachment: Int)
-        /// The timer `timer` ended.
-        case expire(timer: Int)
+        /// The timer `timer` ended, while the app's PTY's program `willDraw` for its grid if it hasn't, as a shell at a
+        /// prompt it draws again whole will, which the terminal knows.
+        case expire(timer: Int, willDraw: Bool = false)
     }
 
     package enum Action: Equatable, Sendable {
@@ -234,8 +235,8 @@ package struct ClientState: Sendable {
             command = false
             perform(.typeCommand)
             releaseHeld(perform)
-        case .expire(let timer):
-            if status == .connected { pace(.expire(timer: timer), perform) }
+        case .expire(let timer, let willDraw):
+            if status == .connected { pace(.expire(timer: timer, willDraw: willDraw), perform) }
         case .close(let canReattach):
             switch status {
             case .closing, .closed: return

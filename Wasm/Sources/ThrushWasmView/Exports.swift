@@ -60,6 +60,12 @@ func resize(handle: Int, columns: Int, rows: Int) {
     terminals[handle]!.resize(to: .init(columns: columns, rows: rows))
 }
 
+/// Returns whether the shell waits at a prompt it draws again whole, so it's sure to draw for a new grid, which a client
+/// or server that paces its PTY's grids waits for. A disposed terminal's handle, -1, has none.
+func keepsPromptRows(handle: Int) -> Bool {
+    handle >= 0 && terminals[handle]!.keepsPromptRows
+}
+
 @_expose(wasm, "thrush_output")
 func outputBuffer() -> UnsafeMutablePointer<UInt8> {
     output.base
@@ -72,6 +78,11 @@ func outputBuffer() -> UnsafeMutablePointer<UInt8> {
 func replay(handle: Int) -> Int {
     output.store(terminals[handle]!.replay())
 }
+
+/// Exposes `keepsPromptRows(handle:)` to a server's TerminalServer, which paces its shells' grids. A view's client
+/// reads it inside its own module.
+@_expose(wasm, "thrush_keeps_prompt_rows")
+func exposedKeepsPromptRows(handle: Int) -> Bool { keepsPromptRows(handle: handle) }
 #endif
 
 #if VIEW

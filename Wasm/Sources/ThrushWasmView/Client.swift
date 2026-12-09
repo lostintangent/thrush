@@ -33,7 +33,7 @@ func disposeClient(handle: UnsafeMutablePointer<ClientState>) { handle.deinitial
 /// | 11 fit | columns | rows | |
 /// | 12 close | can reattach | | |
 /// | 13 prompt | attachment | | |
-/// | 14 expire | timer | | |
+/// | 14 expire | timer | terminal | |
 @_expose(wasm, "client_handle")
 func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: Int, z: Int) {
     let event: ClientState.Event = switch event {
@@ -51,7 +51,7 @@ func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: In
     case 11: .fit(.clamped(columns: x, rows: y))
     case 12: .close(canReattach: x != 0)
     case 13: .prompt(attachment: x)
-    default: .expire(timer: x)
+    default: .expire(timer: x, willDraw: keepsPromptRows(handle: y))
     }
     client.pointee.handle(event) { action in
         switch action {

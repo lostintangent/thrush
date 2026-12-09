@@ -26,8 +26,9 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
         case finished(ID)
         /// The shell started a program in its foreground, or is back at its prompt when not `running`.
         case program(ID, running: Bool)
-        /// The timer `timer` ended.
-        case expire(ID, timer: Int)
+        /// The timer `timer` ended, while the shell `willDraw` for its grid if it hasn't, as one at a prompt it draws
+        /// again whole will, which its terminal knows.
+        case expire(ID, timer: Int, willDraw: Bool = false)
     }
 
     package enum Action: Equatable, Sendable {
@@ -157,9 +158,9 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
             if let i = index(of: id) { end(i, finished: true, perform) }
         case .program(let id, let running):
             if let i = index(of: id) { shells[i].running = running }
-        case .expire(let id, let timer):
+        case .expire(let id, let timer, let willDraw):
             guard let i = index(of: id) else { return }
-            pace(i, .expire(timer: timer), perform)
+            pace(i, .expire(timer: timer, willDraw: willDraw), perform)
             // A rest's timer is never the idle timeout's, since no two of a shell's timers start in one event.
             guard let idleTimeout, shells[i].timer == timer, shells[i].attachment == nil else { return }
             // A shell that wrote output during the timeout gets another, until a whole idle timeout passes quietly.

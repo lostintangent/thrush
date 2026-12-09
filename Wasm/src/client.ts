@@ -396,7 +396,7 @@ export class Driver {
                 break;
             }
             case 18: // schedule, timer x after y milliseconds
-                setTimeout(() => this.#handle(Event.expire, x), y);
+                setTimeout(() => this.#handle(Event.expire, x, this.#handles.terminal), y);
         }
     }
 

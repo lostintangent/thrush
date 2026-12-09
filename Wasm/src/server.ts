@@ -12,6 +12,15 @@ import { compile, defaultHistoryLimit, start } from "./wasm.ts";
 type Size = { columns: number; rows: number };
 
 /**
+ * What the server reads of a terminal beyond its public API. Only core.ts reaches a terminal's handle, so its
+ * `Terminal` fills these in as it's defined.
+ */
+export const terminalState = {
+    /** Whether the terminal keeps its prompt's rows, so its shell is sure to draw for a new grid. */
+    keepsPromptRows: (_terminal: Terminal) => false,
+};
+
+/**
  * A server's WebSocket, such as a Bun socket, one from `ws` or a crossws peer. The server reads how much it has queued,
  * so a client that falls behind skips output and catches up with a replay instead.
  */
@@ -281,7 +290,7 @@ export class TerminalServer {
                 if (!shell) break;
                 const timer = setTimeout(() => {
                     shell.timers.delete(timer);
-                    this.#handle(Event.expire, x, y);
+                    this.#handle(Event.expire, x, y, terminalState.keepsPromptRows(shell.terminal) ? 1 : 0);
                 }, z);
                 shell.timers.add(timer);
                 break;

@@ -140,6 +140,9 @@ public struct Terminal: Sendable {
     /// Whether the shell draws its whole prompt again at a new width, as zsh does, which its last A said with
     /// redraw=1. A resize then keeps the prompt's rows for it, as `resize(to:)` says.
     private(set) var shellRedrawsPrompt = false
+    /// Whether the shell waits at a prompt it draws again whole at a new width, so a resize keeps the prompt's rows
+    /// for it, and the shell is sure to draw for a new grid however long its prompt takes.
+    package var keepsPromptRows: Bool { shellRedrawsPrompt && promptMarked && !commandRunning }
     /// Where the command line starts, which the shell marks with OSC 133 B as its prompt ends. Its row counts the rows
     /// history has dropped too, so it stays with its text. A, C, a resize and RIS forget it, and zsh, whose prompt ends
     /// with B, marks it again each time it draws the prompt.
@@ -257,7 +260,7 @@ public struct Terminal: Sendable {
         guard size != screen.size else { return }
         let cursor = history.count + screen.row
         var prompt = 0
-        if shellRedrawsPrompt, promptMarked, !commandRunning, let start = command(from: cursor, older: true) {
+        if keepsPromptRows, let start = command(from: cursor, older: true) {
             prompt = cursor - start
         }
         screen.resize(to: size, keepingRowsAbove: prompt)

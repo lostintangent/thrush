@@ -416,9 +416,9 @@ extension Integration {
         try await expectEqual(client.nextEvent(), .ready(resumed: false), "The first event")
         // The prompt's first line is 53 columns, so it takes two rows below 53 and one from there.
         let line = String(repeating: "=", count: 50) + "top"
-        // Drawing it takes 20 ms, as a prompt that reads a repository's status does, and zsh draws it again for each
-        // grid it hears.
-        try await client.send(.text("setopt prompt_subst; PROMPT='$(sleep 0.02)'\"$(printf '=%.0s' {1..50})top\"$'\\n%# '; print -l out-{1..3}\r"))
+        // Drawing it takes 400 ms, as a prompt that reads a big repository's status can, longer than a rest lasts for a
+        // program that may never draw, and zsh draws it again for each grid it hears.
+        try await client.send(.text("setopt prompt_subst; PROMPT='$(sleep 0.4)'\"$(printf '=%.0s' {1..50})top\"$'\\n%# '; print -l out-{1..3}\r"))
         @Sendable func rows() async -> [String] {
             await client.snapshot().rows.map { String($0.text.reversed().drop { $0 == " " }.reversed()) }
         }
@@ -445,15 +445,17 @@ extension Integration {
                 try await client.sendResize(to: .init(columns: from + Int((Double(to - from) * eased).rounded()), rows: 24))
                 try await Task.sleep(for: .milliseconds(8))
             }
-            let settled = ContinuousClock.now + .seconds(5)
-            while ContinuousClock.now < settled {
-                try await Task.sleep(for: .milliseconds(100))
-                if await client.snapshot().size.columns == to, intact(await rows(), at: to) { break }
+            // zsh's redraw for the last grid follows its answer, and moves up from where the one before it landed. zsh
+            // echoes a key only once it has drawn for the grids it heard, so a key it echoes comes after that redraw.
+            try await waiting(for: "zsh to draw at \(to) columns", seen: { "The rows are \(await rows().filter { !$0.isEmpty })" }) {
+                while await client.snapshot().size.columns != to { try await Task.sleep(for: .milliseconds(20)) }
+                try await client.send(.text("x"))
+                while await !rows().contains("% x") { try await Task.sleep(for: .milliseconds(20)) }
+                try await client.send(.text("\u{7f}"))
+                while await rows().contains("% x") { try await Task.sleep(for: .milliseconds(20)) }
             }
-            // zsh's redraw for the last grid follows its answer, and moves up from where the one before it landed.
-            try await Task.sleep(for: .milliseconds(300))
             let shown = await rows()
-            guard await client.snapshot().size.columns == to, intact(shown, at: to) else {
+            guard intact(shown, at: to) else {
                 throw Failure("After burst \(step + 1), from \(from) to \(to) columns, the rows are \(shown.filter { !$0.isEmpty })")
             }
         }

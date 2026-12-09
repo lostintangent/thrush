@@ -56,7 +56,8 @@ struct ClientStateTests {
     }
 
     /// An app's PTY tells its program each grid straight from the client, so the client rests after each as a server
-    /// does: for 50 ms and until the program writes, but 250 ms at most, then sends only the newest that waited.
+    /// does: for 50 ms and until the program writes, but 250 ms at most unless it's sure to draw, then sends only the
+    /// newest that waited.
     @Test func restsAfterEachGridItsPTYTakes() {
         var client = Client(state: ClientState(paces: true))
         for event in [.show(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
@@ -78,6 +79,11 @@ struct ClientStateTests {
         _ = client(.fit(size(130, 24)))
         _ = client(.expire(timer: client.timer))
         #expect(client(.expire(timer: client.timer)) == client.resize(size(130, 24)))
+        // A shell at a prompt it draws again whole holds the next until it draws, however long that takes.
+        _ = client(.fit(size(140, 24)))
+        _ = client(.expire(timer: client.timer, willDraw: true))
+        #expect(client(.expire(timer: client.timer, willDraw: true)) == [])
+        #expect(client(.binary(attachment: 1)) == [.write()] + client.resize(size(140, 24)))
         // Over a socket the server rests, so the client sends each grid at once.
         var socket = Client.connected()
         #expect(socket(.fit(size(90, 24))) == [.sendResize(size(90, 24))])

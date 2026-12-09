@@ -147,7 +147,7 @@ The measured release imports `thrush` and loads the view's module, `thrush.wasm`
 | **xterm.js with its addons** | **639,661** | **166,507** | **134,984** |
 
 - **A page loads 0.9% more for Thrush than for xterm.js with its addons**, 167,934 bytes gzipped against 166,507, and 2.3% more with Brotli, 138,097 against 134,984. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history, find and the bytes a key sends, beside the client's state. Its JavaScript draws them with WebGL2 and turns a page's events into input.
-- **The build fails a page that gzips to more than 177,178 bytes.** [R9](../docs/plan.md#requirements-and-acceptance) sets the goal at 166,000, what xterm.js and the addons Thrush replaces gzip to, and the build fails at 11,178 bytes over it, where kitty images take 8.9 KB above 168,000 and a program's copies a quarter kilobyte. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
+- **The build fails a page that gzips to more than 177,265 bytes.** [R9](../docs/plan.md#requirements-and-acceptance) sets the goal at 166,000, what xterm.js and the addons Thrush replaces gzip to, and the build fails at 11,265 bytes over it, where kitty images take 8.9 KB above 168,000, a program's copies a quarter kilobyte and waiting for a shell to draw its prompt again 87 bytes. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
 
 | Module | Size | gzip | Brotli | Code | Data |
 | --- | ---: | ---: | ---: | ---: | ---: |

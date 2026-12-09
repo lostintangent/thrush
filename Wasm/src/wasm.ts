@@ -17,6 +17,7 @@ export interface Exports {
 /** The exports of the module `thrush/core` carries, for a server's terminals. */
 export interface CoreExports extends Exports {
     thrush_replay(handle: number): number;
+    thrush_keeps_prompt_rows(handle: number): number;
 }
 
 /** The exports of thrush.wasm, the module `thrush` loads for a browser's views. */

@@ -354,7 +354,7 @@ package actor ClientActor {
         case .schedule(let timer, let milliseconds):
             Task { [weak self] in
                 do { try await Task.sleep(for: .milliseconds(milliseconds)) } catch { return }
-                await self?.handle(.expire(timer: timer))
+                await self?.expire(timer: timer)
             }
         case .typeCommand:
             if let command { write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter)))) }
@@ -390,6 +390,12 @@ package actor ClientActor {
         wait.timer.cancel()
         promptWait = nil
         handle(.prompt(attachment: attachment))
+    }
+
+    /// Tells the state its timer ended, and whether the shell is sure to draw for the grid it took, as one at a prompt
+    /// it draws again is.
+    private func expire(timer: Int) {
+        handle(.expire(timer: timer, willDraw: terminal.keepsPromptRows))
     }
 
     private func write(_ write: Write) {

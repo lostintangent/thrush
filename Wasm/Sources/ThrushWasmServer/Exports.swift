@@ -27,7 +27,7 @@ func start(idleTimeout: Int, limit: Int) {
 /// | 6 drained | attachment | | | |
 /// | 7 output | shell | queued bytes | | |
 /// | 8 finished | shell | | | |
-/// | 9 expire | shell | timer | | |
+/// | 9 expire | shell | timer | will draw | |
 /// | 10 attach with no ID | attachment | shell | columns | rows |
 @_expose(wasm, "handle")
 func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
@@ -41,7 +41,7 @@ func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
     case 6: .drained(x)
     case 7: .output(x, queued: y)
     case 8: .finished(x)
-    case 9: .expire(x, timer: y)
+    case 9: .expire(x, timer: y, willDraw: z != 0)
     default: .attach(x, y, .clamped(columns: z, rows: w), endsWithSocket: true)
     }
     state.handle(event) { action in

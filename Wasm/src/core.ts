@@ -9,6 +9,7 @@ import {
     start,
 } from "./wasm.ts";
 import { core as module } from "./module.js";
+import { terminalState } from "./server.ts";
 
 export type { PTY } from "./protocol.ts";
 export { TerminalServer, type TerminalServerOptions } from "./server.ts";
@@ -25,6 +26,10 @@ const terminals = new FinalizationRegistry((handle: number) => instance!.thrush_
  */
 export class Terminal {
     #handle: number;
+
+    static {
+        terminalState.keepsPromptRows = (terminal) => core().thrush_keeps_prompt_rows(terminal.#live()) !== 0;
+    }
 
     /**
      * A blank terminal of `columns` by `rows`, each from 1 to 2,048, that keeps up to `historyLimit` rows of

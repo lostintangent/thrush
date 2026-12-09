@@ -393,7 +393,8 @@ public final class TerminalServer: @unchecked Sendable {
             }
         case .schedule(let id, let timer, let milliseconds):
             queue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
-                self?.handle(.expire(id, timer: timer))
+                guard let self else { return }
+                handle(.expire(id, timer: timer, willDraw: shells[id]?.terminal.keepsPromptRows ?? false))
             }
         }
     }
