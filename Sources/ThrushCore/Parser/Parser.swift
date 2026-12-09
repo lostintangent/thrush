@@ -96,11 +96,11 @@ struct Parser: Sendable {
                 if !scanner.isComplete { scanner = TextScanner() }
                 if TextScanner.isPrintableASCII(byte) {
                     switch state {
-                    case .oscPayload, .dcsPayload, .invalidOSC, .ignoredString:
+                    case .oscPayload, .dcsPayload, .apcPayload, .invalidOSC, .ignoredString:
                         // A string's printable text is read as a run, and kept only for a payload Thrush performs.
                         let start = index - 1
                         index = TextScanner.endOfASCII(in: bytes, from: index)
-                        if state == .oscPayload || state == .dcsPayload { payload.append(bytes.extracting(start..<index)) }
+                        if state != .invalidOSC, state != .ignoredString { payload.append(bytes.extracting(start..<index)) }
                         continue
                     default: break
                     }
@@ -184,6 +184,7 @@ struct Parser: Sendable {
                 state = .invalidOSC
             }
         case .startOSC: payload.start(ControlFunction.OSC(rawValue: oscIdentifier).map(ControlFunction.osc))
+        case .startAPC: payload.start(ControlFunction.APC(rawValue: byte).map(ControlFunction.apc))
         case .put: payload.append(code)
         case .finish:
             // An OSC can end right after its number, with an empty payload.
@@ -232,7 +233,13 @@ extension Parser {
             guard case .dcs(let function)? = payload.function else { return esc + "Pq" }
             let bytes = [8, 0].map { UInt8(truncatingIfNeeded: function.rawValue >> $0) }
             return esc + "P" + String(decoding: bytes, as: UTF8.self) + payload.text
-        case .ignoredString: return esc + "_"
+        // SOS reaches the ignored string directly, where an APC would read its next byte as its name.
+        case .ignoredString: return esc + "X"
+        case .apcEntry: return esc + "_"
+        case .apcPayload:
+            // A payload past the limit is dropped, and the DCS that's ignored the same way ends the same way.
+            guard case .apc(let function)? = payload.function else { return esc + "Pq" }
+            return esc + "_" + String(UnicodeScalar(function.rawValue)) + payload.text
         }
     }
 }

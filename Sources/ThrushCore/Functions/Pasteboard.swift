@@ -23,31 +23,7 @@ extension Terminal {
     /// nothing, and the control string limit caps a copy near 7.5 MB.
     static func pasteboardText(_ payload: [UInt8]) -> String? {
         guard let separator = payload.firstIndex(of: UInt8(ascii: ";")) else { return nil }
-        let encoded = payload[(separator + 1)...].prefix { $0 != UInt8(ascii: "=") }
-        var text: [UInt8] = []
-        text.reserveCapacity(encoded.count / 4 * 3 + 2)
-        var bits: UInt32 = 0
-        var count = 0
-        for byte in encoded {
-            guard let value = base64Value(byte) else { return nil }
-            bits = bits << 6 | value
-            count += 6
-            if count >= 8 {
-                count -= 8
-                text.append(UInt8(truncatingIfNeeded: bits >> count))
-            }
-        }
-        return text.isEmpty ? nil : String(decoding: text, as: UTF8.self)
-    }
-
-    private static func base64Value(_ byte: UInt8) -> UInt32? {
-        switch byte {
-        case UInt8(ascii: "A")...UInt8(ascii: "Z"): UInt32(byte - UInt8(ascii: "A"))
-        case UInt8(ascii: "a")...UInt8(ascii: "z"): UInt32(byte - UInt8(ascii: "a")) + 26
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): UInt32(byte - UInt8(ascii: "0")) + 52
-        case UInt8(ascii: "+"): 62
-        case UInt8(ascii: "/"): 63
-        default: nil
-        }
+        guard let text = Base64.decode(payload, from: separator + 1), !text.isEmpty else { return nil }
+        return String(decoding: text, as: UTF8.self)
     }
 }

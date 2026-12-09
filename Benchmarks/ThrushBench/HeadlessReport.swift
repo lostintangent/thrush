@@ -31,6 +31,7 @@ struct HeadlessReport: Encodable {
     let bulk: [BulkText]
     let largeCopy: LargeCopy
     let bellsAndNotifications: BellsAndNotifications
+    let imageUpload: ImageUpload
     let recordings: [HeadlessRecording]
     let promptResizes: [ResizeTiming]
     let shellTransitions: ShellTransitions
@@ -47,6 +48,7 @@ struct HeadlessReport: Encodable {
         bulk = try BulkText.measure()
         largeCopy = try LargeCopy.measure()
         bellsAndNotifications = try BellsAndNotifications.measure()
+        imageUpload = try ImageUpload.measure()
         recordings = try HeadlessRecording.names.map { name in
             try HeadlessRecording.measure(Recording.load(named: name), named: name)
         }
@@ -96,6 +98,10 @@ struct HeadlessReport: Encodable {
         print(columns("Bell, notification", build.grid)
               + String(format: "%13.2f %14.3f", build.receiveMiBPerSecond, Double(build.chunkTime.p95Nanoseconds) / 1e3)
               + (build.instructions.map { String(format: "   %llu instructions", $0) } ?? ""))
+        print(columns("Kitty images, read", imageUpload.grid)
+              + String(format: "%13.2f %14.3f", imageUpload.receiveMiBPerSecond,
+                       Double(imageUpload.chunkTime.p95Nanoseconds) / 1e3)
+              + (imageUpload.instructions.map { String(format: "   %llu instructions", $0) } ?? ""))
         for recording in recordings {
             let prefix = columns(recording.name, recording.initialGrid)
             print(prefix + String(format: "%13.2f %14.3f %19d %14.2f %14d %14.3f", recording.receiveMiBPerSecond,

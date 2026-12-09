@@ -114,7 +114,22 @@ struct DrawingTiming: Encodable {
             }
             sessions.append(drawing.timing)
         }
+
+        // Toy's conversation lists its five images, each with its PNG, since the renderer has none yet.
+        let conversation = ImageUpload.conversation(grid), conversationRows = conversation.rows
+        let imageDrawing = try measure("Avatars and a picture", grid) {
+            var builder = RowBuilder()
+            return {
+                let frame = builder.frame(conversationRows, of: conversation, cursorRow: conversation.cursorRow,
+                                          width: width, height: height, metrics: metrics, theme: .dark)
+                return (frame, 0)
+            }
+        }
+        guard imageDrawing.first.images.count == 5, imageDrawing.first.images.allSatisfy({ $0.png != nil }) else {
+            throw BenchmarkError("The conversation at \(grid) must list its five images with their PNGs.")
+        }
         return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing, aheadDrawing.timing] + sessions
+            + [imageDrawing.timing]
     }
 
     /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. A drawer

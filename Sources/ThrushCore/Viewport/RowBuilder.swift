@@ -106,9 +106,14 @@ package struct RowBuilder {
         let drawsAnything: Bool
         let blinks: Bool
         let keepsContrast: Bool
+        /// Whether its placeholders show any image, which `rowImages` lists.
+        let showsImages: Bool
     }
 
     private var built: [Key: Built] = [:]
+    /// The image each image quad of the latest frame's rows shows, with its row's id. Kept apart from `built`, so a
+    /// frame without images copies nothing it must count.
+    private var rowImages: [(row: UInt32, image: UInt32)] = []
     /// Ids wrap after 2³² rows, long after a renderer dropped the buffer of the row that last had one.
     private var nextRow: UInt32 = 0
     private var keys: [GlyphKey] = []
@@ -130,6 +135,8 @@ package struct RowBuilder {
     /// The latest colors text took, and the ink that keeps its contrast there, nil where both are the program's.
     private var latestLegible: (ink: UInt32, paper: UInt32, legible: UInt32?) = (.max, .max, nil)
     private var metrics: GridMetrics?
+    /// The images the latest frame listed, so a frame carries only the PNGs a renderer doesn't have at their size.
+    private var listed: [Viewport.Frame.Image] = []
     private var cursorBlink = CursorBlink()
     /// A copy's selection lights up in its text's color and settles back, which a copy starts.
     package var copyGlow = Viewport.Animation(duration: 0.45)
@@ -165,10 +172,12 @@ package struct RowBuilder {
         cursorBlink.stop()
         fades = false
         built.removeAll()
+        rowImages.removeAll()
         keys.removeAll()
         numbers.removeAll()
         scalarNumbers.removeAll()
         theme = nil
+        listed.removeAll()
     }
 
     /// The frame of `rows` of `terminal` on a canvas `width` × `height` pixels, with every row, the cursor in row
@@ -230,6 +239,7 @@ package struct RowBuilder {
         // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
         let firstDrawn = Viewport.Cell(row: firstRow + drawn.lowerBound, column: 0)
         var firstMatch = max(0, matches.count(startingBefore: firstDrawn) - 1)
+        var images: [UInt32] = [], nextRowImages: [(row: UInt32, image: UInt32)] = []
         for y in drawn {
             let row = rows[y], line = firstRow + y
             let range = selection?.columns(in: line, width: count)
@@ -248,6 +258,12 @@ package struct RowBuilder {
                 next[key] = row
                 if row.drawsAnything { frame.rows.append(Viewport.Frame.Row(id: row.id, top: top, quads: nil)) }
                 frame.blinks = frame.blinks || row.blinks
+                if row.showsImages {
+                    for shown in rowImages where shown.row == row.id {
+                        nextRowImages.append(shown)
+                        if !images.contains(shown.image) { images.append(shown.image) }
+                    }
+                }
                 continue
             }
             var quads = Quads(metrics: metrics)
@@ -282,15 +298,26 @@ package struct RowBuilder {
                 column = span.upperBound + (spills ? 1 : 0)
             }
             if case .prompt(failed: true)? = row.mark { quads.failedCommand() }
+            // A row's images come together after its other quads, which never reach into a placeholder's cell, so a
+            // renderer draws them in one span over their cells' backgrounds.
             let id = nextRow
             nextRow &+= 1
+            if !quads.images.isEmpty {
+                quads.list += quads.images
+                for quad in quads.images {
+                    nextRowImages.append((id, quad.glyph))
+                    if !images.contains(quad.glyph) { images.append(quad.glyph) }
+                }
+            }
             next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks,
-                              keepsContrast: quads.keepsContrast)
+                              keepsContrast: quads.keepsContrast, showsImages: !quads.images.isEmpty)
             if !quads.list.isEmpty { frame.rows.append(Viewport.Frame.Row(id: id, top: top, quads: quads.list)) }
             frame.blinks = frame.blinks || quads.blinks
             frame.rowsBuilt += 1
         }
         built = next
+        rowImages = nextRowImages
+        if !images.isEmpty || !listed.isEmpty { frame.images = list(images, of: terminal, metrics: metrics) }
         // A pending wrap puts the logical cursor just beyond the right margin.
         var x = min(terminal.cursorColumn, columns - 1)
         let drawsCursor = showsCursor && terminal.modes.cursorVisible && drawn.contains(cursorRow)
@@ -448,6 +475,29 @@ package struct RowBuilder {
         return frame
     }
 
+    /// The images with `ids` that `terminal` holds, each fitted to its box, with the PNGs the latest frame didn't
+    /// list at the same version and size. Out of line, so a frame without images retires no more instructions.
+    @inline(never)
+    private mutating func list(_ ids: [UInt32], of terminal: Terminal, metrics: GridMetrics) -> [Viewport.Frame.Image] {
+        var images: [Viewport.Frame.Image] = []
+        for id in ids {
+            guard let image = terminal.image(id) else { continue }
+            let box = (width: Int((Double(image.columns) * metrics.advancePixels).rounded()),
+                       height: image.rows * metrics.rowHeightPixels)
+            let scale = min(Double(box.width) / Double(image.width), Double(box.height) / Double(image.height))
+            let width = min(box.width, max(1, Int((Double(image.width) * scale).rounded())))
+            let height = min(box.height, max(1, Int((Double(image.height) * scale).rounded())))
+            let known = listed.contains {
+                $0.id == id && $0.version == image.version && $0.width == width && $0.height == height
+            }
+            images.append(Viewport.Frame.Image(id: id, version: image.version, x: (box.width - width) / 2,
+                                               y: (box.height - height) / 2, width: width, height: height,
+                                               png: known ? nil : image.png))
+        }
+        listed = images
+        return images
+    }
+
     /// When the picture next changes on its own after `time`: at once while an animation plays or during a fade of
     /// the latest frame's blinking text, otherwise at its next fade or the cursor's next switch. It's nil when
     /// nothing plays or blinks.
@@ -546,12 +596,16 @@ package struct RowBuilder {
         guard !style.invisible, link != .lifted else { return }
         // The cell being edited stays legible, so the cursor holds its glyph steady.
         let effects = (style.dim ? Effect.dim : 0) | (style.blink && !underCursor ? Effect.blink : 0)
-        if let glyph = glyph(cell, of: row, column: column, width: Int(width), spills: spills, style: style) {
+        if let glyph = glyph(cell, of: row, column: column, width: Int(width), spills: spills, style: style, ink: ink,
+                             to: &quads) {
             let reach = spills && !underCursor ? metrics.x(column + columns + 1) - x : width
             // One tile pixel per device pixel, even when cumulative snapping leaves this cell a pixel narrower
             // than its tile.
             quads.append(Quad(x: x, y: 0, width: min(reach, Float(keys[Int(glyph)].width(in: metrics))), height: height,
                               paint: ink, material: Material.glyph, effects: effects, glyph: glyph))
+        } else if cell.scalar == Placeholder.scalar {
+            // The image takes the placeholder's cell, so its lines draw nothing.
+            return
         }
         let line = metrics.decorations
         switch engaged ? .single : style.underline {
@@ -597,12 +651,19 @@ package struct RowBuilder {
         return legible
     }
 
-    /// The number of the glyph a cell `width` pixels wide shows, or nil when it shows none.
+    /// The number of the glyph a cell `width` pixels wide shows, or nil when it shows none. An image's placeholder
+    /// shows its part of the image in `quads` instead, which a selection, whose text takes its own `ink`, dims. Only
+    /// clusters and text that misses the cache reach a placeholder's test, and placeholders never join the cache, so
+    /// other text pays nothing for images.
     private mutating func glyph(_ cell: Terminal.StoredCell, of row: Terminal.Row, column: Int, width: Int,
-                                spills: Bool, style: Terminal.Style) -> UInt32? {
+                                spills: Bool, style: Terminal.Style, ink: UInt32, to quads: inout Quads) -> UInt32? {
         let scalar = cell.scalar, columns = max(1, cell.width), room = columns + (spills ? 1 : 0)
         guard scalar != 0 else { return nil }
         if !row.clusters.isEmpty, let text = row.clusters[column] {
+            guard scalar != Placeholder.scalar else {
+                quads.show(row, column: column, effects: ink == Paint.selectionForeground ? Effect.dim : 0)
+                return nil
+            }
             return number(.text(text, columns: columns, room: room, bold: style.bold, italic: style.italic))
         }
         guard scalar != 0x20 else { return nil }
@@ -612,6 +673,10 @@ package struct RowBuilder {
         let key = UInt64(scalar) | (box ? UInt64(width) << 32
             : UInt64(columns) << 21 | (style.bold ? 1 << 23 : 0) | (style.italic ? 1 << 24 : 0) | (spills ? 1 << 25 : 0))
         if let number = scalarNumbers[key] { return number }
+        guard scalar != Placeholder.scalar else {
+            quads.show(row, column: column, effects: ink == Paint.selectionForeground ? Effect.dim : 0)
+            return nil
+        }
         let character = Unicode.Scalar(scalar)!
         let number = UInt32(keys.count)
         keys.append(box ? .box(character, width: width)
@@ -635,6 +700,38 @@ package struct RowBuilder {
         var list: [Quad] = []
         var blinks = false
         var keepsContrast = false
+        /// The quads of the images the row's placeholders show, which go after its other quads, and the latest
+        /// placeholder with its column, from which the next may take what its marks leave out.
+        var images: [Quad] = []
+        private var latest: (column: Int, placeholder: Placeholder)?
+
+        /// The placeholder in the cell just before `column`, if it holds one.
+        private func placeholder(before column: Int) -> Placeholder? {
+            latest?.column == column - 1 ? latest?.placeholder : nil
+        }
+
+        /// The part of its image that the placeholder in `column` of `row` shows. It joins the quad of the cell before
+        /// when that shows the same image's row, its column just before and the same `effects`. Out of line, so the
+        /// two paths that reach it stay small.
+        @inline(never)
+        mutating func show(_ row: Terminal.Row, column: Int, effects: UInt32) {
+            let left = placeholder(before: column)
+            let style = row.style(of: row.stored(at: column), at: column)
+            let placeholder = Placeholder(row.clusters[column], style: style, after: left)
+            latest = (column, placeholder)
+            guard placeholder.image != 0 else { return }
+            let x = metrics.x(column), right = metrics.x(column + 1)
+            if let left, let last = images.last, left.image == placeholder.image, left.row == placeholder.row,
+               left.column + 1 == placeholder.column, last.effects == effects, last.x + last.width == x {
+                images[images.count - 1].width = right - last.x
+                return
+            }
+            let across = Int(x - metrics.x(column - placeholder.column))
+            let down = placeholder.row * metrics.rowHeightPixels
+            images.append(Quad(x: x, y: 0, width: right - x, height: Float(metrics.rowHeightPixels),
+                               paint: UInt32(min(down, 0xffff)) << 16 | UInt32(min(across, 0xffff)),
+                               material: Material.image, effects: effects, glyph: placeholder.image))
+        }
 
         mutating func append(_ quad: Quad) {
             if quad.effects & Effect.blink != 0 { blinks = true }

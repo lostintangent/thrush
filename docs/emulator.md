@@ -47,6 +47,7 @@ Besides the screen, the terminal keeps what a program sets about itself and its 
 - the program's title, working directory and progress
 - whether a shell's command is running, between the [command marks](#the-screen) that start and end it, and whether its prompt still holds its mark for its end
 - text a program copied with OSC 52, until the app takes it
+- the [images](#images) a program sent, in the buffer that showed when they arrived, and the upload still arriving
 - the bells, notifications and command starts and ends of the last write, which the next starts over, since they're events for the app rather than state
 
 ### The parser
@@ -59,7 +60,7 @@ The parser holds a function's arguments until the next token: the `parameters` o
 
 ### Control functions
 
-[ControlFunctions.swift](../Sources/ThrushCore/Functions/ControlFunctions.swift) names every function Thrush supports, in the five families the standards define: C0 controls such as line feed, escape sequences, control sequences (CSI), operating system commands (OSC) and device control strings (DCS). `perform` switches on the family and then on the function, with one case for each, so the dispatch reads like the spec. Anything absent there is unsupported, and the harness says so.
+[ControlFunctions.swift](../Sources/ThrushCore/Functions/ControlFunctions.swift) names every function Thrush supports, in the six families the standards define: C0 controls such as line feed, escape sequences, control sequences (CSI), operating system commands (OSC), device control strings (DCS) and application program commands (APC), which carry kitty's [images](#images). `perform` switches on the family and then on the function, with one case for each, so the dispatch reads like the spec. Anything absent there is unsupported, and the harness says so.
 
 A case reads its arguments from the parser and is written in the screen's five operations, a change to the terminal's state, or both. CUF, which moves the cursor right, is one line: `screen.move(toRow: screen.row, column: screen.column + parameter(0, default: 1))`. SGR, which sets the pen, is the one function `write` performs itself, since it never touches the screen. The cases live in Terminal.swift, and [Functions/](../Sources/ThrushCore/Functions) holds the state they set, such as the pen, character sets, links and colors.
 
@@ -163,6 +164,7 @@ Some states have no sequence of their own, so `Terminal.ReplayWriter` finds a wa
 - A command mark is set again with OSC 133 just before its row draws. Whether a command failed comes from a command that starts and ends on its prompt's row, with status 1 for one that did. At the last mark, the client's command catches up with this terminal's. Where the command line starts is set again with B after the screen draws, on the row below when the prompt ended at the last column. One whose prompt was erased while it ran ends there without a status, so no prompt takes its end, and a command still running starts again.
 - A cluster's whole text is written, so it joins again. Two cells a function kept apart, such as 🇯 and 🇵 printed with a color change between, would join if printed side by side, so the writer breaks the run of text before any cell that `joinsPrevious(at:)` says would join.
 - No control moves the cursor to a pending wrap, so the writer prints the character before it again. Over a blank it prints an `x` and erases it in the blank's style, or prints the `x` on the alternate buffer and switches back, since the cursor keeps its place and the alternate buffer is discarded.
+- Each buffer's [images](#images) go just before its rows, oldest first, in chunks with `q=2`, so the client's terminal holds the same images in the same order and answers nothing. An upload still arriving goes after the screen, as far as it got.
 - It ends with the control or character the last read left unfinished, which the parser keeps, so the next live byte completes it.
 
 The writer also tracks the pen its bytes have set so far, so neighboring cells in one style need no SGR between them.
@@ -201,6 +203,39 @@ In the code, plain text stays on the fast path. Decoding marks a regional indica
 
 The conformance cases that print emoji sequences play on a reference that loads its graphemes addon, as [the harness](../Tests/Fixtures/reference/conformance/README.md) explains. The `claude-emoji` recording has Claude Code pad a Markdown table of emoji by string-width, so a width Thrush gets wrong shows as a broken border.
 
+## Images
+
+A program shows an image with [kitty's graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) through its Unicode placeholders, as toy shows avatars and pictures. The image travels once, and then text shows it:
+
+```
+ESC _ G a=T,U=1,f=100,q=2,i=42,c=4,r=2,m=1 ; ‹PNG in base64, 4,096 bytes› ESC \
+ESC _ G m=0 ; ‹the rest› ESC \
+ESC [ 38;2;0;0;42 m   U+10EEEE U+0305 U+0305   U+10EEEE U+0305 U+030D   …
+```
+
+The commands send image 42, a PNG, in chunks, and give it a box 4 columns wide and 2 rows tall. Each cell of the box is then a *placeholder*, U+10EEEE, whose foreground names the image, 42 in a direct color or an indexed one, and whose two combining marks name its row and column in the box. The marks come from kitty's list of 297, so a box is up to 297 cells on a side, and a third mark gives the id's high byte. A placeholder may leave marks out and take them from the placeholder to its left, by the spec's three rules.
+
+To the screen a placeholder is text. It's one column wide, its marks join it as a cluster, and it scrolls, wraps, reflows, erases and replays like any character, so a program that knows nothing of images, such as tmux or Vim, moves a picture by moving its text. Only the viewport reads it as part of an image, and copying, find and VoiceOver read it as a space.
+
+**Commands.** The parser keeps an APC's payload when it starts with `G`, within the limit every string has, and ignores any other. The terminal performs four commands.
+
+| Command | What Thrush does |
+| --- | --- |
+| `a=T,U=1,f=100,t=d` with `i`, `c` and `r` | Takes a PNG in the command, or in chunks while `m=1`, and gives it its box. An id sent again replaces its image. |
+| `a=d,d=i` or `d=I` with `i` | Deletes the image, and ends an upload still arriving. |
+| `a=q` with `t=d` | Answers whether the image would load, and keeps nothing. A PNG that `T` would take hears OK. Raw pixels, such as the one pixel of RGB the spec's own probe sends, hear `EINVAL`, so a program that would send them keeps drawing its own way. |
+| `a=q` with `e=T` | The feature query. It answers with `e=T` and each key it asks about that Thrush supports for `T`, which are `U=1`, `f=100`, `c` and `r`, and leaves an upload arriving. |
+
+An answer carries the command's `i`, as `ESC _ G i=42 ; OK ESC \` or an error such as `ENOSPC:`. `q=1` quiets the OK and `q=2` the errors too, and a command without `i` hears nothing. Everything else answers `EINVAL`: placing an image at the cursor rather than with placeholders, which kitty's `icat` and Yazi do, placement ids, animation, relative placements, files, shared memory, compression and raw pixels. Thrush takes no Sixel or iTerm2 images either. Until every view draws images, the terminal keeps its answers to itself and leaves `CSI 16 t`, which asks for the cell's size in pixels, unanswered, so a program that probes keeps drawing its own way.
+
+**What the terminal keeps.** It keeps each image's PNG, its box and its width and height from the PNG's header, and never decodes it, so a server holds only what it was sent. Each buffer keeps the images that arrived while it showed, as it keeps its cells, so the alternate buffer's go when a program leaves it and RIS drops them all. Erasing text leaves images alone, as the spec says.
+
+A terminal holds up to 64 MiB of images, counted as kitty and Ghostty count, in decoded pixels, width × height × 4, which is what the views' textures cost. That's at least two full-window Retina images or a thousand 128 × 128 avatars, and twice the 32 MiB toy keeps to, so toy's own deletes always come first. It also holds at most 32 MiB of PNG bytes, which keeps a replay carrying every image, about 43 MiB in base64, inside the protocol's 64 MiB. An image that takes the terminal past either drops the others, oldest sent first, until it fits. An image past either alone, or over 10,000 pixels on a side, is refused with `ENOSPC`. Only the bytes decide what goes, so a server and its client drop the same images.
+
+**Drawing.** `RowBuilder` reads each row's placeholders into one quad for each run of cells in a row of an image, and each frame lists the images its rows show, as [rendering](rendering.md#images) describes.
+
+The reference draws no images and ignores APC, so the tests for images take their bytes from kitty's spec and from toy.
+
 ## Choices beyond the reference
 
 The programs Thrush serves define what each byte should do, and a pinned reference emulator is an independent witness. The conformance harness feeds it and Thrush the same bytes and lists every difference with its reason. A difference is a reference defect when the reference is wrong, such as a crash, a dropped character or state a replay can't rebuild, and a known gap when no workflow needs the behavior yet, such as X10 mouse reports.
@@ -211,6 +246,7 @@ Where a workflow needs something the reference doesn't do, Thrush does what the 
 - **A program can follow the app between dark and light.** A program that sets mode 2031 hears `CSI ? 997 ; 1 n` when the app's theme turns dark and `CSI ? 997 ; 2 n` when it turns light, and DECDSR 996 asks for the current one, as Contour's [color palette update notifications](https://github.com/contour-terminal/contour/blob/master/docs/vt-extensions/color-palette-update-notifications.md) define. The theme's background decides, dark when white text contrasts with it more than black does, and colors the program set never count. Where the spec is silent, Thrush does what [Ghostty](https://github.com/ghostty-org/ghostty/blob/69023b81/src/terminal/Terminal.zig) does: setting the mode sends nothing, DECRQM reports it, DECSTR keeps it and RIS clears it. A headless terminal has no theme, so it leaves DECDSR 996 unanswered.
 - **A program can copy to the device's pasteboard.** OSC 52 copies text, so a yank in Neovim, Helix or tmux reaches the device in the user's hands, even when the program runs on another machine. Every selection a program names copies to the one pasteboard. A read with `?` goes unanswered, so a program can't see what the user copied elsewhere, and a copy is capped near 7.5 MB. XTGETTCAP answers only Ms, the capability that says how to copy, so a program that asks first, as Neovim does, learns it may. Every other name goes unanswered, so no reply carries a program's text back to it as input.
 - **A program can tell it's in Thrush.** DA2 answers as xterm does, so programs that read it keep working, and XTVERSION, `CSI > q`, answers `DCS > | Thrush ST`, the name alone, so a program such as `toy` knows it can post notifications with OSC 777.
+- **A program can show images.** kitty's Unicode placeholders show a PNG in the cells a program prints, which the reference ignores, as [Images](#images) describes.
 - **A program can tell Shift-Enter from Enter.** Legacy encoding sends both as a carriage return, so Claude Code and Codex ask for the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which Thrush supports with flags 1 and 4. Flag 1 reports Escape and every chord legacy encoding can't tell apart as `CSI code ; modifiers u`, so Shift-Enter sends `CSI 13 ; 2 u`. Flag 4 adds the shifted key, so Control-Shift-A sends `CSI 97 : 65 ; 6 u`. Other keys keep their usual bytes, except that the cursor keys ignore application mode. Each buffer keeps its own stack of up to eight pushes, which a replay hands on whole, and `CSI ? u` reports the flags Thrush applies. DECSTR and RIS empty both stacks, so a program that resets the terminal as it exits leaves keys reported the usual way.
 
 ## Where the speed lives
@@ -240,6 +276,7 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | A whole header is lent from the chunk, not copied | `Parameters.lend`, read by `perform`'s `parameter` and `write`'s SGR case | sgr +4.3% |
 | A whole sequence's parameter bytes are found as one run, by a scan kept out of line | `Parser.endOfParameters`, used by `readWholeSequence` | sgr +3.8%, cursor +2.1%, codex +2.1% if inlined |
 | String payloads are read as runs | the string states in `Parser.readSequence` | codex +22.8% |
+| Base64 decodes inline in each caller | `Base64.decode`, for OSC 52 and images | a 10 MB copy +3.1% out of line |
 | SGR applies its operands as it reads them, in order | `Style.applySGR`, one reader kept out of line | sgr +41%, codex +21.5%, vim +17%, sgr +8% if inlined |
 | Each family's functions are performed by their own small function | `perform`'s family switch | scroll +10.3%, region +6.1%, ascii +5.1% |
 | C0's `perform` stays small enough to inline into `write`, with tabs and backspace kept out of line | `Terminal.tab` and `Terminal.backspace` | scroll +8.9%, region +3.4%, ascii +2% in cycles if tabs inline, scroll +1.4% if backspace does |

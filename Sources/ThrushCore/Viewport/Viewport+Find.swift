@@ -160,9 +160,9 @@ extension [Selection] {
 
 extension Terminal {
     /// Appends the matches of `query`'s scalars that start at or after `start`, reading each line from `start`'s
-    /// row to the end of the content as a copy does. A blank cell reads as a space, a wide cell's second column adds
-    /// nothing and a cluster adds each of its scalars. A match starts and ends on cell boundaries, and the scan
-    /// resumes after it, so matches never overlap.
+    /// row to the end of the content as a copy does. A blank cell and an image's placeholder read as a space, a wide
+    /// cell's second column adds nothing and a cluster adds each of its scalars. A match starts and ends on cell
+    /// boundaries, and the scan resumes after it, so matches never overlap.
     func appendMatches(of query: [UInt32], foldingCase: Bool, from start: Viewport.Cell,
                        to matches: inout [Selection]) {
         // Each scalar of a line, and its cell: the cell's row in the line shifted left by 16, then its column
@@ -186,9 +186,13 @@ extension Terminal {
                     }
                     let cell = shown.stored(at: column)
                     if column == cluster {
-                        Viewport.appendScalars(of: shown.clusters[column]!, foldingCase: foldingCase, to: &text)
+                        if cell.scalar == Placeholder.scalar {
+                            text.append(0x20)
+                        } else {
+                            Viewport.appendScalars(of: shown.clusters[column]!, foldingCase: foldingCase, to: &text)
+                        }
                     } else {
-                        let scalar = cell.scalar == 0 ? 0x20 : cell.scalar
+                        let scalar = cell.scalar == 0 || cell.scalar == Placeholder.scalar ? 0x20 : cell.scalar
                         text.append(foldingCase ? Viewport.fold(scalar) : scalar)
                     }
                     let at = place | UInt32(column) << 1 | (cell.width == 2 ? 1 : 0)

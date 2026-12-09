@@ -115,8 +115,8 @@ extension Viewport {
             }
             var column = run.columns.lowerBound
             while column < run.columns.upperBound {
-                let cell = row[column]
-                text.append(cell.text(spoken: true))
+                let cell = row.text(at: column, spoken: true)
+                text.append(cell.text)
                 column += max(1, cell.width)
             }
         }

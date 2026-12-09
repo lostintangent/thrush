@@ -1,4 +1,4 @@
-/// A control function by name, in the five families the standards define. Each family pairs every
+/// A control function by name, in the six families the standards define. Each family pairs every
 /// function Thrush performs with its wire bytes, and the parser names a function by looking those up.
 enum ControlFunction: Equatable {
     enum C0: UInt8 {
@@ -210,6 +210,12 @@ enum ControlFunction: Equatable {
         case requestCapabilities = 0x2b71
     }
 
+    /// Application program commands, named by their first byte.
+    enum APC: UInt8 {
+        /// Kitty's graphics protocol, APC G, sends, deletes and asks about images.
+        case graphics = 0x47
+    }
+
     case c0(C0)
     /// An escape function, including IND, NEL and HTS sent as C1 controls.
     case escape(Escape)
@@ -221,6 +227,8 @@ enum ControlFunction: Equatable {
     case osc(OSC)
     /// Reads the parser's payload.
     case dcs(DCS)
+    /// Reads the parser's payload.
+    case apc(APC)
     /// Performs nothing, and still ends the text run.
     case unsupported
 

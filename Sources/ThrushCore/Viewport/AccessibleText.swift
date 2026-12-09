@@ -50,10 +50,10 @@ package struct AccessibleText {
                 let end = box.terminal.textEnd(in: index)
                 var column = 0
                 while column < end {
-                    let cell = row[column]
+                    let cell = row.text(at: column, spoken: true)
                     let span = min(max(1, cell.width), columns - column)
                     let lower = units.count
-                    units.append(contentsOf: cell.text(spoken: true).utf16)
+                    units.append(contentsOf: cell.text.utf16)
                     cells.append(contentsOf: repeatElement(lower..<units.count, count: span))
                     column += span
                 }

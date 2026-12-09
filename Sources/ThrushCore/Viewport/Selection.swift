@@ -80,8 +80,8 @@ extension Terminal {
             var column = columns.lowerBound
             let limit = min(columns.upperBound, textEnd(in: y))
             while column < limit {
-                let cell = row[column]
-                result.append(cell.text(spoken: spoken))
+                let cell = row.text(at: column, spoken: spoken)
+                result.append(cell.text)
                 column += max(1, cell.width)
             }
         }
@@ -156,11 +156,15 @@ extension Unicode.Scalar {
     }
 }
 
-extension Terminal.Cell {
-    /// The cell's copied or spoken text, where an empty cell reads as a space. Spoken concealed text reads as
-    /// one space per UTF-16 unit, so spoken and copied text share every range.
-    package func text(spoken: Bool) -> String {
-        if text.isEmpty { return " " }
-        return spoken && style.invisible ? String(repeating: " ", count: text.utf16.count) : text
+extension Terminal.Row {
+    /// The copied or spoken text of the cell at `column`, and the columns it covers. An empty cell and an image's
+    /// placeholder read as a space. Spoken concealed text reads as one space per UTF-16 unit, so spoken and copied
+    /// text share every range.
+    func text(at column: Int, spoken: Bool) -> (text: String, width: Int) {
+        let cell = stored(at: column)
+        guard cell.scalar != 0, cell.scalar != Placeholder.scalar else { return (" ", cell.width) }
+        let text = clusters[column] ?? String(Unicode.Scalar(cell.scalar)!)
+        guard spoken, style(of: cell, at: column).invisible else { return (text, cell.width) }
+        return (String(repeating: " ", count: text.utf16.count), cell.width)
     }
 }

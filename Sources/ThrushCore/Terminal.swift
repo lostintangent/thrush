@@ -154,6 +154,8 @@ public struct Terminal: Sendable {
     /// before the write can end first. Each write starts over.
     package private(set) var commandEvents: [CommandEvent] = []
     private(set) var screen: Screen
+    /// The images each buffer keeps for its placeholders, and one still arriving.
+    private(set) var images = Images()
     private(set) var pen = Style()
     private(set) var characterSets = CharacterSets()
     /// Advances with every change a view would show, so a view that has drawn one generation can skip it.
@@ -295,6 +297,7 @@ public struct Terminal: Sendable {
     package consuming func snapshot() -> Terminal {
         parser.returnToGround()
         screen.keepForReading()
+        images.keepForReading()
         return consume self
     }
 
@@ -333,6 +336,9 @@ public struct Terminal: Sendable {
 
     /// The link a cell's text belongs to.
     package func link(for style: Style) -> Link? { screen.links[style.link] }
+
+    /// The image with `id` in the buffer that shows, which its placeholders draw.
+    package func image(_ id: UInt32) -> Image? { images.image(id, alternate: screen.isAlternate) }
 
     /// Text prints in runs only when each character lands in the next cell as itself. Insert mode,
     /// disabled autowrap and a character set other than ASCII print one character at a time.
@@ -382,6 +388,7 @@ public struct Terminal: Sendable {
         case .csi(let function): perform(function, in: chunk, reply: &reply)
         case .osc(let function): perform(function, reply: &reply)
         case .dcs(let function): perform(function, reply: &reply)
+        case .apc(let function): perform(function, reply: &reply)
         case .unsupported: break
         }
         followsText = false
@@ -654,6 +661,18 @@ public struct Terminal: Sendable {
         }
     }
 
+    /// Reads the parser's payload. Every view draws images before a program hears that it can send them, so it
+    /// hears nothing yet. The images only say whether one came or went, since lending them `generation` would have
+    /// the write loop this inlines into reach it through its address, a load more for each line.
+    private mutating func perform(_ function: ControlFunction.APC, reply: inout [UInt8]) {
+        switch function {
+        case .graphics:
+            var changed = false
+            _ = images.perform(parser.payload.bytes, alternate: screen.isAlternate, changed: &changed)
+            if changed { generation &+= 1 }
+        }
+    }
+
     // The functions longer than a line, each written in the screen's five operations.
 
     /// The rows CUP and VPA count from. Origin mode counts from the top margin.
@@ -895,16 +914,23 @@ public struct Terminal: Sendable {
         screen.emptyKeyboards()
     }
 
-    /// RIS also resets mouse reporting and starts both screens over, without history. It keeps the title, the
-    /// working directory and the colors, including those the program set, which are all still true. It ends the
+    /// RIS also resets mouse reporting and starts both screens over, without history or images. It keeps the title,
+    /// the working directory and the colors, including those the program set, which are all still true. It ends the
     /// progress, since a program that resets has stopped the task, and one still working sends it again. A command
     /// still running runs on, and since the reset erased its prompt, its end marks none.
     private mutating func fullReset() {
         resetModes()
         screen.reset()
+        images = Images()
         progress = nil
         promptMarked = false
         commandLine = nil
+    }
+
+    /// Shows the alternate buffer or the normal one. The alternate buffer's images go with its cells.
+    private mutating func setAlternate(_ enabled: Bool) {
+        if !enabled, screen.isAlternate { images.leaveAlternate() }
+        screen.setAlternate(enabled, pen: pen)
     }
 
     /// Both resets return the modes, the pen and the character sets to their defaults, except LNM and the
@@ -1026,13 +1052,13 @@ public struct Terminal: Sendable {
         case .alternateScreen:
             // Leaving restores the normal screen's saved cursor even when the alternate screen wasn't active.
             if enabled { saveCursor() }
-            screen.setAlternate(enabled, pen: pen)
+            setAlternate(enabled)
             if !enabled { restoreCursor() }
             generation &+= 1
         case .alternateScreenOnly, .alternateScreenClearing:
             // Each screen keeps its own region, and origin mode moves the cursor into the new one,
             // keeping a pending wrap.
-            screen.setAlternate(enabled, pen: pen)
+            setAlternate(enabled)
             screen.move(toRow: confined(screen.row))
             generation &+= 1
         case .bracketedPaste: modes.bracketedPaste = enabled
