@@ -14,15 +14,18 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// When a displaced terminal's primary button came down, which may reclaim its client as a click.
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
-    /// The scroll view that scrolls history, built and placed in the window when a scroll first needs it. A scroll view
-    /// lays out macOS's scroll edge effects as it joins a window or leaves it, and AppKit lays out every scroll view in
-    /// a window as the window resizes, so a terminal that hasn't scrolled since it showed keeps none there.
+    /// The scroll view that scrolls history, built and placed in the window when a scroll first needs it, or as the
+    /// terminal shows under a title bar that draws its background. A scroll view lays out macOS's scroll edge effects
+    /// as it joins a window or leaves it, and AppKit lays out every scroll view in a window as the window resizes, so
+    /// elsewhere a terminal that hasn't scrolled since it showed keeps none there.
     private var history: MacHistoryScrollView?
     /// Whether the terminal holds its size while hidden, as a hidden tab's does. Its history scroll view then leaves
     /// the window once the frame that hides it shows, as `frameShown()` hears, keeping its position for the next
     /// scroll. Each one's scroll edge effect lays out in a pass of its own as the window resizes, even a hidden one
     /// whose size holds, so without that a resize's work grows with the window's hidden tabs.
-    var holdsHistoryLayout = false
+    var holdsHistoryLayout = false {
+        didSet { placeHistoryUnderTitleBar() }
+    }
     /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
     private var latest: MacLatestControl?
     private var findBar: MacFindBar?
@@ -118,6 +121,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         NotificationCenter.default.addObserver(self, selector: #selector(takeUnclaimedKeyboard),
                                                name: NSWindow.didBecomeKeyNotification, object: window)
         takeUnclaimedKeyboard()
+        placeHistoryUnderTitleBar()
     }
 
     /// The terminal takes the keyboard as its window opens or becomes key while no view in it holds the keyboard, as
@@ -1041,17 +1045,34 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         latest?.isHidden = viewport.isAtLatest
     }
 
-    /// Whether the history scroll view waits for a frame to show before it leaves the window.
-    var placesHistoryOnceShown: Bool { holdsHistoryLayout && history?.superview != nil }
+    /// Whether the window's title bar draws a background of its own over the content beneath it, as a full-size content
+    /// window's does unless its title bar appears transparent. macOS takes that background away only while a scroll
+    /// view's top meets the title bar, so without one a terminal's canvas shows gray beneath the toolbar.
+    private var titleBarDrawsBackground: Bool {
+        guard let window else { return false }
+        return window.styleMask.isSuperset(of: [.titled, .fullSizeContentView]) && !window.titlebarAppearsTransparent
+    }
 
-    /// A frame of the terminal showed, the clear pixel as it hides, so its history scroll view leaves the window while
-    /// it holds its size. The frame that hides it doesn't wait for that layout.
+    /// A shown terminal under a title bar that draws its background keeps its history scroll view in the window, from
+    /// before the window's next frame shows.
+    private func placeHistoryUnderTitleBar() {
+        if !holdsHistoryLayout, titleBarDrawsBackground { placedHistory() }
+    }
+
+    /// Whether the history scroll view waits for a frame to show before it leaves the window, or before it joins a
+    /// window whose title bar began drawing its background after the terminal joined it.
+    var placesHistoryOnceShown: Bool {
+        holdsHistoryLayout ? history?.superview != nil : history?.superview == nil && titleBarDrawsBackground
+    }
+
+    /// A frame of the terminal showed. The clear pixel that hides it takes its history scroll view out of the window
+    /// while it holds its size, and the frame that hides it doesn't wait for that layout.
     func frameShown() {
-        if let history, holdsHistoryLayout { history.removeFromSuperview() }
+        if holdsHistoryLayout { history?.removeFromSuperview() } else { placeHistoryUnderTitleBar() }
     }
 
     /// The history scroll view in the window, for a scroll that needs it.
-    private func placedHistory() -> MacHistoryScrollView {
+    @discardableResult private func placedHistory() -> MacHistoryScrollView {
         guard let history else { return addHistory() }
         place(history)
         return history

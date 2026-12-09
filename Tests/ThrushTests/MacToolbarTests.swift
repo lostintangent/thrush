@@ -144,8 +144,72 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     #expect(terminal() == split.frame && toolbarCover.frame.height == 0)
 }
 
+/// Whether the toolbar's empty trailing half shows the color of the canvas beneath it, as the window draws offscreen.
+@MainActor private func toolbarShowsTheCanvas(in window: NSWindow) throws -> Bool {
+    let frame = try #require(window.contentView?.superview)
+    frame.layoutSubtreeIfNeeded()
+    let image = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+    frame.cacheDisplay(in: frame.bounds, to: image)
+    let scale = CGFloat(image.pixelsWide) / frame.bounds.width
+    func color(atHeight y: CGFloat) throws -> NSColor {
+        let pixel = image.colorAt(x: Int(frame.bounds.width * 0.75 * scale), y: Int((frame.bounds.maxY - y) * scale))
+        return try #require(pixel?.usingColorSpace(.sRGB))
+    }
+    let toolbar = try color(atHeight: (frame.bounds.maxY + window.contentLayoutRect.maxY) / 2)
+    let canvas = try color(atHeight: 8)
+    return [\NSColor.redComponent, \.greenComponent, \.blueComponent].allSatisfy {
+        abs(toolbar[keyPath: $0] - canvas[keyPath: $0]) < 0.02
+    }
+}
+
+/// A full-size content window's title bar draws a background of its own over the content beneath it unless it appears
+/// transparent, and macOS takes that background away only while a scroll view's top meets the title bar. A terminal
+/// that shows there keeps its history scroll view in the window, so its canvas shows beneath the toolbar from the
+/// start, before any scroll, and again at once as a terminal that held its size shows.
+@MainActor @Test(arguments: [true, false]) func macCanvasShowsBeneathAnOpaqueTitleBarBeforeAnyScroll(swiftUI: Bool) throws {
+    _ = NSApplication.shared
+    var theme = TerminalTheme.dark
+    theme.palette = .init(foreground: theme.palette.foreground, background: .init(red: 0xc8, green: 0x3c, blue: 0x28),
+                          ansi: theme.palette.ansi)
+    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 670, height: 470),
+                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.toolbarStyle = .unifiedCompact
+    defer { window.close() }
+    let metalView = TerminalMetalView(frame: .zero)
+    if swiftUI {
+        let client = TerminalClient { _ in throw URLError(.cannotConnectToHost) }
+        let hosting = NSHostingView(rootView: NavigationStack {
+            TerminalView(client, theme: theme)
+                .environment(\.terminalProbe, .init(metalView: metalView, isVisible: true))
+                .navigationTitle("Terminal")
+                .toolbar { ToolbarSpacer(.flexible) }
+        })
+        hosting.sceneBridgingOptions = [.toolbars, .title]
+        hosting.sizingOptions = []
+        window.contentView = hosting
+    } else {
+        window.toolbar = NSToolbar(identifier: "Shell")
+        metalView.theme = theme
+        window.contentView = CanvasView(metalView: metalView)
+    }
+    window.contentView?.layoutSubtreeIfNeeded()
+    let canvas = try #require(metalView.superview as? CanvasView)
+    try #require(window.toolbar?.isVisible == true && canvas.convert(canvas.bounds, to: nil) == window.contentView?.frame)
+    #expect(try toolbarShowsTheCanvas(in: window))
+
+    canvas.holdsTerminalSize = true
+    metalView.macInput.frameShown()
+    #expect(try !toolbarShowsTheCanvas(in: window))
+    canvas.holdsTerminalSize = false
+    #expect(try toolbarShowsTheCanvas(in: window))
+}
+
 /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass of
-/// its own, even one whose size holds. A terminal's history joins the window only when a scroll needs it, and a hidden
+/// its own, even one whose size holds. Under a transparent title bar, as in a window that draws its own, a terminal's
+/// history joins the window only when a scroll needs it, and a hidden
 /// terminal's leaves once the frame that hides it shows, so neither a resize nor the frames that show or hide a tab
 /// lay it out, and the next scroll finds it where the reader left it.
 /// VoiceOver skips the hidden terminal, whose parent no longer lists it.
@@ -155,6 +219,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
                           styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    window.titlebarAppearsTransparent = true
     let metalView = TerminalMetalView(frame: .zero)
     let canvas = CanvasView(metalView: metalView)
     window.contentView = canvas
