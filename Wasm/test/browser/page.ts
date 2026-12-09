@@ -1,7 +1,6 @@
 // Draws program captures at each checkpoint in this browser, in both default themes, then find's pop and a copy's
-// glow part way through, and compares each frame
-// pixel by pixel with the Mac view's, or with another browser's drawn the same way. run.ts serves this page and
-// calls `compare`.
+// glow part way through, a failed command and an image, and compares each frame pixel by pixel with the Mac view's,
+// or with another browser's drawn the same way. run.ts serves this page and calls `compare`.
 
 import { css, type Font, macFont } from "../../src/view/font.ts";
 import { Renderer } from "../../src/view/renderer.ts";
@@ -87,12 +86,15 @@ window.compare = async (share, comparison) => {
     return frames;
 };
 
-/** A view of a new terminal on a new canvas, laid out at 2×, and how it takes a default theme. */
-function open(core: ViewExports, columns: number, rows: number, font: Font) {
+/**
+ * A view of a new terminal on a new canvas, laid out at 2×, and how it takes a default theme. It calls `redraw` when
+ * it must draw again, as once an image decodes.
+ */
+function open(core: ViewExports, columns: number, rows: number, font: Font, redraw = () => {}) {
     const handle = core.thrush_new(columns, rows, 1000);
     const canvas = document.createElement("canvas");
     document.body.append(canvas);
-    const renderer = new Renderer(core, handle, canvas, font, () => {});
+    const renderer = new Renderer(core, handle, canvas, font, redraw);
     const fit = () => {
         // The first layout finds the grid's canvas, and the second lays the view out on it.
         const { width, height } = renderer.layout(0, 0, 2);
@@ -173,7 +175,8 @@ async function draw(
 /**
  * Draws find's pop on the bottom row four refreshes of a 60 Hz display in, then a copy's glow over the match find
  * selects as it ends, at the moments the Mac's references show them, in each default theme on a view of its own.
- * Then a failed command's part of the command bar, on another. Returns nothing once WebGL loses the context.
+ * Then a failed command's part of the command bar, on another, and an image beside text once it decodes, on
+ * another, sent as the PNG the Mac's references showed. Returns nothing once WebGL loses the context.
  */
 async function animate(
     core: ViewExports,
@@ -188,6 +191,16 @@ async function animate(
         input(core, bytes);
         return bytes.length;
     };
+    const image = new Uint8Array(await (await fetch("/frames/mac/animations/image")).arrayBuffer());
+    // What toy sends to show it as image 42 in a box 6 columns wide and 3 rows tall: the PNG, then a row of
+    // placeholders for each row of the box, which take their columns from the first, with text beside and under it.
+    const marks = ["\u0305", "\u030d", "\u030e"];
+    const [first, second, third] = marks.map(
+        (mark) => `\x1b[38;5;42m\u{10eeee}${mark}${marks[0]}${"\u{10eeee}".repeat(5)}`,
+    );
+    const pictured =
+        `\x1b[?25l\x1b_Ga=T,U=1,f=100,q=2,i=42,c=6,r=3;${btoa(String.fromCharCode(...image))}\x1b\\` +
+        `${first}\x1b[m Ada\r\n${second}\x1b[m \x1b[1mbold\r\n${third}\x1b[m\r\nunder it`;
     for (const dark of [true, false]) {
         const { handle, canvas, renderer, theme, close } = open(core, 20, 2, font);
         try {
@@ -220,6 +233,23 @@ async function animate(
             );
         } finally {
             commands.close();
+        }
+        let decoded = () => {};
+        const view = open(core, 20, 4, font, () => decoded());
+        try {
+            view.theme(dark);
+            core.thrush_write(view.handle, send(pictured));
+            if (!view.renderer.draw(true, 6)) return undefined;
+            await new Promise<void>((done, fail) => {
+                decoded = done;
+                setTimeout(() => fail(new Error("The image never decoded.")), 10_000);
+            });
+            if (!view.renderer.draw(true, 12)) return undefined;
+            frames.push(
+                ...(await check(view.canvas, `animations/image-${dark ? "dark" : "light"}`, share, comparison)),
+            );
+        } finally {
+            view.close();
         }
     }
     return frames;

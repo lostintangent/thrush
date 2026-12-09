@@ -1316,14 +1316,18 @@ private func texel(_ x: Int, _ y: Int) -> Terminal.RGB {
     Terminal.RGB(red: UInt8(40 + x * 3), green: UInt8(40 + y * 3), blue: 200)
 }
 
-/// A PNG of `width` × `height` texels in sRGB.
-private func picture(width: Int, height: Int) throws -> [UInt8] {
+/// A PNG of `width` × `height` texels in sRGB, each the color and opacity `pixel` gives it.
+private func picture(width: Int, height: Int,
+                     pixel: (Int, Int) -> (color: Terminal.RGB, alpha: UInt8) = { (texel($0, $1), 255) }) throws -> [UInt8] {
     let bytes = (0..<height).flatMap { y in
-        (0..<width).flatMap { x -> [UInt8] in [texel(x, y).red, texel(x, y).green, texel(x, y).blue, 255] }
+        (0..<width).flatMap { x -> [UInt8] in
+            let (color, alpha) = pixel(x, y)
+            return [color.red, color.green, color.blue].map { UInt8(Int($0) * Int(alpha) / 255) } + [alpha]
+        }
     }
     let image = try #require(CGImage(
         width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
         provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
     let data = NSMutableData()
     let png = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
@@ -1398,8 +1402,8 @@ private let browserReferences = ProcessInfo.processInfo.environment["THRUSH_BROW
 
 /// Draws every program capture at each checkpoint as the Mac view does, in both default themes, for
 /// Wasm/test/browser to compare the browser view with. Each frame is a PNG at the capture's path, then its event's
-/// index and theme, such as `workflows/git/12-dark.png`. Find's pop and a copy's glow, part way through, are
-/// `animations/pop-dark.png` and the like. `font.css` gives a browser without the system's monospaced
+/// index and theme, such as `workflows/git/12-dark.png`. Find's pop and a copy's glow, part way through, a failed
+/// command and an image are `animations/pop-dark.png` and the like. `font.css` gives a browser without the system's monospaced
 /// font its four styles from their files, at the weight and variations Core Text draws them with.
 @MainActor
 @Test(.enabled(if: browserReferences != nil, "Set THRUSH_BROWSER_REFERENCES to a directory to write them"))
@@ -1452,9 +1456,22 @@ func writesTheBrowserViewsReferences() async throws {
     }
     // Find's pop on the bottom row four refreshes of a 60 Hz display in, then a copy's glow over the match find
     // selects as it ends, as the browser's page draws them, each theme on a view of its own. Then a failed command's
-    // part of the command bar, on another.
+    // part of the command bar, on another. Last, an image beside text once its texture is ready, on another. It's as
+    // tall as its box and narrower, so it draws at its own size and the browser resamples nothing, 5 pixels in from
+    // each side. Its quarters differ, so a flip shows, and the bottom right lets half the background through.
+    // `animations/image.png` is the PNG it shows, for the browser to send.
     let animations = output.appending(path: "animations")
     try FileManager.default.createDirectory(at: animations, withIntermediateDirectories: true)
+    let box = (width: Int((6 * metrics.advancePixels).rounded()), height: 3 * metrics.rowHeightPixels)
+    let image = try picture(width: box.width - 10, height: box.height) { x, y in
+        switch (x < (box.width - 10) / 2, y < box.height / 2) {
+        case (true, true): (Terminal.RGB(red: 230, green: 50, blue: 50), 255)
+        case (false, true): (Terminal.RGB(red: 40, green: 190, blue: 90), 255)
+        case (true, false): (Terminal.RGB(red: 50, green: 90, blue: 230), 255)
+        case (false, false): (Terminal.RGB(red: 255, green: 255, blue: 255), 128)
+        }
+    }
+    try Data(image).write(to: animations.appending(path: "image.png"))
     for (name, theme) in [("dark", TerminalTheme.dark), ("light", .light)] {
         let host = try await OffscreenTerminal()
         var terminal = Terminal(size: .init(columns: 20, rows: 2))
@@ -1481,7 +1498,23 @@ func writesTheBrowserViewsReferences() async throws {
                                                         height: commands.height)
         try write(failed, width: commands.width, height: commands.height,
                   to: animations.appending(path: "failed-\(name).png"))
+        let pictured = try await OffscreenTerminal()
+        var session = Terminal(size: .init(columns: 20, rows: 4))
+        _ = session.write(imageSession(image).utf8)
+        _ = try pictured.draw(session.snapshot(), theme: theme, width: commands.width, height: commands.height)
+        await pictured.imageReady()
+        let shown = try pictured.draw(session.snapshot(), theme: theme, width: commands.width, height: commands.height)
+        try write(shown, width: commands.width, height: commands.height, to: animations.appending(path: "image-\(name).png"))
     }
+}
+
+/// What toy sends to show `png` as image 42 in a box 6 columns wide and 3 rows tall: the PNG, then a row of
+/// placeholders for each row of the box, which take their columns from the first, with text beside and under it.
+private func imageSession(_ png: [UInt8]) -> String {
+    let marks = ["\u{305}", "\u{30D}", "\u{30E}"]
+    let rows = (0..<3).map { row in "\u{1b}[38;5;42m\u{10EEEE}\(marks[row])\(marks[0])" + String(repeating: "\u{10EEEE}", count: 5) }
+    return escape + "?25l\u{1b}_Ga=T,U=1,f=100,q=2,i=42,c=6,r=3;\(Data(png).base64EncodedString())\u{1b}\\"
+        + rows[0] + escape + "m Ada\r\n" + rows[1] + escape + "m " + escape + "1mbold\r\n" + rows[2] + escape + "m\r\nunder it"
 }
 
 /// Writes the Metal view's BGRA pixels, opaque and in sRGB, as a PNG.
