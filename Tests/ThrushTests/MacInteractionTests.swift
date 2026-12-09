@@ -364,11 +364,10 @@ private struct MacInputFixture {
     #expect(sent == ["\u{1b}[A", "\u{1b}[B"])
 }
 
-/// A new terminal adds its history scroll view after its first frame, so a tab's first frame doesn't lay one out.
-/// Before then a full-screen program still hears the wheel and the mouse, VoiceOver reads the screen, and a scroll
-/// of history adds the scroll view at once.
+/// A new terminal adds its history scroll view only when a scroll of history needs it, so no tab's frame lays one out.
+/// Before then a full-screen program still hears the wheel and the mouse, and VoiceOver reads the screen.
 @MainActor
-@Test func appKitNewTerminalScrollsReportsAndSpeaksBeforeItsHistoryScrollView() async throws {
+@Test func appKitNewTerminalScrollsReportsAndSpeaksBeforeItsHistoryScrollView() throws {
     let host = try MacInputFixture()
     func history() -> NSScrollView? { host.input.subviews.compactMap { $0 as? NSScrollView }.first }
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
@@ -392,18 +391,6 @@ private struct MacInputFixture {
     host.view.display(terminal)
     host.input.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
     #expect(history() != nil && sent.count == 3)
-
-    let shown = UncoveredWindow(contentRect: host.view.bounds, styleMask: .borderless, backing: .buffered,
-                                defer: false)
-    shown.isReleasedWhenClosed = false
-    let view = TerminalMetalView(frame: host.view.bounds)
-    shown.contentView = view
-    shown.orderFront(nil)
-    defer { shown.close() }
-    let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
-    #expect(!input.subviews.contains { $0 is NSScrollView })
-    view.display(Terminal(size: .init(columns: 20, rows: 4)))
-    try await waitFor("the first frame's history scroll view") { input.subviews.contains { $0 is NSScrollView } }
 }
 
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse.

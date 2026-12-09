@@ -14,14 +14,14 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// When a displaced terminal's primary button came down, which may reclaim its client as a click.
     private var displacedClick: TimeInterval?
     private var singleClick: Task<Void, Never>?
-    /// The scroll view that scrolls history, built once the terminal's first frame shows, or sooner when a scroll
-    /// needs it. A scroll view lays out macOS's scroll edge effects as it joins a window or leaves it, so it follows
-    /// the terminal a frame behind, and the frame that shows the terminal doesn't wait for it.
+    /// The scroll view that scrolls history, built and placed in the window when a scroll first needs it. A scroll view
+    /// lays out macOS's scroll edge effects as it joins a window or leaves it, and AppKit lays out every scroll view in
+    /// a window as the window resizes, so a terminal that hasn't scrolled since it showed keeps none there.
     private var history: MacHistoryScrollView?
-    /// Whether the history scroll view waits out of the window for the terminal to show, as a hidden tab's does.
-    /// AppKit lays out every scroll view in a window as the window resizes, and each one's scroll edge effect in a pass
-    /// of its own, even a hidden one whose size holds. So without the wait a resize's work grows with the window's
-    /// hidden tabs. The scroll view joins or leaves once the next frame shows, as `frameShown()` hears.
+    /// Whether the terminal holds its size while hidden, as a hidden tab's does. Its history scroll view then leaves
+    /// the window once the frame that hides it shows, as `frameShown()` hears, keeping its position for the next
+    /// scroll. Each one's scroll edge effect lays out in a pass of its own as the window resizes, even a hidden one
+    /// whose size holds, so without that a resize's work grows with the window's hidden tabs.
     var holdsHistoryLayout = false
     /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
     private var latest: MacLatestControl?
@@ -1033,19 +1033,16 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         latest?.isHidden = viewport.isAtLatest
     }
 
-    /// Whether the history scroll view waits for a frame to show before it joins the window or leaves it.
-    var placesHistoryOnceShown: Bool {
-        guard let history else { return !holdsHistoryLayout }
-        return (history.superview == nil) != holdsHistoryLayout
-    }
+    /// Whether the history scroll view waits for a frame to show before it leaves the window.
+    var placesHistoryOnceShown: Bool { holdsHistoryLayout && history?.superview != nil }
 
-    /// A frame of the terminal showed, the first as it shows or the clear pixel as it hides. Then the history scroll
-    /// view joins it, or leaves the window while it holds its size.
+    /// A frame of the terminal showed, the clear pixel as it hides, so its history scroll view leaves the window while
+    /// it holds its size. The frame that hides it doesn't wait for that layout.
     func frameShown() {
-        if let history { place(history) } else if !holdsHistoryLayout { addHistory() }
+        if let history, holdsHistoryLayout { history.removeFromSuperview() }
     }
 
-    /// The history scroll view in the window, for a scroll that comes before a frame has shown.
+    /// The history scroll view in the window, for a scroll that needs it.
     private func placedHistory() -> MacHistoryScrollView {
         guard let history else { return addHistory() }
         place(history)
