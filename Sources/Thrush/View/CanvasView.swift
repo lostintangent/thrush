@@ -85,12 +85,12 @@ package typealias PlatformView = UIView
             metalView.frame = safeAreaRect
         }
     }
-    /// The safe area the last layout placed the terminal in.
-    private var laidOutSafeArea = CGRect.null
-    /// Hears the safe area change as the canvas moves under a toolbar. AppKit lays out a view whose constraints use
-    /// the safe area as it changes, but the canvas lays out by frames, which lets SwiftUI lay out its splits once a
-    /// frame rather than twice. Only a canvas whose terminal takes the safe area hears it, since each one that does
-    /// pays on every frame of a window's resize, and a canvas checks it once as its hold ends.
+    /// Hears the safe area change, as when the canvas moves under a toolbar. AppKit lays out a view whose constraints
+    /// use the safe area as it changes, but the canvas lays out by frames, which lets SwiftUI lay out its splits once a
+    /// frame rather than twice. AppKit says the safe area may have changed once and then waits for a read, so the
+    /// observer only lays the canvas out again, and the layout's read hears the next change. Reading it in the
+    /// observer would hear every view that holds the canvas move in each frame of a window's resize. Only a canvas
+    /// whose terminal takes the safe area hears it, and a canvas checks it once as its hold ends.
     private var safeArea: NSKeyValueObservation?
     #endif
 
@@ -176,9 +176,7 @@ package typealias PlatformView = UIView
     private func observeSafeArea() {
         guard holdsTerminalSize == (safeArea != nil) else { return }
         safeArea = holdsTerminalSize ? nil : observe(\.safeAreaInsets, options: .initial) { canvas, _ in
-            MainActor.assumeIsolated {
-                if canvas.safeAreaRect != canvas.laidOutSafeArea { canvas.needsLayout = true }
-            }
+            MainActor.assumeIsolated { canvas.needsLayout = true }
         }
     }
     #endif
@@ -260,7 +258,6 @@ package typealias PlatformView = UIView
     override func layout() {
         super.layout()
         let safe = safeAreaRect
-        laidOutSafeArea = safe
         if holdsTerminalSize, heldSize == nil, !metalView.frame.isEmpty { heldSize = metalView.frame.size }
         backing.frame = bounds
         let held = heldSize.map { CGRect(origin: CGPoint(x: safe.minX, y: safe.maxY - $0.height), size: $0) }
