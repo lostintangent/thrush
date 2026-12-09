@@ -109,7 +109,8 @@ struct ServerStateTests {
         #expect(server(.resize(1, size(110, 30))) == [])
         #expect(server(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
         #expect(server(.expire("a", timer: rest)) == server.resize("a", size(110, 30)) + [.answer(1, size(110, 30))])
-        // A rest with no newer grid ends quietly, so the next grid is taken at once.
+        // A rest with no newer grid ends quietly once the program has drawn, so the next grid is taken at once.
+        _ = server(.output("a", queued: 0))
         #expect(server(.expire("a", timer: server.timer)) == [])
         #expect(server(.resize(1, size(80, 24))) == server.resize("a", size(80, 24)) + [.answer(1, size(80, 24))])
         // A grid that comes back to the one the shell has is answered with no resize, which its program wouldn't hear.
@@ -127,6 +128,7 @@ struct ServerStateTests {
         #expect(server(.attach(2, "a", size(100, 30)))
             == [.close(1, code: 4000)] + server.resize("a", size(100, 30)) + [.ready(2, resumed: true), .replay(2, "a")])
         #expect(server(.expire("a", timer: taken)) == [])
+        _ = server(.output("a", queued: 0))
         #expect(server(.expire("a", timer: server.timer)) == [])
 
         // A socket that leaves while the shell rests still gives it the last grid, and the idle timeout runs beside it.
@@ -137,6 +139,7 @@ struct ServerStateTests {
         _ = server(.detach(2))
         let idle = server.timer
         #expect(server(.expire("a", timer: last)) == server.resize("a", size(70, 20)))
+        _ = server(.expire("a", timer: server.timer))
         #expect(server(.expire("a", timer: server.timer)) == [])
         #expect(server(.expire("a", timer: idle)) == [.kill("a")])
     }
@@ -156,6 +159,11 @@ struct ServerStateTests {
         _ = server(.resize(1, size(110, 24)))
         _ = server(.expire("a", timer: server.timer))
         #expect(server(.expire("a", timer: server.timer)) == server.resize("a", size(110, 24)) + [.answer(1, size(110, 24))])
+        // The rest goes on with no grid waiting too, so a grid that comes after 50 ms still waits for the redraw.
+        #expect(server(.expire("a", timer: server.timer)) == [.schedule("a", timer: server.timer, milliseconds: 200)])
+        #expect(server(.resize(1, size(120, 24))) == [])
+        #expect(server(.output("a", queued: 0))
+            == [.write("a", reply: false), .send(1)] + server.resize("a", size(120, 24)) + [.answer(1, size(120, 24))])
     }
 
     @Test func makesRoomByEndingTheIdlestDetachedShell() {

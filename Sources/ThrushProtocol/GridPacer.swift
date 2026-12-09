@@ -37,13 +37,13 @@ package struct GridPacer: Sendable {
     private var pending: Terminal.Size?
     /// Whether the program wrote since it took a grid, which a slow prompt does only once it has drawn for it.
     private var drawn = false
-    /// Whether it has rested, and its pending grid waits only for the program to draw.
+    /// Whether it has rested 50 ms, so its rest ends once the program draws.
     private var rested = false
 
     /// How long it rests after it takes a grid, in milliseconds.
     package static var resizeInterval: Int { 50 }
-    /// How long a rest lasts at most, in milliseconds, while a grid waits for the program to draw for the last. A
-    /// prompt that reads a repository's status can take longer to draw than the rest.
+    /// How long a rest lasts at most, in milliseconds, while it waits for the program to draw for its grid. A prompt
+    /// that reads a repository's status can take longer to draw than 50 ms.
     package static var drawLimit: Int { 250 }
 
     package init(size: Terminal.Size) { self.size = size }
@@ -66,8 +66,9 @@ package struct GridPacer: Sendable {
             if rested { return wake(timer: timer, perform) }
         case .expire(let ended):
             guard resting == ended else { return nil }
-            guard pending == nil || drawn || rested else {
-                // A grid waits on for a program that hasn't drawn for the last yet, as a slow prompt hasn't.
+            guard drawn || rested else {
+                // The rest goes on for a program that hasn't drawn for its grid yet, as a slow prompt hasn't, even with
+                // no grid waiting, since one that comes before the program draws must wait for that too.
                 rested = true
                 resting = timer
                 perform(.schedule(timer: timer, milliseconds: Self.drawLimit - Self.resizeInterval))
