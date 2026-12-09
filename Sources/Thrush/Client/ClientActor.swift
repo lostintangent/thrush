@@ -109,6 +109,10 @@ package actor ClientActor {
     /// Events go only to a view that shows the client. Showing or hiding it ends the reads begun before, which carry
     /// the count of shows and hides they began in.
     private var shown = false
+    /// Where a client attached before any view shows it keeps each screen as the terminal takes it, for the view that
+    /// shows it to draw in its first frame. A reader hears each change only once the app has heard of it on the main
+    /// actor, which a launching app holds until its windows show.
+    private var unshownOutput: OutputMailbox?
     private var events: [Event] = []
     private var showsAndHides: UInt64 = 0
     private var reading = false
@@ -166,8 +170,17 @@ package actor ClientActor {
     /// Whether `lifetime` is the newest view's.
     func isNewest(_ lifetime: UInt64) -> Bool { viewLifetimes.load(ordering: .relaxed) == lifetime }
 
+    /// Attaches the client at `size` before any view shows it, and reads its shell until one shows or hides it.
+    func attach(at size: Terminal.Size, keepingScreensIn output: OutputMailbox) async {
+        handle(.fit(size))
+        show()
+        unshownOutput = output
+        while unshownOutput === output, (try? await nextEvent()) != nil {}
+    }
+
     private func restartReads(shown: Bool) {
         self.shown = shown
+        unshownOutput = nil
         events.removeAll()
         showsAndHides &+= 1
         reading = false
@@ -409,6 +422,7 @@ package actor ClientActor {
 
     private func emit(_ event: Event) {
         guard shown else { return }
+        if hasScreen { unshownOutput?.keep(snapshot()) }
         // A view reads the latest screen, so it needs one of these however many arrived.
         if event == .output || event == .reconnecting, events.last == event { return }
         events.append(event)

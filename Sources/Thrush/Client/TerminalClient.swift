@@ -103,9 +103,15 @@ import UIKit
     /// the shell's history and the shell stays once the command ends. It's never typed into a shell the client
     /// resumes without having started it, or one that replaces it.
     ///
+    /// Pass the `size` the app saved for a shell it restores, the grid its view last had, and the client attaches at
+    /// once rather than at its view's first layout, so the view's first frame can draw the shell's screen. The view
+    /// resizes the shell once it lays out, if its grid differs. Pass it only for a terminal a person is about to see,
+    /// since the client reads its shell's output from then on, as a view that holds it does.
+    ///
     /// The URL needs a host and an http, https, ws or wss scheme, since no other URL can connect, and any other URL
     /// traps. Check a URL a person enters before passing it.
-    public convenience init(url: URL, id: String? = nil, command: String? = nil, urlSession: URLSession = .shared) {
+    public convenience init(url: URL, id: String? = nil, command: String? = nil, size: Terminal.Size? = nil,
+                            urlSession: URLSession = .shared) {
         precondition(Self.socketURL(url, id: id, size: Terminal.Size(columns: 80, rows: 24)) != nil,
                      "A terminal socket's URL needs a host and an http, https, ws or wss scheme, not \(url)")
         self.init { observer in
@@ -113,6 +119,12 @@ import UIKit
                 urlSession.webSocketTask(with: TerminalClient.socketURL(url, id: id, size: size)!)
             }
             return ClientActor(connection: connection, command: command, observer: observer)
+        }
+        if let size {
+            let mailbox = OutputMailbox()
+            output = mailbox
+            // Off the main actor, which a launching app holds until its windows show.
+            Task.detached { [actor] in await actor.attach(at: size, keepingScreensIn: mailbox) }
         }
     }
 
