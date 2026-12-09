@@ -60,10 +60,11 @@ func draw(_ terminal: Int, focused: Bool = true) -> [UInt32] {
                        blinksCursor: true, reducesMotion: false, accent: -1), words: true)
 }
 
-/// Keys that type no character, as `thrush_key` counts them, and the characters of chords, each with its
-/// modifiers, then text typed and pasted, under the modes each capture leaves.
+/// Keys that type no character, as `thrush_key` counts them, and the keys of chords by what they type alone and with
+/// Shift, each with its modifiers, then text typed and pasted, under the modes each capture leaves.
 let keys: [(Int, Int)] = [(0, 0), (3, 1), (9, 0), (10, 0), (11, 4), (12, 1), (18, 0), (25, 6), (4, 2), (7, 0)]
-let characterKeys: [(Int, Int)] = [(0x63, 4), (0x43, 5), (0x78, 2), (0xe9, 2), (0x1f426, 4), (0x61, 0)]
+let characterKeys: [(Int, Int, Int)] = [(0x63, 0x43, 4), (0x63, 0x43, 5), (0x32, 0x40, 5), (0x78, 0x58, 2),
+                                        (0xe9, 0xc9, 2), (0x1f426, 0, 4), (0x61, 0x41, 0)]
 let texts: [(String, Bool)] = [("hello", false), ("é🐦", false), ("one\ntwo\r\n", true)]
 
 for path in CommandLine.arguments.dropFirst() {
@@ -117,8 +118,8 @@ for path in CommandLine.arguments.dropFirst() {
     record(max(0, wheel(handle: terminal, distance: -200, modifiers: 0, x: 100, y: 100)))
     endScroll(handle: terminal)
     for (number, modifiers) in keys { record(key(handle: terminal, key: number, modifiers: modifiers)) }
-    for (scalar, modifiers) in characterKeys {
-        record(characterKey(handle: terminal, scalar: scalar, modifiers: modifiers))
+    for (scalar, shifted, modifiers) in characterKeys {
+        record(characterKey(handle: terminal, scalar: scalar, shifted: shifted, modifiers: modifiers))
     }
     for (string, paste) in texts { record(text(handle: terminal, count: store(string), paste: paste)) }
     record(focus(handle: terminal, focused: false))

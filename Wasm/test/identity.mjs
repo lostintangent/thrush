@@ -117,12 +117,13 @@ const keys = [
     [7, 0],
 ];
 const characterKeys = [
-    [0x63, 4],
-    [0x43, 5],
-    [0x78, 2],
-    [0xe9, 2],
-    [0x1f426, 4],
-    [0x61, 0],
+    [0x63, 0x43, 4],
+    [0x63, 0x43, 5],
+    [0x32, 0x40, 5],
+    [0x78, 0x58, 2],
+    [0xe9, 0xc9, 2],
+    [0x1f426, 0, 4],
+    [0x61, 0x41, 0],
 ];
 const texts = [
     ["hello", false],
@@ -188,8 +189,8 @@ for (const capture of captures) {
     thrush.thrush_end_scroll(terminal);
     at = `${capture.path} taking input`;
     for (const [number, modifiers] of keys) record(thrush.thrush_key(terminal, number, modifiers));
-    for (const [scalar, modifiers] of characterKeys) {
-        record(thrush.thrush_character_key(terminal, scalar, modifiers));
+    for (const [scalar, shifted, modifiers] of characterKeys) {
+        record(thrush.thrush_character_key(terminal, scalar, shifted, modifiers));
     }
     for (const [text, paste] of texts) record(thrush.thrush_text(terminal, store(text), paste ? 1 : 0));
     record(thrush.thrush_focus(terminal, 0));

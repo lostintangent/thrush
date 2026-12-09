@@ -50,10 +50,12 @@ extension Terminal {
             case insert
             /// A function key from F1 through F12.
             case function(Int)
-            /// A character from the active keyboard layout, for chords such as Control-C.
+            /// A key of the active keyboard layout, named by the character it types alone, for chords such as
+            /// Control-C. `shifted` is what it types with Shift, such as @ on the key that types 2. Only the
+            /// platform knows its layout, so it passes both.
             ///
             /// Use ``Terminal/Input/text(_:)`` for a text system's committed string.
-            case character(Character)
+            case character(Unicode.Scalar, shifted: Unicode.Scalar? = nil)
         }
 
         /// Keyboard modifiers used in terminal key and pointer reports.
@@ -155,7 +157,9 @@ extension Terminal {
         case .escape: return disambiguate ? Self.keyReport(27, modifiers: modifiers) : scalar(0x1b)
         case .backspace: return reportIfModified(127, otherwise: scalar(modifiers.contains(.control) ? 0x08 : 0x7f))
         case .tab: return reportIfModified(9, otherwise: modifiers.contains(.shift) ? [0x1b, 0x5b, 0x5a] : [0x09])
-        case .character(let character): return encodeCharacter(character, modifiers: modifiers)
+        case .character(let character, let shifted):
+            return encodeCharacter(character, shifted: modifiers.contains(.shift) ? shifted : nil,
+                                   modifiers: modifiers)
         }
     }
 
@@ -169,18 +173,21 @@ extension Terminal {
         return Array((report + "u").utf8)
     }
 
-    private func encodeCharacter(_ character: Character, modifiers: Input.Modifiers) -> [UInt8] {
+    /// Encodes a chord on the key that types `key` alone, where `shifted` is what it types with the Shift the chord
+    /// holds.
+    private func encodeCharacter(_ key: Unicode.Scalar, shifted: Unicode.Scalar?, modifiers: Input.Modifiers) -> [UInt8] {
+        let character = shifted ?? key
         // Shift alone types the shifted text, as it does under the kitty protocol.
         if modifiers.isDisjoint(with: [.control, .alt]) { return Array(String(character).utf8) }
-        if let report = keyReport(character, modifiers: modifiers) { return report }
+        if let report = keyReport(key, shifted: shifted, modifiers: modifiers) { return report }
         // Option is Meta, sending Escape before the chord without it. Text that Option composes, as
         // the Mac keyboard does by default, reaches the terminal as text instead.
         if modifiers.contains(.alt) {
-            let chord = encodeCharacter(character, modifiers: modifiers.subtracting(.alt))
+            let chord = encodeCharacter(key, shifted: shifted, modifiers: modifiers.subtracting(.alt))
             return chord.isEmpty ? [] : [0x1b] + chord
         }
-        guard let scalar = Self.scalar(of: character), scalar.isASCII else { return [] }
-        let ascii = UInt8(scalar.value)
+        guard character.isASCII else { return [] }
+        let ascii = UInt8(character.value)
         if modifiers == .control {
             switch ascii {
             case 0x41...0x5a: return [ascii - 0x40]
@@ -199,26 +206,14 @@ extension Terminal {
         }
     }
 
-    /// The kitty protocol names a character key by its unshifted code. With alternate keys, a chord that
-    /// holds Shift adds the shifted key, and those chords are reported even without disambiguation. Only the
-    /// platform knows its keyboard's layout, so the encoder lowers and shifts only ASCII letters and reports
-    /// any other character as the platform gives it.
-    private func keyReport(_ character: Character, modifiers: Input.Modifiers) -> [UInt8]? {
+    /// The kitty protocol names a character key by what it types alone. With alternate keys, a chord that holds
+    /// Shift adds what the key types with Shift when that differs, and those chords are reported even without
+    /// disambiguation.
+    private func keyReport(_ key: Unicode.Scalar, shifted: Unicode.Scalar?, modifiers: Input.Modifiers) -> [UInt8]? {
         let flags = screen.keyboard.top
-        guard !flags.isEmpty, let scalar = Self.scalar(of: character) else { return nil }
-        let isCapital = (0x41...0x5a).contains(scalar.value)
-        let code = isCapital ? scalar.value | 0x20 : scalar.value
-        let isLetter = (0x61...0x7a).contains(code)
-        let shifted: UInt32? = isLetter && flags.contains(.alternateKeys) && modifiers.contains(.shift)
-            ? code - 0x20 : nil
-        guard flags.contains(.disambiguate) || shifted != nil else { return nil }
-        return Self.keyReport(code, shifted: shifted, modifiers: modifiers)
-    }
-
-    /// The character's one scalar, read without the Unicode tables that comparing or changing the case of
-    /// characters needs, which the WebAssembly module leaves out.
-    static func scalar(of character: Character) -> Unicode.Scalar? {
-        let scalars = character.unicodeScalars
-        return scalars.count == 1 ? scalars.first : nil
+        guard !flags.isEmpty else { return nil }
+        let alternate = flags.contains(.alternateKeys) && shifted != key ? shifted?.value : nil
+        guard flags.contains(.disambiguate) || alternate != nil else { return nil }
+        return Self.keyReport(key.value, shifted: alternate, modifiers: modifiers)
     }
 }

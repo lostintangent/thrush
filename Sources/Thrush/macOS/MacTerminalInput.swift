@@ -182,9 +182,9 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             let modifiers = Self.modifiers(flags)
             if let key = Self.specialKey(event.keyCode) { return metalView.sendInput(.key(key, modifiers: modifiers)) }
             guard metalView.acceptsTerminalInput else { return }
-            if flags.contains(.control) || optionIsMeta(flags), let text = event.charactersIgnoringModifiers,
-               text.count == 1, let key = text.first {
-                metalView.sendInput(.key(.character(key), modifiers: modifiers))
+            if flags.contains(.control) || optionIsMeta(flags), let key = Self.scalar(typedBy: event, with: []) {
+                let shifted = Self.scalar(typedBy: event, with: .shift)
+                metalView.sendInput(.key(.character(key, shifted: shifted), modifiers: modifiers))
                 return
             }
         }
@@ -199,6 +199,14 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         guard flags.contains(.option), !meta.isEmpty else { return false }
         let left = flags.rawValue & Self.leftOptionBit != 0, right = flags.rawValue & Self.rightOptionBit != 0
         return (!left && !right) || (left && meta.contains(.left)) || (right && meta.contains(.right))
+    }
+
+    /// What the event's key types with only `modifiers` in the keyboard's layout, whatever Caps Lock does, when that's
+    /// one scalar.
+    private static func scalar(typedBy event: NSEvent, with modifiers: NSEvent.ModifierFlags) -> Unicode.Scalar? {
+        guard let scalars = event.characters(byApplyingModifiers: modifiers)?.unicodeScalars, scalars.count == 1
+        else { return nil }
+        return scalars.first
     }
 
     /// The device bits IOKit sets in a key event's flags for the left and right Option keys.

@@ -368,9 +368,7 @@ extension Viewport {
     private static func deletes(_ input: Terminal.Input) -> Bool {
         switch input {
         case .key(.backspace, _): return true
-        case .key(.character(let key), .control):
-            let scalar = Terminal.scalar(of: key)
-            return scalar == "w" || scalar == "u"
+        case .key(.character(let key, _), .control): return key == "w" || key == "u"
         default: return false
         }
     }

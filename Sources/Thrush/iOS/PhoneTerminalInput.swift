@@ -180,11 +180,10 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         case "\n", "\r": sendKey(.enter)
         case "\t": sendKey(.tab)
         default:
-            if !keyRow.armed.isEmpty, committed.count == 1, var character = committed.first {
+            if !keyRow.armed.isEmpty, let character = Self.scalar(of: committed) {
                 // An armed Shift types what the keyboard's own Shift would.
-                let upper = character.uppercased()
-                if keyRow.armed == .shift, upper.count == 1 { character = Character(upper) }
-                sendKey(.character(character))
+                sendKey(.character(Self.scalar(of: committed.lowercased()) ?? character,
+                                   shifted: Self.scalar(of: committed.uppercased())))
             } else {
                 keyRow.clearModifier()
                 metalView?.sendInput(.text(committed))
@@ -346,18 +345,28 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
         var unhandled = presses
         for press in presses.sorted(by: { $0.timestamp < $1.timestamp }) {
             guard let key = press.key, !key.modifierFlags.contains(.command) else { continue }
-            let printable = key.characters.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 }
-            let characters = printable && !key.characters.isEmpty ? key.characters : key.charactersIgnoringModifiers
-            guard let (input, modifiers) = Self.hardwareKey(key.keyCode, characters: characters,
-                                                           flags: key.modifierFlags) else { continue }
+            guard let (input, modifiers) = Self.hardwareKey(key.keyCode, characters: key.charactersIgnoringModifiers,
+                                                           shifted: Self.shifted(key), flags: key.modifierFlags)
+            else { continue }
             sendKey(input, modifiers: modifiers)
             unhandled.remove(press)
         }
         if !unhandled.isEmpty { super.pressesBegan(unhandled, with: event) }
     }
 
-    static func hardwareKey(_ code: UIKeyboardHIDUsage, characters: String, flags: UIKeyModifierFlags)
-        -> (Terminal.Input.Key, Terminal.Input.Modifiers)? {
+    /// What the key types with Shift. UIKit's characters hold it unless Control made them a control code or Option
+    /// composed them, and then a letter's capital stands in.
+    private static func shifted(_ key: UIKey) -> String {
+        let typed = key.characters
+        let printable = !typed.isEmpty && typed.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 }
+        if printable && !key.modifierFlags.contains(.alternate) { return typed }
+        return key.charactersIgnoringModifiers.uppercased()
+    }
+
+    /// The key a hardware press names, where `characters` is what it types alone and `shifted` what it types with
+    /// Shift.
+    static func hardwareKey(_ code: UIKeyboardHIDUsage, characters: String, shifted: String = "",
+                            flags: UIKeyModifierFlags) -> (Terminal.Input.Key, Terminal.Input.Modifiers)? {
         let key: Terminal.Input.Key
         switch code {
         case .keyboardUpArrow: key = .up
@@ -379,11 +388,14 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
             key = .function(code.rawValue - UIKeyboardHIDUsage.keyboardF1.rawValue + 1)
         default:
             // Physical printable keys go through the input method.
-            guard flags.contains(.control), characters.count == 1,
-                  let character = characters.first else { return nil }
-            key = .character(character)
+            guard flags.contains(.control), let character = scalar(of: characters) else { return nil }
+            key = .character(character, shifted: scalar(of: shifted))
         }
         return (key, flags.terminalModifiers)
+    }
+
+    private static func scalar(of text: String) -> Unicode.Scalar? {
+        text.unicodeScalars.count == 1 ? text.unicodeScalars.first : nil
     }
 }
 

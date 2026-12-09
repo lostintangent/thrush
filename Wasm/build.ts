@@ -109,14 +109,15 @@ console.log(
 );
 
 // Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
-// replaces gzip to, and a build that loads more than 175,851 bytes fails, where kitty images take 8.9 KB above 168 KB,
+// replaces gzip to, and a build that loads more than 175,569 bytes fails, where kitty images take 8.9 KB above 168 KB,
 // a program's copies and waiting for a shell to draw its prompt again 0.16 KB together and fading the text a delete key
-// erases 1.5 KB, less the 2.7 KB that keeping the link finder and box drawing out of line and packing the link finder's
-// and kitty placeholders' Unicode tables win back. pako, zlib written in JavaScript, compresses the same bytes on every
-// platform and every Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's number.
+// erases 1.5 KB, less the 3.0 KB that keeping the link finder and box drawing out of line, packing the link finder's and
+// kitty placeholders' Unicode tables and naming a chord's key by its Unicode scalars win back. pako, zlib written in
+// JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
+// version, so a Mac prints CI's number.
 // It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
-const budget = 175_851;
+const budget = 175_569;
 let gzipped = 0;
 for (const file of ["thrush.wasm", "index.js"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;

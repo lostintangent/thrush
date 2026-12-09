@@ -103,11 +103,12 @@ func key(handle: Int, key: Int, modifiers: Int) -> Int {
                              modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
-/// Encodes a chord on the key that types `scalar`, such as Control-C, with `modifiers` as `thrush_key` takes them.
+/// Encodes a chord, such as Control-C, on the key that types `scalar` alone and `shifted` with Shift, or 0 where
+/// that isn't known, with `modifiers` as `thrush_key` takes them.
 @_expose(wasm, "thrush_character_key")
-func characterKey(handle: Int, scalar: Int, modifiers: Int) -> Int {
+func characterKey(handle: Int, scalar: Int, shifted: Int, modifiers: Int) -> Int {
     guard let scalar = Unicode.Scalar(scalar) else { return 0 }
-    return type(handle, .key(.character(Character(scalar)),
+    return type(handle, .key(.character(scalar, shifted: shifted > 0 ? Unicode.Scalar(shifted) : nil),
                              modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 

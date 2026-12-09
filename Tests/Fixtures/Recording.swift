@@ -89,7 +89,8 @@ package struct Recording: Sendable {
                     "pageUp": .pageUp, "pageDown": .pageDown, "delete": .delete, "enter": .enter,
                     "escape": .escape, "backspace": .backspace, "tab": .tab,
                 ]
-                guard let key = named[value] ?? (value.count == 1 ? value.first.map { .character($0) } : nil)
+                let scalars = value.unicodeScalars
+                guard let key = named[value] ?? (scalars.count == 1 ? scalars.first.map { .character($0) } : nil)
                 else { throw Failure("Unknown recorded key \(value)") }
                 return .key(key, modifiers: try modifierFlags())
             }

@@ -95,7 +95,7 @@ enum NativeWorkflowActions {
         case .escape: (code, characters) = (53, "\u{1b}")
         case .pageUp: (code, characters) = (116, "\u{f72c}")
         case .pageDown: (code, characters) = (121, "\u{f72d}")
-        case .character("t"): (code, characters) = (17, "t")
+        case .character("t", _): (code, characters) = (17, "t")
         default: throw Failure("Unrecognized recorded AppKit key: \(key).")
         }
         var flags: NSEvent.ModifierFlags = []
@@ -147,7 +147,7 @@ enum NativeWorkflowActions {
         case .escape: value = UIKeyCommand.inputEscape
         case .pageUp: value = UIKeyCommand.inputPageUp
         case .pageDown: value = UIKeyCommand.inputPageDown
-        case .character(let character): value = String(character)
+        case .character(let character, _): value = String(character)
         default: throw Failure("Unrecognized recorded UIKit key: \(key).")
         }
         var flags: UIKeyModifierFlags = []

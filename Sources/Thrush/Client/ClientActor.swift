@@ -198,7 +198,7 @@ package actor ClientActor {
         let count: Int, typed: Bool
         switch input {
         case .text(let text), .paste(let text): (count, typed) = (text.utf8.count, true)
-        case .key(.character(let character), _): (count, typed) = (character.utf8.count, true)
+        case .key(.character(let character, _), _): (count, typed) = (UTF8.width(character), true)
         case .key: (count, typed) = (1, true)
         case .pointer, .focus, .appearance: (count, typed) = (0, false)
         }

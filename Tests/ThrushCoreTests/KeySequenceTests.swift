@@ -78,29 +78,33 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.Input.Key, [String]
     let chords: [(Terminal.Input.Key, Terminal.Input.Modifiers)] = [
         (.enter, []), (.enter, .shift), (.enter, .alt), (.tab, []), (.tab, .shift), (.backspace, []),
         (.backspace, .control), (.escape, []), (.escape, .alt), (.character("i"), .control),
-        (.character("A"), [.control, .shift]), (.character("b"), .alt), (.character("a"), [.control, .alt]),
-        (.character("A"), .shift), (.character("é"), .control), (.up, []),
+        (.character("a", shifted: "A"), [.control, .shift]), (.character("b"), .alt),
+        (.character("a"), [.control, .alt]), (.character("a", shifted: "A"), .shift), (.character("é"), .control),
+        (.character("2", shifted: "@"), [.control, .shift]), (.up, []),
     ]
     // Option is Meta, as in the reference keyboard evaluator with Option as Meta.
     _ = terminal.write(Array("\u{1b}[?1h".utf8))
     #expect(chords.map { send($0, $1) } == [
         "\r", "\r", "\u{1b}\r", "\t", "\u{1b}[Z", "\u{7f}", "\u{8}", "\u{1b}", "\u{1b}\u{1b}", "\t",
-        "", "\u{1b}b", "\u{1b}\u{1}", "A", "", "\u{1b}OA",
+        "", "\u{1b}b", "\u{1b}\u{1}", "A", "", "\u{0}", "\u{1b}OA",
     ])
     _ = terminal.write(Array("\u{1b}[>1u".utf8))
     #expect(chords.map { send($0, $1) } == [
         "\r", "\u{1b}[13;2u", "\u{1b}[13;3u", "\t", "\u{1b}[9;2u", "\u{7f}", "\u{1b}[127;5u",
         "\u{1b}[27u", "\u{1b}[27;3u", "\u{1b}[105;5u", "\u{1b}[97;6u", "\u{1b}[98;3u", "\u{1b}[97;7u", "A",
-        "\u{1b}[233;5u", "\u{1b}[A",
+        "\u{1b}[233;5u", "\u{1b}[50;6u", "\u{1b}[A",
     ])
 
-    // Alternate keys add the shifted key to chords that hold Shift, and alone they report only those.
+    // Alternate keys add what Shift types to chords that hold it, where that differs from the key, and alone they
+    // report only those. The platform names both, so the key that types 2 reports 50 and the one that types é 233.
     _ = terminal.write(Array("\u{1b}[=5u".utf8))
-    #expect([send(.character("A"), [.control, .shift]), send(.character("a"), [.control, .shift]),
-             send(.character("A"), .shift)]
-            == ["\u{1b}[97:65;6u", "\u{1b}[97:65;6u", "A"])
+    let shifted: [(Unicode.Scalar, Unicode.Scalar)] = [("a", "A"), ("2", "@"), ("é", "É"), (" ", " ")]
+    #expect(shifted.map { send(.character($0, shifted: $1), [.control, .shift]) }
+            == ["\u{1b}[97:65;6u", "\u{1b}[50:64;6u", "\u{1b}[233:201;6u", "\u{1b}[32;6u"])
+    #expect(send(.character("a", shifted: "A"), .shift) == "A")
     _ = terminal.write(Array("\u{1b}[=1;3u".utf8))
-    #expect([send(.character("A"), [.control, .shift]), send(.character("c"), .control), send(.enter, .shift)]
+    #expect([send(.character("a", shifted: "A"), [.control, .shift]), send(.character("c"), .control),
+             send(.enter, .shift)]
             == ["\u{1b}[97:65;6u", "\u{3}", "\r"])
 }
 
@@ -109,7 +113,7 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.Input.Key, [String]
 @Test func metaChordsReachReadlineAndVim() {
     var terminal = Terminal(size: .init(columns: 10, rows: 4))
     let chords: [(Terminal.Input.Key, Terminal.Input.Modifiers)] = [
-        (.backspace, .alt), (.character("."), .alt), (.character("J"), [.alt, .shift]),
+        (.backspace, .alt), (.character("."), .alt), (.character("j", shifted: "J"), [.alt, .shift]),
         (.character("x"), [.alt, .control]),
     ]
     func send() -> [String] {

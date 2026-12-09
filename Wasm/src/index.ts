@@ -1153,9 +1153,18 @@ export class TerminalView {
         const named = keys.indexOf(key);
         flags |= this.#armed;
         if (named >= 0) return this.#keyed(() => core.thrush_key(this.#handle, named, flags));
-        if (!chord || !isCharacter(key)) return false;
-        const scalar = key.codePointAt(0)!;
-        return this.#keyed(() => core.thrush_character_key(this.#handle, scalar, flags));
+        return chord && isCharacter(key) && this.#chord(key, flags);
+    }
+
+    /**
+     * Sends a chord on the key that types `character`. The page knows a key only by what it types, so a letter's
+     * cases stand in for what it types alone and with Shift.
+     */
+    #chord(character: string, flags: number): boolean {
+        const scalar = (cased: string) => (isCharacter(cased) ? cased : character).codePointAt(0)!;
+        const alone = scalar(character.toLowerCase()),
+            shifted = scalar(character.toUpperCase());
+        return this.#keyed(() => core.thrush_character_key(this.#handle, alone, shifted, flags));
     }
 
     /**
@@ -1199,10 +1208,8 @@ export class TerminalView {
         if (!text) return;
         const flags = this.#armed;
         if (flags && !paste && isCharacter(text)) {
-            // An armed Shift types what the keyboard's own Shift would, when that's still one character.
-            const shifted = flags === 1 ? text.toUpperCase() : text,
-                scalar = (isCharacter(shifted) ? shifted : text).codePointAt(0)!;
-            this.#keyed(() => core.thrush_character_key(this.#handle, scalar, flags));
+            // An armed Shift types what the keyboard's own Shift would.
+            this.#chord(text, flags);
             return;
         }
         this.#arm(0);
