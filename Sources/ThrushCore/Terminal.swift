@@ -140,6 +140,10 @@ public struct Terminal: Sendable {
     /// Whether the shell draws its whole prompt again at a new width, as zsh does, which its last A said with
     /// redraw=1. A resize then keeps the prompt's rows for it, as `resize(to:)` says.
     private(set) var shellRedrawsPrompt = false
+    /// Whether the shell moves its own cursor to a click on its command line, as fish does, which its last A asked
+    /// for with click_events=1. While it waits at that prompt, a click on the prompt's rows or below reaches it as a
+    /// left press in SGR.
+    private(set) var shellTakesClicks = false
     /// Whether the shell waits at a prompt it draws again whole at a new width, so a resize keeps the prompt's rows
     /// for it, and the shell is sure to draw for a new grid however long its prompt takes.
     package var keepsPromptRows: Bool { shellRedrawsPrompt && promptMarked && !commandRunning }
@@ -740,6 +744,8 @@ public struct Terminal: Sendable {
     /// - A starts a prompt. It first starts a fresh line, so output without a final newline keeps its row, and the
     ///   prompt's row never continues the row above, as zsh's PROMPT_SP leaves it after such output. A prompt ends
     ///   any command still running without a status, so a shell that skips D after an interrupt leaves none running.
+    /// - B ends the prompt where the command line starts, as ``commandLineStart`` says, unless a command runs or the
+    ///   alternate screen shows.
     /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
     /// - D ends the running command, and whether its exit status says it failed goes to the prompt of the nearest
     ///   command at or above the cursor, unless the prompt's row was erased while the command ran or that prompt has
@@ -747,9 +753,10 @@ public struct Terminal: Sendable {
     ///   neither. With no command running, D does nothing.
     ///
     /// A's option redraw=1 says the shell draws its whole prompt again at a new width, as zsh does, so a resize keeps
-    /// the prompt's rows for it. B, the end of the prompt, and other letters do nothing, as do the other options
-    /// integrations add. ED erasing the prompt's row moves or forgets it, as `eraseRows` says. Each command's start
-    /// and end go to `commandEvents` once, so a second C or a stray D adds nothing.
+    /// the prompt's rows for it, and click_events=1 says it moves its own cursor to a click on its command line, as
+    /// fish does. Other letters do nothing, as do the other options integrations add. ED erasing the prompt's row
+    /// moves or forgets it, as `eraseRows` says. Each command's start and end go to `commandEvents` once, so a second
+    /// C or a stray D adds nothing.
     private mutating func markCommand(_ payload: [UInt8]) {
         guard let letter = payload.first, payload.count == 1 || payload[1] == UInt8(ascii: ";") else { return }
         switch letter {
@@ -763,7 +770,15 @@ public struct Terminal: Sendable {
             if commandRunning { commandEvents.append(.end(status: nil)) }
             commandRunning = false
             promptMarked = true
-            shellRedrawsPrompt = payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") }.elementsEqual("redraw=1".utf8)
+            shellRedrawsPrompt = false
+            shellTakesClicks = false
+            var options = payload.dropFirst(2)
+            while !options.isEmpty {
+                let option = options.prefix { $0 != UInt8(ascii: ";") }
+                if option.elementsEqual("redraw=1".utf8) { shellRedrawsPrompt = true }
+                if option.elementsEqual("click_events=1".utf8) { shellTakesClicks = true }
+                options = options.dropFirst(option.count + 1)
+            }
             commandLine = nil
         case UInt8(ascii: "B"):
             guard !commandRunning, !screen.isAlternate else { return }

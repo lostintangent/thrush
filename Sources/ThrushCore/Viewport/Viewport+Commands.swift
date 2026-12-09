@@ -78,6 +78,19 @@ extension Viewport {
 
     // MARK: The command line
 
+    /// The report a click at `point` sends a shell that asked with its prompt's A to hear clicks on its command line,
+    /// as fish does, which moves its cursor there itself: a left press, on the prompt's rows or below. It's nil
+    /// elsewhere, while the program tracks the pointer or doesn't hear input, and for a shell that didn't ask, whose
+    /// cursor ``arrows(to:)`` walks instead.
+    package func clickReport(at point: (x: Double, y: Double)) -> Terminal.Input.Pointer? {
+        guard programListens, let box, box.terminal.modes.mouseTracking == .off, let cell = cell(at: point) else {
+            return nil
+        }
+        let press = Terminal.Input.Pointer(.press, button: .left, row: cell.row - historyCount, column: cell.column)
+        // Without tracking, the terminal encodes a left press only for a shell that takes clicks where it lands.
+        return box.terminal.encode(.pointer(press)).isEmpty ? nil : press
+    }
+
     /// The arrow, and how many times to press it, that walk the shell's cursor to the character under `point` on the
     /// command line it waits at, as the shell marks it with B. It's nil off the command line, at the cursor, while the
     /// program tracks the pointer or doesn't hear input, and when the cursor isn't on the command line's logical line.

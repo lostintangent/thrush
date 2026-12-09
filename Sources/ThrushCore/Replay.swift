@@ -6,7 +6,8 @@ extension Terminal {
     package static let replayLinkIDPrefix = "thrush-replay-"
 
     package func replay() -> [UInt8] {
-        var writer = ReplayWriter(links: screen.links, openLink: pen.link, redrawsPrompt: shellRedrawsPrompt)
+        let promptOptions = (shellRedrawsPrompt ? ";redraw=1" : "") + (shellTakesClicks ? ";click_events=1" : "")
+        var writer = ReplayWriter(links: screen.links, openLink: pen.link, promptOptions: promptOptions)
         // A resumed client can keep the title, working directory, progress and colors a program set through a
         // reset, so the replay always sets the title, working directory and progress, and restores the theme's
         // colors before setting this program's.
@@ -92,8 +93,9 @@ extension Terminal {
     private struct ReplayWriter {
         let links: Links
         let openLink: UInt32
-        /// Whether the shell's last A said it draws its whole prompt again, which each A the replay writes says too.
-        let redrawsPrompt: Bool
+        /// The options of the shell's last A that the terminal keeps, such as `;redraw=1`, which each A the replay
+        /// writes carries too.
+        let promptOptions: String
         var output = ""
         /// Whether a command runs on the client, and whether its prompt still holds its mark, as the replay leaves them
         /// so far.
@@ -213,7 +215,7 @@ extension Terminal {
         private mutating func mark(_ mark: CommandMark) {
             switch mark {
             case .prompt(let failed):
-                output += escape + (redrawsPrompt ? "]133;A;redraw=1\u{7}" : "]133;A\u{7}")
+                output += escape + "]133;A" + promptOptions + "\u{7}"
                 client = (false, true)
                 if let failed {
                     output += escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}")

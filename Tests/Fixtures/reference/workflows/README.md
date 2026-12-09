@@ -35,6 +35,10 @@ The wide and iPhone replays are part of their recordings. A PTY server's scrollb
 
 Codex draws its interface in synchronized output. The terminal keeps parsing and answering queries, and the viewport holds what the view shows until the program ends the update or a second passes.
 
+## fish clicks
+
+`fish-click` records fish 4.2.1 at 40 × 8 in a PTY, with no greeting, suggestions or folder report. fish asks with `click_events=1` on its prompt's mark to hear clicks on its command line. After `echo one` runs, `echo world` is typed and a click on `world` sends the SGR press `ESC [<0;14;3M`, the cell the reference's screen shows it in. fish moves its cursor there, and `hello ` typed at the click runs `echo hello world`. [ThrushCore's viewport tests](../../../ThrushCoreTests/ViewportTests.swift) check that a click on that cell sends the same press, live and resumed.
+
 ## Reproduction
 
 Regenerate the reference checkpoints from the committed source recordings. A single name selects one recording.
@@ -44,10 +48,11 @@ bun Tests/Fixtures/reference/generate.mjs
 scripts/test-integration.sh workflows
 ```
 
-To record new shell bytes, run the first command with the captured Bash version. The second rebuilds the Vim resume recording from the `vim-edit` capture and its recorded replay. Add `--check` to verify the checked-in recording instead.
+To record new shell bytes, run the first command with the captured Bash version, or the second with the captured fish version. The third rebuilds the Vim resume recording from the `vim-edit` capture and its recorded replay. Add `--check` to verify the checked-in recording instead.
 
 ```sh
 python3 Tests/Fixtures/reference/workflows/shell-workflow.py --bash /opt/homebrew/bin/bash
+python3 Tests/Fixtures/reference/workflows/fish-click.py --fish /opt/homebrew/bin/fish
 bun Tests/Fixtures/reference/workflows/vim-resume.mjs
 ```
 

@@ -5,7 +5,8 @@ extension Viewport {
     /// What the host does after a pointer event.
     package enum PointerOutcome {
         case none
-        /// Send the program this report.
+        /// Send the program this report, which goes to a program that tracks the pointer or a shell that asked for
+        /// clicks on its command line, as ``clickReport(at:)`` finds them.
         case report(Terminal.Input.Pointer)
         /// The reader pressed or dragged, so the selection may have changed.
         case select
@@ -187,7 +188,8 @@ extension Viewport {
     /// unless it ends a double click, and stays engaged while the link modifier is held. A captured button's release
     /// always reaches a program that still tracks the pointer, so no button stays down. A click on a finished
     /// command's bar selects its output, unless a `finger` tapped there, since no bar showed under it first. A click on
-    /// the command line the shell waits at walks its cursor there.
+    /// the command line the shell waits at moves its cursor there, with the press a shell that asked for clicks hears or
+    /// else the arrows that walk it.
     package mutating func release(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                   linkModifier: Bool, at point: (x: Double, y: Double),
                                   cancelled: Bool = false, finger: Bool = false) -> PointerOutcome {
@@ -205,6 +207,7 @@ extension Viewport {
                 selection = output
                 return .select
             }
+            if let report = clickReport(at: point) { return .report(report) }
             if let arrows = arrows(to: point) { return .arrows(arrows.key, count: arrows.count) }
             return .click
         }

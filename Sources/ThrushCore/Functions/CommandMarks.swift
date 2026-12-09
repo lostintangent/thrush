@@ -3,7 +3,8 @@
 // it ends. Thrush keeps each mark on the row it lands on, so the mark moves with its row through history, a resize
 // and a replay, and a reader can jump from command to command or select one command's output. zsh's also sends B as
 // its prompt ends, where the command line starts, so a click there can move the cursor. Only the newest matters, so
-// the terminal keeps that one cell rather than a mark on its row.
+// the terminal keeps that one cell rather than a mark on its row. fish asks with its A to hear such a click instead,
+// and moves its cursor itself.
 
 extension Terminal {
     /// The part of a command that starts on a row, which the shell marks with OSC 133.

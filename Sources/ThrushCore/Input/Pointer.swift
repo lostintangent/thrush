@@ -1,6 +1,7 @@
 // Encodes pointer events for programs that request mouse tracking. The active tracking
 // mode selects which events to send, and the coordinate format determines their encoding.
-// Without tracking, scrolling the alternate screen becomes arrow keys.
+// Without tracking, scrolling the alternate screen becomes arrow keys, and a shell that asked
+// for clicks on its command line hears a plain left press there.
 
 extension Terminal {
     package enum MouseTracking: Sendable { case off, press, drag, all }
@@ -63,7 +64,13 @@ extension Terminal {
     package var programTakesScrolling: Bool { modes.mouseTracking != .off || isAlternate }
 
     func encodePointer(_ event: Input.Pointer) -> [UInt8] {
-        if modes.mouseTracking == .off {
+        // A shell whose A asked with click_events=1 moves its cursor to a click on its command line itself. While it
+        // waits at that prompt, it hears a plain left press on the prompt's rows or below, in SGR whatever
+        // coordinates a program chose.
+        let shellClick = modes.mouseTracking == .off && shellTakesClicks && promptMarked && !commandRunning
+            && !screen.isAlternate && event.action == .press && event.button == .left && event.modifiers.isEmpty
+            && command(from: history.count + screen.row, older: true).map { history.count + event.row >= $0 } == true
+        if modes.mouseTracking == .off, !shellClick {
             // On the alternate screen, each wheel press, one per row of travel, becomes Up or Down without
             // modifiers or position, so a long swipe moves as far as it would through history.
             guard screen.isAlternate, event.action == .press, event.button == .wheelUp || event.button == .wheelDown
@@ -93,7 +100,7 @@ extension Terminal {
         if event.modifiers.contains(.control) { code |= 16 }
 
         let x = event.column + 1, y = event.row + 1
-        if modes.mouseSGR {
+        if modes.mouseSGR || shellClick {
             let final = event.action == .release ? "m" : "M"
             return Array("\u{1b}[<\(code);\(x);\(y)\(final)".utf8)
         }

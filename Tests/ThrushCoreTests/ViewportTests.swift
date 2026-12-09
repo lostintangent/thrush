@@ -1,5 +1,6 @@
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 @Test func copyIncludesWholeAndConcealedGlyphsAndJoinsOnlySoftWraps() {
     var terminal = Terminal(size: .init(columns: 5, rows: 5))
@@ -1650,6 +1651,28 @@ private func commandLine() -> Terminal {
         _ = resumed.write(suffix.utf8)
         #expect(walks(original).contains { $0 != "-" } && walks(resumed) == walks(original))
     }
+}
+
+/// fish 4 asks on its prompt's mark to hear a click on its command line, and moves its cursor to the press the click
+/// sends, as its recording shows. A resumed terminal sends the same, and a click above the prompt or while a command
+/// runs stays the reader's.
+@Test func aClickOnFishsCommandLineSendsThePressFishMovesItsCursorTo() throws {
+    let fixture = try Recording.load(named: "fish-click")
+    let click = try #require(fixture.events.firstIndex { $0.name == "Click on world" && !$0.input.isEmpty })
+    var live = Terminal(size: .init(columns: fixture.columns, rows: fixture.rows))
+    for event in fixture.events[..<click] { _ = live.write(event.bytes) }
+    var resumed = Terminal(size: live.size), running = live
+    _ = resumed.write(live.replay())
+    _ = running.write("\r\n\u{1b}]133;C\u{7}".utf8)
+    func sends(_ terminal: Terminal, _ row: Int, _ column: Int) -> String? {
+        var viewport = mac(terminal)
+        _ = viewport.press(1, at(row, column))
+        return sent(viewport.release(at(row, column)), to: terminal)
+    }
+    // `w` in `echo world`, at the second prompt, and `one` above it, which the first command printed.
+    let press = String(decoding: fixture.events[click].input, as: UTF8.self)
+    #expect(sends(live, 2, 13) == press && sends(resumed, 2, 13) == press)
+    #expect(sends(live, 1, 0) == nil && sends(running, 2, 13) == nil)
 }
 
 @Test func aJumpLandsBelowTheStripAndGoesOnFromWhereAScrollIsHeaded() {

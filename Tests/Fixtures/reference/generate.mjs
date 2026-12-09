@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { applyPalette, reference as pinned, source, terminal, write } from './reference.mjs';
 import { Pool as StatePool, pack } from './conformance/state.mjs';
-import { state } from './conformance/xterm.mjs';
+import { create, state } from './conformance/xterm.mjs';
 import { pointerInput, encodePointer } from './workflows/pointer.mjs';
 import { hardwareKeys } from './workflows/hardware-keys.mjs';
 
@@ -165,7 +165,8 @@ async function generate(path) {
   const recording = captureBytes ? JSON.parse(captureBytes) : synthetic();
   let replies, keyboard, predatesFlags = false;
   const open = (columns, rows) => {
-    const t = terminal(columns, rows, undefined, recording.unicode);
+    // The conformance reference keeps each command's marks, as Thrush does.
+    const t = create([columns, rows], undefined, recording.unicode);
     t.onData(value => replies.push(utf8(value)));
     keyboard = keyboardFlags(t, value => replies.push(utf8(value)));
     t.parser.registerCsiHandler({prefix:'>', final:'q'}, params => ((params[0] || 0) || replies.push(utf8(versionReply)), true));
@@ -253,7 +254,7 @@ async function generate(path) {
   await writeFile(new URL('../recordings/'+path+'.json',import.meta.url),data);
   console.log(path, events.length, sha256(data));
 }
-const workflows = ['shell-workflow', 'vim-resume', 'codex-session'];
+const workflows = ['shell-workflow', 'vim-resume', 'codex-session', 'fish-click'];
 // Program captures that also play as recordings, such as Claude Code laying out emoji sequences.
 const programs = ['claude-emoji'];
 const all = ['first-bytes', 'shell-log', 'vim-edit', 'vim-swift-dark', 'vim-swift-light', 'hardware-keys', 'pointer-input',

@@ -442,10 +442,13 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         guard metalView.cell(at: point) != nil else { return }
         selectionControls.dismissMenu()
         metalView.selection = nil
-        // A tap on the command line walks the shell's cursor there. The keyboard it raises moves the rows, so the walk
-        // is found under the finger first.
-        let arrows = plain ? metalView.viewport.arrows(to: pixel) : nil
+        // A tap on the command line moves the shell's cursor there, with the press a shell that asked for clicks hears
+        // or else the arrows that walk it. The keyboard it raises moves the rows, so either is found under the finger
+        // first.
+        let report = plain ? metalView.viewport.clickReport(at: pixel) : nil
+        let arrows = plain && report == nil ? metalView.viewport.arrows(to: pixel) : nil
         _ = metalView.focusInput()
+        if let report { metalView.sendInput(.pointer(report)) }
         if let arrows { metalView.press(arrows.key, arrows.count) }
         guard metalView.viewport.reportsPointer else { return }
         metalView.pointer { $0.press(.left, clicks: 1, modifiers: [], linkModifier: false, at: pixel) }
