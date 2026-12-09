@@ -256,6 +256,18 @@ import ThrushCore
     view.releaseSurfaces()
     try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }
 
+    // A frame the display link draws before the tab lays out, as output arriving as it shows can, takes the clear
+    // pixel's place as well, so the tab hidden again still gives up every surface.
+    tab.isHidden = false
+    view.setDrawingVisible(true)
+    view.redraw()
+    window.layoutIfNeeded()
+    try await waitFor("the frame drawn ahead of layout to finish") { view.inFlight == 0 }
+    tab.isHidden = true
+    view.setDrawingVisible(false)
+    view.releaseSurfaces()
+    try await waitFor("the surfaces to go once more") { targets.allSatisfy { $0.texture == nil } }
+
     // Shown in a key window AppKit hasn't reported uncovered yet, it draws the one frame that shows it and keeps it.
     tab.isHidden = false
     let unreported = targets.count

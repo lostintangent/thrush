@@ -1065,10 +1065,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// takes the keyboard, shows in that one frame rather than in a second. A view that just joined its window can't
     /// lay the frame out any sooner.
     private func drawAsItShows() {
-        // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
-        clearPixel?.waitUntilCompleted()
-        clearPixel = nil
-        applyDrawableSize()
         #if os(macOS)
         presentsWithTransaction = true
         dirty = true
@@ -1204,6 +1200,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(macOS)
         resizeAheadOfAnswer()
         #endif
+        // Whichever frame comes first after the clear pixel replaces it, so it waits for the pixel, which presents as
+        // its commands complete. A view hidden again then gives up its surfaces again.
+        clearPixel?.waitUntilCompleted()
+        clearPixel = nil
         // MetalKit gave the layer the drawable's size before the draw sized it for this frame.
         applyDrawableSize()
         #if os(iOS)
