@@ -23,6 +23,27 @@ extension Viewport {
             package var center = SIMD2<Float>()
         }
 
+        /// An image the rows show, which draws in its box at `x`, `y`, `width` and `height`, in whole pixels from
+        /// the box's top left: fitted to the box with its aspect kept, and centered.
+        package struct Image {
+            package let id: UInt32
+            /// A hash of its PNG's bytes, which changes when the program sends its id a different picture.
+            package let version: UInt64
+            package let x: Int, y: Int, width: Int, height: Int
+            /// Its PNG, when the frame before didn't list its id with this version, width and height.
+            package let png: [UInt8]?
+
+            package init(id: UInt32, version: UInt64, x: Int, y: Int, width: Int, height: Int, png: [UInt8]?) {
+                self.id = id
+                self.version = version
+                self.x = x
+                self.y = y
+                self.width = width
+                self.height = height
+                self.png = png
+            }
+        }
+
         /// The rows that draw anything, top to bottom.
         package var rows: [Row] = []
         /// The cursor's quads and its row's top, while it shows. They draw on their own, so a moving or blinking
@@ -30,6 +51,9 @@ extension Viewport {
         package var cursor: (top: Float, quads: [Quad])?
         /// The overlays an animation draws, which are new quads in every frame.
         package var overlays: [Overlay] = []
+        /// The images the rows show, so a renderer keeps a texture for each and drops the ones a frame no longer
+        /// lists.
+        package var images: [Image] = []
         /// The color table, when it changed since the last frame: 256 indexed colors, then the theme's colors as
         /// `Paint` numbers them.
         package var colors: [Terminal.RGB]?
@@ -60,12 +84,13 @@ package struct Quad: Equatable {
     package var y: Float
     package var width: Float
     package var height: Float
-    /// A color token: an index into the color table, or `0x80rrggbb` for a direct color.
+    /// A color token: an index into the color table, or `0x80rrggbb` for a direct color. An image's quad holds its
+    /// place in the box instead.
     package var paint: UInt32
     package var material: UInt32
     /// The `Effect` bits that lower the ink's opacity.
     package var effects: UInt32 = 0
-    /// For a glyph, the number the frame gave its key.
+    /// For a glyph, the number the frame gave its key, and for an image, its id.
     package var glyph: UInt32 = 0
 }
 
@@ -81,6 +106,9 @@ package enum Material {
     package static let dots: UInt32 = 3
     /// Its rectangle with round ends as wide as it is, such as the command bar. A renderer draws a color glyph as 4.
     package static let capsule: UInt32 = 5
+    /// Its part of an image, whose id is in `glyph`. Its `paint` is where the quad sits in the image's box, in whole
+    /// pixels from the box's top left, the rows' part in the high 16 bits.
+    package static let image: UInt32 = 6
 }
 
 /// Bits in a quad's effects. Each lowers the ink's opacity.

@@ -2,7 +2,7 @@ import ImageIO
 import MetalKit
 import SwiftUI
 import Testing
-import ThrushCore
+@testable import ThrushCore
 import ThrushFixtures
 @testable import Thrush
 
@@ -72,8 +72,27 @@ private final class OffscreenTerminal {
               reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil,
               drawable: (width: Int, height: Int)? = nil) throws -> Pixels {
         view.theme = theme
-        let frameWidth = width, frameHeight = height
+        if fontFamily != self.fontFamily {
+            self.fontFamily = fontFamily
+            renderer.discardResources()
+        }
+        if renderer.startedOver { rows.reset() }
+        // Like the viewport, a frame with nothing to show stops the blinks.
+        if terminal == nil { rows.stopBlinking() }
+        let frame = terminal.map {
+            rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
+                      selection: selection, links: links, matches: matches, currentMatch: currentMatch,
+                      hovered: hovered, landed: landed, accent: accent,
+                      showsCursor: showsCursor, focused: focused, at: time,
+                      blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+        }
         let (width, height) = drawable ?? (width, height)
+        return try render(frame, metrics: metrics, width: width, height: height, background: background)
+    }
+
+    /// Draws `frame` on a drawable `width` × `height` pixels cleared to `background`, or to the view's own color.
+    func render(_ frame: Viewport.Frame?, metrics: GridMetrics = .init(scale: 2), width: Int = Probe.canvasWidth,
+                height: Int = Probe.canvasHeight, background: Terminal.RGB? = nil) throws -> Pixels {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                  height: height, mipmapped: false)
         descriptor.storageMode = .private
@@ -87,20 +106,6 @@ private final class OffscreenTerminal {
         attachment.clearColor = background.map {
             MTLClearColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, alpha: 1)
         } ?? view.clearColor
-        if fontFamily != self.fontFamily {
-            self.fontFamily = fontFamily
-            renderer.discardResources()
-        }
-        if renderer.startedOver { rows.reset() }
-        // Like the viewport, a frame with nothing to show stops the blinks.
-        if terminal == nil { rows.stopBlinking() }
-        let frame = terminal.map {
-            rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: frameWidth, height: frameHeight, metrics: metrics, theme: view.resolvedTheme, part: part,
-                      selection: selection, links: links, matches: matches, currentMatch: currentMatch,
-                      hovered: hovered, landed: landed, accent: accent,
-                      showsCursor: showsCursor, focused: focused, at: time,
-                      blinksCursor: blinksCursor, reducesMotion: reducesMotion)
-        }
         let (buffer, uploads) = try renderer.encode(frame, keys: rows.key, metrics: metrics, fontFamily: fontFamily,
                                                      pass: pass)
 
@@ -117,6 +122,16 @@ private final class OffscreenTerminal {
         try #require(buffer.status == .completed)
         return Pixels(width: width, bytes: Array(UnsafeBufferPointer(start: memory.contents().assumingMemoryBound(to: UInt8.self),
                                                       count: size)), rowsPrepared: frame?.rowsBuilt ?? 0, uploads: uploads)
+    }
+
+    /// Waits until the texture of an image the renderer is decoding is ready.
+    func imageReady() async {
+        await withCheckedContinuation { ready in
+            renderer.imageReady = { [renderer] in
+                renderer.imageReady = nil
+                ready.resume()
+            }
+        }
     }
 }
 
@@ -1279,6 +1294,91 @@ func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHang
     let dot = try #require(metrics.commandBar?.dot), top = Int(metrics.y(2))
     #expect(failed[x, top + Int(bar.inset)] == plain[x, top + Int(bar.inset)])
     #expect(failed[x, top + Int(dot.y + dot.size / 2)] == red && faint(failed, top + Int(dot.y + dot.size) + 1))
+}
+
+/// A frame of image 7 in a box 4 columns wide and 2 rows tall at the grid's top left, whose second row is selected.
+/// Its rows bring their quads unless the renderer `kept` them.
+private func imageFrame(_ images: [Viewport.Frame.Image], kept: Bool = false,
+                        metrics: GridMetrics = .init(scale: 2)) -> Viewport.Frame {
+    var frame = Viewport.Frame(glyphs: 0..<0, clip: metrics.clip(height: Probe.canvasHeight))
+    frame.rows = (0..<2).map { row in
+        let quad = Quad(x: metrics.x(0), y: 0, width: metrics.x(4) - metrics.x(0),
+                        height: Float(metrics.rowHeightPixels), paint: UInt32(row * metrics.rowHeightPixels) << 16,
+                        material: Material.image, effects: row == 1 ? Effect.dim : 0, glyph: 7)
+        return .init(id: UInt32(row), top: metrics.y(row), quads: kept ? nil : [quad])
+    }
+    frame.images = images
+    return frame
+}
+
+/// Each texel of a picture its own opaque color.
+private func texel(_ x: Int, _ y: Int) -> Terminal.RGB {
+    Terminal.RGB(red: UInt8(40 + x * 3), green: UInt8(40 + y * 3), blue: 200)
+}
+
+/// A PNG of `width` × `height` texels in sRGB.
+private func picture(width: Int, height: Int) throws -> [UInt8] {
+    let bytes = (0..<height).flatMap { y in
+        (0..<width).flatMap { x -> [UInt8] in [texel(x, y).red, texel(x, y).green, texel(x, y).blue, 255] }
+    }
+    let image = try #require(CGImage(
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+        provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    let data = NSMutableData()
+    let png = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(png, image, nil)
+    #expect(CGImageDestinationFinalize(png))
+    return [UInt8](data as Data)
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"), .timeLimit(.minutes(1)))
+func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
+    let host = try await OffscreenTerminal()
+    let metrics = GridMetrics(scale: 2), black = Terminal.RGB(red: 0, green: 0, blue: 0)
+    let left = Int(metrics.x(0)), top = Int(metrics.y(0))
+    let box = (width: Int(metrics.x(4)) - left, height: 2 * metrics.rowHeightPixels)
+    // The picture is narrower than its box, so it sits 4 pixels in from each side.
+    let width = box.width - 8
+    let image = Viewport.Frame.Image(id: 7, version: 1, x: 4, y: 0, width: width, height: box.height,
+                                     png: try picture(width: width, height: box.height))
+    let waiting = try host.render(imageFrame([image]), background: black)
+    #expect((0..<box.height).allSatisfy { y in (0..<box.width).allSatisfy { waiting[left + $0, top + y] == 0 } })
+    await host.imageReady()
+    let listed = Viewport.Frame.Image(id: 7, version: 1, x: 4, y: 0, width: width, height: box.height, png: nil)
+    let drawn = try host.render(imageFrame([listed], kept: true), background: black)
+    var wrong: [(x: Int, y: Int)] = []
+    for y in 0..<box.height {
+        for x in 0..<box.width {
+            let color = (4..<(4 + width)).contains(x) ? texel(x - 4, y) : black
+            // The selected row shows the picture at 70%.
+            let opacity = y < metrics.rowHeightPixels ? 1 : 0.7
+            let expected = [color.red, color.green, color.blue].map { Int((Double($0) * opacity).rounded()) }
+            let pixel = drawn[left + x, top + y]
+            let channels = [Int(pixel >> 16), Int(pixel >> 8 & 0xff), Int(pixel & 0xff)]
+            if zip(channels, expected).contains(where: { abs($0 - $1) > 1 }) { wrong.append((x, y)) }
+        }
+    }
+    #expect(wrong.isEmpty, "\(wrong.count) pixels differ, first at \(wrong.first.map { "\($0)" } ?? "")")
+}
+
+@MainActor
+@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"), .timeLimit(.minutes(1)))
+func anImageKeepsItsTextureThroughAStartOverAndGoesOnceAFrameLeavesItOut() async throws {
+    let host = try await OffscreenTerminal()
+    let metrics = GridMetrics(scale: 2), black = Terminal.RGB(red: 0, green: 0, blue: 0)
+    let width = Int(metrics.x(4) - metrics.x(0)), height = 2 * metrics.rowHeightPixels
+    let image = Viewport.Frame.Image(id: 7, version: 1, x: 0, y: 0, width: width, height: height,
+                                     png: try picture(width: width, height: height))
+    let (x, y) = (Int(metrics.x(0)), Int(metrics.y(0)))
+    _ = try host.render(imageFrame([image]), background: black)
+    await host.imageReady()
+    // A resize starts the rows over, and the frame after it carries the PNG again, which draws at once.
+    host.renderer.discardGeometry()
+    #expect(try host.render(imageFrame([image]), background: black)[x, y] == pack(texel(0, 0)))
+    _ = try host.render(imageFrame([], kept: true), background: black)
+    #expect(try host.render(imageFrame([image], kept: true), background: black)[x, y] == 0)
 }
 
 #if os(macOS)

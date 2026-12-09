@@ -9,7 +9,7 @@ using namespace metal;
 struct Quad {
     float4 rect;
     float2 uv;
-    uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA / capsule), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
+    uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA / capsule / image), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
 };
 
 struct Raster {
@@ -44,7 +44,9 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
     }
     out.scaled = overlay.x != 1;
     uint c = q.paint.x;
-    out.ink = (c & 0x80000000) ? float4((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) / 255.0 : palette[c];
+    // An image's paint is its place in its box, so its ink is white, which keeps only the effects' opacity.
+    if (q.paint.y == 6) out.ink = float4(1);
+    else out.ink = (c & 0x80000000) ? float4((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) / 255.0 : palette[c];
     out.ink.a *= overlay.w;
     if (q.paint.z & 1) out.ink.a *= 0.70;
     if (q.paint.z & 2) out.ink.a *= viewport.w;
@@ -75,8 +77,17 @@ float decoration(uint material, float2 p, constant float4 &line) {
 }
 
 fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas [[texture(0)]],
-                                 constant float4 &line [[buffer(0)]]) {  // stroke, curl, advance, unused
+                                 constant float4 &line [[buffer(0)]],  // stroke, curl, advance, unused
+                                 constant int4 &image [[buffer(1)]]) {  // the image's rectangle in its box
+    // A scaled glyph or image blends its nearest texels, and never its neighbor's.
+    constexpr sampler between(coord::pixel, filter::linear);
     if (in.material == 0) return float4(in.ink.rgb * in.ink.a, in.ink.a);
+    if (in.material == 6) {
+        // A pixel reads the texel at its place in the box, less the rectangle's origin, and nothing outside it.
+        float2 texel = in.uv - float2(image.xy), size = float2(image.zw);
+        if (any(texel < 0) || any(texel >= size)) return 0;
+        return (in.scaled ? atlas.sample(between, clamp(texel, 0.5, size - 0.5)) : atlas.read(uint2(texel))) * in.ink.a;
+    }
     if (in.material == 2 || in.material == 3) {
         float coverage = decoration(in.material, in.uv, line) * in.ink.a;
         return float4(in.ink.rgb * coverage, coverage);
@@ -89,8 +100,6 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
         float coverage = saturate(0.5 - (length(max(abs(in.uv) - (size - radius), 0)) - radius)) * in.ink.a;
         return float4(in.ink.rgb * coverage, coverage);
     }
-    // A scaled glyph blends its tile's nearest texels, and never its neighbor's.
-    constexpr sampler between(coord::pixel, filter::linear);
     float4 glyph = in.scaled ? atlas.sample(between, clamp(in.uv, in.tile.xy, in.tile.zw)) : atlas.read(uint2(in.uv));
     if (in.material == 4) return glyph * in.ink.a;
     // A text tile holds what dark ink covers in green and what light ink covers in alpha.

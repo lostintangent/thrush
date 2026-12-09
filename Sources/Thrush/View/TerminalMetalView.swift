@@ -865,7 +865,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var clearPixel: (any MTLCommandBuffer)?
     /// The frames the GPU hasn't finished, counted down on the main actor. The view draws no more while three are.
     private(set) var inFlight = 0
-    private var renderer: MetalRenderer?
+    private var renderer: MetalRenderer? {
+        // An image whose texture is ready draws in the next frame.
+        didSet { renderer?.imageReady = { [weak self] in self?.invalidateFrame() } }
+    }
     private var preparingDeviceID: UInt64?
     private var prepareTask: Task<Void, Never>?
     private lazy var framePacer = FramePacer(view: self)
