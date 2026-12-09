@@ -39,12 +39,16 @@ mkdirSync("out/package", { recursive: true });
 // across the whole module, and a second -Oz drops the code that proves dead, so the page loads about 0.7 KB less at the
 // same speed. --converge runs the passes again until the module stops shrinking, for 0.1 KB less. The page's module
 // also orders its functions by name. A type's functions then sit side by side, since their mangled names share its
-// prefix, so gzip finds the bytes they repeat close together and the page loads about 2.7 KB less. The page doesn't
-// load the other two, so they keep wasm-opt's order.
+// prefix, so gzip finds the bytes they repeat close together and the page loads about 2.7 KB less. wasm-opt inlines
+// every function with one caller, which puts the link finder and box drawing inside the export that draws a frame.
+// Kept out of line, they sit beside the rest of their types too, and the page loads about 0.8 KB less at the same
+// speed. The page doesn't load the other two, so they keep wasm-opt's order.
 const features = ["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "simd"];
 for (const [product, output] of Object.entries(products)) {
-    const order = product === "ThrushWasmView" ? ["--reorder-functions-by-name"] : [];
-    await $`wasm-opt -Oz --gufa -Oz --converge ${order} --low-memory-unused --strip-debug --strip-producers \
+    const page = product === "ThrushWasmView";
+    const apart = page ? ["--no-inline=*LinkFinder*", "--no-inline=*BoxDrawing*"] : [];
+    const order = page ? ["--reorder-functions-by-name"] : [];
+    await $`wasm-opt ${apart} -Oz --gufa -Oz --converge ${order} --low-memory-unused --strip-debug --strip-producers \
         --strip-target-features ${features.map((feature) => `--enable-${feature}`)} \
         .build/wasm/release/${product}.wasm -o ${output}`;
 }
@@ -105,12 +109,13 @@ console.log(
 );
 
 // Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
-// replaces gzip to, and a build that loads more than 177,059 bytes fails, where kitty images take 8.9 KB above 168 KB,
-// and a program's copies and waiting for a shell to draw its prompt again 0.16 KB together. pako, zlib written in
-// JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
-// version, so a Mac prints CI's number. It loads here because the install above puts it in node_modules.
+// replaces gzip to, and a build that loads more than 176,260 bytes fails, where kitty images take 8.9 KB above 168 KB,
+// and a program's copies and waiting for a shell to draw its prompt again 0.16 KB together, less the 0.8 KB that
+// keeping the link finder and box drawing out of line wins back. pako, zlib written in JavaScript, compresses the same
+// bytes on every platform and every Bun, where Bun's own gzip changes with Bun's version, so a Mac prints CI's number.
+// It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
-const budget = 177_059;
+const budget = 176_260;
 let gzipped = 0;
 for (const file of ["thrush.wasm", "index.js"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
