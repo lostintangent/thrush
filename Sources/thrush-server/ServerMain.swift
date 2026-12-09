@@ -41,17 +41,22 @@ enum ServerMain {
 
         let files = FileManager.default
         guard files.isExecutableFile(atPath: shell) else { throw ServerOptionError("Shell is not executable: \(shell)") }
-        let data = dataDirectory ?? files.temporaryDirectory.appending(path: "thrush-" + UUID().uuidString)
+        // The build a SIGHUP runs in this one's place inherits the environment, and with it the workspace.
+        let kept = ProcessInfo.processInfo.environment["THRUSH_SERVER_DATA"].map { URL(filePath: $0) }
+        let data = kept ?? dataDirectory ?? files.temporaryDirectory.appending(path: "thrush-" + UUID().uuidString)
         let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
-        try files.createDirectory(at: data, withIntermediateDirectories: true, attributes: permissions)
-        guard try files.contentsOfDirectory(atPath: data.path).isEmpty else {
-            throw ServerOptionError("The data directory must be empty: \(data.path)")
-        }
         defer { if dataDirectory == nil { try? files.removeItem(at: data) } }
-        let source = try JSONSerialization.data(withJSONObject: ["server": "thrush-server", "protocol": 1], options: [.prettyPrinted])
-        try source.write(to: data.appending(path: "source.json"), options: .withoutOverwriting)
-        for name in ["work", "home", "tmp"] {
-            try files.createDirectory(at: data.appending(path: name), withIntermediateDirectories: false, attributes: permissions)
+        if kept == nil {
+            try files.createDirectory(at: data, withIntermediateDirectories: true, attributes: permissions)
+            guard try files.contentsOfDirectory(atPath: data.path).isEmpty else {
+                throw ServerOptionError("The data directory must be empty: \(data.path)")
+            }
+            let source = try JSONSerialization.data(withJSONObject: ["server": "thrush-server", "protocol": 1], options: [.prettyPrinted])
+            try source.write(to: data.appending(path: "source.json"), options: .withoutOverwriting)
+            for name in ["work", "home", "tmp"] {
+                try files.createDirectory(at: data.appending(path: name), withIntermediateDirectories: false, attributes: permissions)
+            }
+            setenv("THRUSH_SERVER_DATA", data.path, 1)
         }
         let home = data.appending(path: "home").path
         let environment = [

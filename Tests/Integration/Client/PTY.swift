@@ -68,7 +68,7 @@ extension Integration {
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
                          "folder", "program", "command", "command-wait", "marks", "prompt-marks", "prompt-resize",
-                         "prompt-burst", "prompt-end"]
+                         "prompt-burst", "prompt-end", "handoff"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
@@ -80,6 +80,7 @@ extension Integration {
         if scenario == "directory" { return try await runInDirectory(at: endpoint, directory: directory) }
         if scenario == "shell" { return try await runShell(at: endpoint, directory: directory) }
         if scenario == "exit" { return try await runExit(at: endpoint) }
+        if scenario == "handoff" { return try await runHandoff(at: endpoint, directory: directory) }
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
         if scenario == "program" { return try await runProgram(at: endpoint, directory: directory) }
         if scenario.hasPrefix("command") { return try await runCommand(at: endpoint, waits: scenario == "command-wait") }
@@ -549,6 +550,44 @@ extension Integration {
 
     /// A client with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,
     /// and closing the client afterwards opens nothing.
+    /// A server that gets SIGHUP runs its executable in its own place, and its client resumes the same shell with the
+    /// screen it had, then types into it.
+    private static func runHandoff(at endpoint: URL, directory: URL) async throws {
+        let client = await TerminalClient(url: endpoint, id: UUID().uuidString)
+        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
+        try await expectEqual(client.actor.nextEvent(), .ready(resumed: false), "The first event")
+        let seen: @Sendable () async -> String = { await client.actor.snapshot().rows.map(\.text).joined(separator: "\n") }
+        // Each line names the shell, its supervisor's parent, which is the server, and a mark only the output shows.
+        func report(_ mark: String) async throws -> [pid_t] {
+            let file = directory.appending(path: "handoff-\(mark)")
+            try await client.actor.send(.text("echo $$ $(ps -o ppid= -p $PPID) > '\(file.path)'; echo \(mark)-$((6*7))\r"))
+            try await waiting(for: "the shell to print \(mark)", seen: seen) {
+                while !(await client.actor.snapshot().rows.contains { $0.text == "\(mark)-42" }) {
+                    try await expectEqual(client.actor.nextEvent(), .output, "An event before \(mark)")
+                }
+            }
+            return try String(contentsOf: file, encoding: .utf8).split(separator: " ").compactMap {
+                pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+        let before = try await report("BEFORE")
+        guard before.count == 2, kill(before[1], SIGHUP) == 0 else { throw Failure("The server's process wasn't found") }
+        try await waiting(for: "the client to resume its shell", seen: seen) {
+            // The prompt can follow the mark.
+            var event = try await client.actor.nextEvent()
+            while event == .output { event = try await client.actor.nextEvent() }
+            try expectEqual(event, .reconnecting, "The event after SIGHUP")
+            while event == .reconnecting { event = try await client.actor.nextEvent() }
+            try expectEqual(event, .ready(resumed: true), "The event once the client reconnects")
+            try await expectEqual(client.actor.nextEvent(), .replay, "The event after the resumed ready")
+        }
+        guard await client.actor.snapshot().rows.contains(where: { $0.text == "BEFORE-42" }) else {
+            throw Failure("The replay lost the screen: \(await seen())")
+        }
+        try expectEqual(try await report("AFTER"), before, "The shell and the server after SIGHUP")
+        await client.close()
+    }
+
     private static func runWithNoID(at endpoint: URL, token: String, directory: URL) async throws {
         let client = await TerminalClient(url: endpoint)
         guard await client.actor.show() else { throw Failure("The client with no ID did not open its shell") }

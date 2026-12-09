@@ -318,6 +318,11 @@ def main():
                 if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
                     raise RuntimeError(f"A shell's supervisor ended with wait status {status} rather than exiting")
                 print("A shell closed its client however it ended, and its supervisor exited normally", flush=True)
+                subprocess.run([binary, "--pty", endpoint, token, "handoff", root], check=True, timeout=60)
+                if log.read_text().count(f"Listening on: {address}/") != 2:
+                    raise RuntimeError("The server didn't listen again at its port after SIGHUP")
+                print("On SIGHUP the server ran its executable again in its own place, and its client resumed the "
+                      "same shell with its screen", flush=True)
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)

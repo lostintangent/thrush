@@ -6,15 +6,18 @@ import ThrushCore
 
 // All PTY events and ownership changes run on the server's serial queue.
 final class PseudoTerminal: @unchecked Sendable {
-    private let fd: Int32
+    let fd: Int32
     /// The shell's supervisor, whose child is the shell.
-    private let supervisor: pid_t
+    let supervisor: pid_t
+    /// The PTY's device, whose jobs end with the shell.
+    let device: dev_t
     private let queue: DispatchQueue
     private let fdSources = DispatchGroup()
     private let reader: DispatchSourceRead
     private let process: DispatchSourceProcess
     private var writer: DispatchSourceWrite?
-    private var input = Data()
+    /// Input the PTY hasn't taken yet.
+    private(set) var input = Data()
     private var closed = false
     private var eof = false
     private var buffer = [UInt8](repeating: 0, count: 32_768)
@@ -26,13 +29,21 @@ final class PseudoTerminal: @unchecked Sendable {
     static let flag = "--pty-child"
 
     /// Starts `shell` under `name`, its first argument, in `directory` with exactly `environment`.
-    init(shell: String, name: String, directory: URL, environment: [String: String], size: Terminal.Size,
-         queue: DispatchQueue, cleanup: DispatchGroup) throws {
+    convenience init(shell: String, name: String, directory: URL, environment: [String: String], size: Terminal.Size,
+                     queue: DispatchQueue, cleanup: DispatchGroup) throws {
         let (child, master, device) = try Self.spawn(shell: shell, name: name, directory: directory,
                                                      environment: environment,
                                                      size: Self.size(columns: size.columns, rows: size.rows))
+        self.init(master: master, supervisor: child, device: device, queue: queue, cleanup: cleanup)
+    }
+
+    /// Takes the PTY `master`, whose shell runs under `supervisor`, a child of this process.
+    ///
+    /// A supervisor that already ended is still a child that no one has waited for, so the exit source fires at once.
+    init(master: Int32, supervisor child: pid_t, device: dev_t, queue: DispatchQueue, cleanup: DispatchGroup) {
         fd = master
         supervisor = child
+        self.device = device
         self.queue = queue
         reader = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)
         process = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: queue)

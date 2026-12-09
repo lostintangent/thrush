@@ -263,6 +263,7 @@ A Mac app can run its own shells with `TerminalServer`, so they outlive its wind
 - The server reports the program in each shell's foreground as the client's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
 - The server opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
+- Once the app updates, send the server SIGHUP. It runs the app's executable, now the new build, in its own place as the same process, with every shell and its port, and each client resumes its shell with the screen it had. A server built with Thrush 0.14.1 or earlier ends on SIGHUP, so signal only one the app knows hands its shells on.
 - Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its clients keep as many.
 - Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest at its prompt. When every shell has a client or a running program, the server turns a new client away.
 

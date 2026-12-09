@@ -91,6 +91,14 @@ struct ServerStateTests {
         #expect(server(.expire("a", timer: server.timer)) == [.kill("a")])
     }
 
+    @Test func resumesAShellItAdopts() {
+        var server = Server()
+        server.state.adopt("a", at: size(80, 24)) { #expect($0 == .schedule("a", timer: 1, milliseconds: 30_000)) }
+        #expect(server(.attach(1, "a", size(100, 30)))
+            == server.resize("a", size(100, 30)) + [.ready(1, resumed: true), .replay(1, "a")])
+        #expect(server(.binary(1)) == [.forward("a")])
+    }
+
     @Test func keepsADetachedShellUntilItEndsWithNoIdleTimeout() {
         var server = Server(idleTimeout: nil)
         _ = server(.attach(1, "a", size(80, 24)))

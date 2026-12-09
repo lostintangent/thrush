@@ -170,6 +170,14 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
         }
     }
 
+    /// Keeps a shell that another server started at `size`, as one whose socket just closed, so a socket that names
+    /// it resumes it.
+    package mutating func adopt(_ id: ID, at size: Terminal.Size, _ perform: (Action) -> Void) {
+        clock &+= 1
+        shells.append(Shell(id: id, pacer: GridPacer(size: size), timer: clock, idleSince: clock))
+        if let idleTimeout { perform(.schedule(id, timer: clock, milliseconds: idleTimeout)) }
+    }
+
     /// The socket attached to a shell, so a driver can tell how much it has queued.
     package func attachment(of id: ID) -> Int? {
         index(of: id).flatMap { shells[$0].attachment }
