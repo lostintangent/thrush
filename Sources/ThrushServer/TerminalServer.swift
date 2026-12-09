@@ -17,8 +17,10 @@ private final class Shell {
     var terminal: Terminal
     /// The foreground program last reported to the socket.
     var program: String?
-    /// Whether a check of the program waits to run.
+    /// Whether checks of the program run, which they do until a second after the latest output or input.
     var checking = false
+    /// When the latest output or input arrived.
+    var active = DispatchTime.now()
 
     init(_ pty: PseudoTerminal, size: Terminal.Size, historyLimit: Int) {
         self.pty = pty
@@ -288,18 +290,29 @@ public final class TerminalServer: @unchecked Sendable {
         }
     }
 
-    /// Checks the shell's program shortly after its output or input, once however many arrive meanwhile.
+    /// Checks the shell's program every tenth of a second until a second after its latest output or input. A program
+    /// can start well after the output before it and write nothing, as `sleep` can on a busy Mac.
     private func checkProgram(_ id: Key, _ shell: Shell) {
+        shell.active = .now()
         guard !shell.checking else { return }
         shell.checking = true
+        checkProgramSoon(id, shell)
+    }
+
+    private func checkProgramSoon(_ id: Key, _ shell: Shell) {
         queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self, weak shell] in
             guard let self, let shell else { return }
-            shell.checking = false
-            guard let a = state.attachment(of: id), let connection = connections[a] else { return }
+            guard let a = state.attachment(of: id), let connection = connections[a] else {
+                shell.checking = false
+                return
+            }
             let program = shell.pty.program()
-            guard program != shell.program else { return }
-            shell.program = program
-            connection.send(.text, Self.control(program: program))
+            if program != shell.program {
+                shell.program = program
+                connection.send(.text, Self.control(program: program))
+            }
+            shell.checking = DispatchTime.now() < shell.active + .seconds(1)
+            if shell.checking { checkProgramSoon(id, shell) }
         }
     }
 

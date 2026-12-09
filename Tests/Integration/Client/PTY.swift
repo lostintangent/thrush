@@ -283,6 +283,14 @@ extension Integration {
         try await expectEqual(second.program, "tail", "The program the second client hears once the script runs tail")
         try await second.actor.send(.text("\u{3}"))
         try await expectProgram(second, nil, "once tail ends")
+
+        // A program that starts after the server last looked and writes nothing, as one can on a busy Mac, is still
+        // heard. A resize doesn't make the server look, and its answer brings in what came before.
+        try await second.actor.send(.text("sleep 0.3; tail -n0 -f nap\r"))
+        try await Task.sleep(for: .seconds(1))
+        try await second.actor.sendResize(to: Terminal.Size(columns: 90, rows: 30))
+        while await second.size?.columns != 90 { _ = try await second.actor.nextEvent() }
+        try await expectEqual(second.program, "tail", "The program that started after the server last looked")
         await second.close()
     }
 
