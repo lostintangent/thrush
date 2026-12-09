@@ -1,23 +1,29 @@
 {
   "claude program": {
-    "reason": "Claude Code asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Claude Code could push flags and tell Shift-Enter from Enter.",
+    "reason": "Claude Code asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Claude Code could push flags and tell Shift-Enter from Enter. Claude Code also asks XTVERSION for the terminal's name, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
       {
         "checkpoint": "Folder trust",
         "path": "replies",
         "reference": "ESC[O ESC[?1;2c",
-        "thrush": "ESC[O ESC[?0u ESC[?1;2c"
+        "thrush": "ESC[O ESCP>|Thrush ESC\\ ESC[?0u ESC[?1;2c"
+      },
+      {
+        "checkpoint": "Ready",
+        "path": "replies",
+        "reference": "ESC[O ESC[?1;2c",
+        "thrush": "ESC[O ESCP>|Thrush ESC\\ ESC[?1;2c"
       }
     ]
   },
   "claude-emoji program": {
-    "reason": "Claude Code asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Claude Code could push flags and tell Shift-Enter from Enter.",
+    "reason": "Claude Code asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Claude Code could push flags and tell Shift-Enter from Enter. Claude Code also asks XTVERSION for the terminal's name, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
       {
         "checkpoint": "Typed",
         "path": "replies",
         "reference": "ESC[O ESC[?1;2c ESC[O ESC[?1;2c",
-        "thrush": "ESC[O ESC[?0u ESC[?1;2c ESC[O ESC[?1;2c"
+        "thrush": "ESC[O ESCP>|Thrush ESC\\ ESC[?0u ESC[?1;2c ESC[O ESCP>|Thrush ESC\\ ESC[?1;2c"
       }
     ]
   },
@@ -33,13 +39,13 @@
     ]
   },
   "copilot program": {
-    "reason": "Copilot asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Copilot could push flags and tell Shift-Enter from Enter.",
+    "reason": "Copilot asks for the keyboard flags before it pushes any, as in kitty keyboard query. The reference doesn't know the kitty keyboard protocol, so it doesn't answer. Thrush answers 0, so Copilot could push flags and tell Shift-Enter from Enter. Copilot also asks XTVERSION for the terminal's name, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
       {
         "checkpoint": "Folder trust",
         "path": "replies",
         "reference": "ESC[?2026;2$y ESC[O ESC[?12;2$y ESC[?1007;0$y ESC[?1;2c ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\ ESC]4;0;rgb:2e2e/3434/3636 ESC\\ ESC]4;1;rgb:cccc/0000/0000 ESC\\ ESC]4;2;rgb:4e4e/9a9a/0606 ESC\\ ESC]4;3;rgb:c4c4/a0a0/0000 ESC\\ ESC]4;4;rgb:3434/6565/a4a4 ESC\\ ESC]4;5;rgb:7575/5050/7b7b ESC\\ ESC]4;6;rgb:0606/9898/9a9a ESC\\ ESC]4;7;rgb:d3d3/d7d7/cfcf ESC\\ ESC]4;8;rgb:5555/5757/5353 ESC\\ ESC]4;9;rgb:efef/2929/2929 ESC\\ ESC]4;10;rgb:8a8a/e2e2/3434 ESC\\ ESC]4;11;rgb:fcfc/e9e9/4f4f ESC\\ ESC]4;12;rgb:7272/9f9f/cfcf ESC\\ ESC]4;13;rgb:adad/7f7f/a8a8 ESC\\ ESC]4;14;rgb:3434/e2e2/e2e2 ESC\\ ESC]4;15;rgb:eeee/eeee/ecec ESC\\",
-        "thrush": "ESC[?0u ESC[?2026;2$y ESC[O ESC[?12;2$y ESC[?1007;0$y ESC[?1;2c ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\ ESC]4;0;rgb:2e2e/3434/3636 ESC\\ ESC]4;1;rgb:cccc/0000/0000 ESC\\ ESC]4;2;rgb:4e4e/9a9a/0606 ESC\\ ESC]4;3;rgb:c4c4/a0a0/0000 ESC\\ ESC]4;4;rgb:3434/6565/a4a4 ESC\\ ESC]4;5;rgb:7575/5050/7b7b ESC\\ ESC]4;6;rgb:0606/9898/9a9a ESC\\ ESC]4;7;rgb:d3d3/d7d7/cfcf ESC\\ ESC]4;8;rgb:5555/5757/5353 ESC\\ ESC]4;9;rgb:efef/2929/2929 ESC\\ ESC]4;10;rgb:8a8a/e2e2/3434 ESC\\ ESC]4;11;rgb:fcfc/e9e9/4f4f ESC\\ ESC]4;12;rgb:7272/9f9f/cfcf ESC\\ ESC]4;13;rgb:adad/7f7f/a8a8 ESC\\ ESC]4;14;rgb:3434/e2e2/e2e2 ESC\\ ESC]4;15;rgb:eeee/eeee/ecec ESC\\"
+        "thrush": "ESC[?0u ESC[?2026;2$y ESC[O ESC[?12;2$y ESC[?1007;0$y ESC[?1;2c ESCP>|Thrush ESC\\ ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\ ESC]4;0;rgb:2e2e/3434/3636 ESC\\ ESC]4;1;rgb:cccc/0000/0000 ESC\\ ESC]4;2;rgb:4e4e/9a9a/0606 ESC\\ ESC]4;3;rgb:c4c4/a0a0/0000 ESC\\ ESC]4;4;rgb:3434/6565/a4a4 ESC\\ ESC]4;5;rgb:7575/5050/7b7b ESC\\ ESC]4;6;rgb:0606/9898/9a9a ESC\\ ESC]4;7;rgb:d3d3/d7d7/cfcf ESC\\ ESC]4;8;rgb:5555/5757/5353 ESC\\ ESC]4;9;rgb:efef/2929/2929 ESC\\ ESC]4;10;rgb:8a8a/e2e2/3434 ESC\\ ESC]4;11;rgb:fcfc/e9e9/4f4f ESC\\ ESC]4;12;rgb:7272/9f9f/cfcf ESC\\ ESC]4;13;rgb:adad/7f7f/a8a8 ESC\\ ESC]4;14;rgb:3434/e2e2/e2e2 ESC\\ ESC]4;15;rgb:eeee/eeee/ecec ESC\\"
       }
     ]
   },
@@ -668,8 +674,14 @@
     ]
   },
   "multiplexers program": {
-    "reason": "tmux leaves the alternate screen at 100×30, the terminal shrinks to 80×24, and then GNU screen enters it. The reference keeps the alternate screen's 30 rows from before the shrink, so GNU screen's output scrolls 6 of them into the alternate screen's history. A replay can't give the alternate screen history, so Thrush keeps none there, and rows that scroll off its top are gone. The screen GNU screen draws matches.",
+    "reason": "tmux leaves the alternate screen at 100×30, the terminal shrinks to 80×24, and then GNU screen enters it. The reference keeps the alternate screen's 30 rows from before the shrink, so GNU screen's output scrolls 6 of them into the alternate screen's history. A replay can't give the alternate screen history, so Thrush keeps none there, and rows that scroll off its top are gone. The screen GNU screen draws matches. tmux also asks XTVERSION for the terminal's name, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "tmux",
+        "path": "replies",
+        "reference": "ESC[?1;2c ESC[>0;276;0c ESC[?2026;2$y ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\",
+        "thrush": "ESC[?1;2c ESC[>0;276;0c ESCP>|Thrush ESC\\ ESC[?2026;2$y ESC]10;rgb:ffff/ffff/ffff ESC\\ ESC]11;rgb:0000/0000/0000 ESC\\"
+      },
       {
         "checkpoint": "screen regions",
         "path": "active.history.count",
@@ -2122,8 +2134,14 @@
     ]
   },
   "stream 102": {
-    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
+    "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.history.count",
@@ -2245,6 +2263,17 @@
       }
     ]
   },
+  "stream 105": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "ESC[?1;2$y",
+        "thrush": "ESC[?1;2$y ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
   "stream 11": {
     "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
     "differences": [
@@ -2307,8 +2336,14 @@
     ]
   },
   "stream 118": {
-    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
+    "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "replies",
@@ -2739,6 +2774,28 @@
       }
     ]
   },
+  "stream 20": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
+  "stream 202": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
   "stream 204": {
     "reason": "The stream asks DECRQSS for the rendition after setting one. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
@@ -2751,8 +2808,14 @@
     ]
   },
   "stream 205": {
-    "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
+    "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "middle",
         "path": "active.visible[6][2]",
@@ -3183,6 +3246,28 @@
       }
     ]
   },
+  "stream 241": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
+  "stream 242": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
   "stream 244": {
     "reason": "The stream asks DECRQSS for the rendition after setting a color. The reference always reports the default rendition, and Thrush reports the one the program set.",
     "differences": [
@@ -3262,9 +3347,26 @@
       }
     ]
   },
-  "stream 262": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+  "stream 256": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
+  "stream 262": {
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[0][6]",
@@ -3321,6 +3423,17 @@
         "path": "active.visible[1][2]",
         "reference": "empty {fg=11 bg=12 underline}",
         "thrush": "empty {bg=12}"
+      }
+    ]
+  },
+  "stream 271": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },
@@ -3552,6 +3665,17 @@
       }
     ]
   },
+  "stream 299": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "ESC[?1;2c",
+        "thrush": "ESCP>|Thrush ESC\\ ESC[?1;2c"
+      }
+    ]
+  },
   "stream 30": {
     "reason": "The stream prints a zero-width character alone at a pending wrap. After a control, a zero-width character such as a combining mark has nothing to join, so it takes a cell of its own, as it does anywhere else on a row. At a pending wrap the reference drops it and moves the cursor a column past the right margin, where no cell is. Thrush wraps it like any other character, so it shows and the cursor never passes the pending wrap. The stream also leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, where the reference keeps the whole pen and Thrush keeps only the pen's background.",
     "differences": [
@@ -3617,6 +3741,17 @@
         "path": "active.visible[1][7]",
         "reference": "\"g\" {bg=2 dim underline=3 underlineColor=#ffffff inverse strikethrough}",
         "thrush": "\"g\" {bg=2 dim underline=3 inverse strikethrough}"
+      }
+    ]
+  },
+  "stream 313": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESC[?2026;2$y",
+        "thrush": "ESCP>|Thrush ESC\\ ESC[?2026;2$y"
       }
     ]
   },
@@ -3750,6 +3885,17 @@
       }
     ]
   },
+  "stream 336": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "ESC[0n",
+        "thrush": "ESC[0n ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
   "stream 340": {
     "reason": "The stream erases a row to its end, or all of it, where a line wraps. Thrush keeps the erased row's join with the row above, as zsh and less need when they print a space past the right margin to cross it and then erase the new row from its first column, and ends its join with the row below, whose text no longer continues the erased row's. The reference ends the join above when the erase starts at the row's first column, and leaves the join below.",
     "differences": [
@@ -3865,9 +4011,37 @@
       }
     ]
   },
-  "stream 354": {
-    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it.",
+  "stream 346": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESC[?2026;2$y",
+        "thrush": "ESCP>|Thrush ESC\\ ESC[?2026;2$y"
+      }
+    ]
+  },
+  "stream 348": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
+  "stream 354": {
+    "reason": "The stream erases or deletes the row a link opened on while the link is still open, so the reference forgets its target, as in OSC 8 · then ED 2. Thrush keeps the target while the pen or any cell uses it. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "links[1]",
@@ -3901,6 +4075,17 @@
         "path": "active.history[1].wrapped",
         "reference": "true",
         "thrush": "false"
+      }
+    ]
+  },
+  "stream 366": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },
@@ -4061,8 +4246,14 @@
     ]
   },
   "stream 383": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[1][25]",
@@ -4269,6 +4460,17 @@
       }
     ]
   },
+  "stream 420": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
   "stream 423": {
     "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
     "differences": [
@@ -4288,6 +4490,17 @@
         "path": "active.visible[7][12]",
         "reference": "empty {fg=11 bg=2 underline invisible link=1}",
         "thrush": "empty {bg=2}"
+      }
+    ]
+  },
+  "stream 43": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESC[?1;9R",
+        "thrush": "ESCP>|Thrush ESC\\ ESC[?1;9R"
       }
     ]
   },
@@ -4342,13 +4555,30 @@
     ]
   },
   "stream 442": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[0][0]",
         "reference": "\"t\" {italic underline underlineColor=#ffffff}",
         "thrush": "\"t\" {italic underline}"
+      }
+    ]
+  },
+  "stream 449": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },
@@ -4374,6 +4604,17 @@
       }
     ]
   },
+  "stream 451": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
   "stream 457": {
     "reason": "The stream splits a character across writes right after a 0x80 continuation byte, so the reference drops it, as in UTF-8 · split after a 0x80 continuation byte. Thrush prints it.",
     "differences": [
@@ -4382,6 +4623,17 @@
         "path": "active.visible[3][3]",
         "reference": "blank",
         "thrush": "\"…\""
+      }
+    ]
+  },
+  "stream 459": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },
@@ -4509,13 +4761,30 @@
     ]
   },
   "stream 472": {
-    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[7][6]",
         "reference": "empty {bold dim underline=3}",
         "thrush": "blank"
+      }
+    ]
+  },
+  "stream 477": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "ESC[?2026;2$y",
+        "thrush": "ESCP>|Thrush ESC\\ ESC[?2026;2$y"
       }
     ]
   },
@@ -4548,8 +4817,14 @@
     ]
   },
   "stream 480": {
-    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again.",
+    "reason": "SGR 59 resets the underline color, which the reference turns white, as in SGR 4;58;2;7;8;9;59. Thrush draws the underline in the text's own color again. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[6][28]",
@@ -4561,6 +4836,17 @@
         "path": "active.visible[7][0]",
         "reference": "\"x\" {fg=11 underline underlineColor=#ffffff blink}",
         "thrush": "\"x\" {fg=11 underline blink}"
+      }
+    ]
+  },
+  "stream 485": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },
@@ -4587,13 +4873,30 @@
     ]
   },
   "stream 498": {
-    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way.",
+    "reason": "The stream leaves a cell empty, either the other half of a wide character it prints over or the last column a wrapping wide character skips, and the reference keeps the whole pen there. A replay redraws an empty cell by erasing it, which keeps only a background, so Thrush keeps only the pen's background there, as erasing does, and a resumed client draws it the same way. The stream also asks for the terminal's name, as in XTVERSION 0, which the reference doesn't answer and Thrush answers with its name.",
     "differences": [
+      {
+        "checkpoint": "end",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[8][39]",
         "reference": "empty {inverse}",
         "thrush": "blank"
+      }
+    ]
+  },
+  "stream 499": {
+    "reason": "The stream asks for the terminal's name, as in XTVERSION 0. The reference doesn't answer, and Thrush answers with its name.",
+    "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },
@@ -4931,6 +5234,28 @@
         "path": "replies",
         "reference": "none",
         "thrush": "ESCP1+r4D73=1B5D35323B25703125733B257032257307 ESC\\"
+      }
+    ]
+  },
+  "XTVERSION": {
+    "reason": "The reference doesn't answer XTVERSION. Thrush answers DCS > | Thrush ST, its name alone, so a program such as toy learns it may post notifications with OSC 777, where DA2 answers as xterm does.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
+      }
+    ]
+  },
+  "XTVERSION 0": {
+    "reason": "The reference doesn't answer XTVERSION. Thrush answers DCS > | Thrush ST, its name alone, so a program such as toy learns it may post notifications with OSC 777, where DA2 answers as xterm does.",
+    "differences": [
+      {
+        "checkpoint": "subject",
+        "path": "replies",
+        "reference": "none",
+        "thrush": "ESCP>|Thrush ESC\\"
       }
     ]
   },

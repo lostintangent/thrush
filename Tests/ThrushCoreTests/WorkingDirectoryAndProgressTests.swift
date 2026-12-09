@@ -77,6 +77,14 @@ private func write(_ text: String, to terminal: inout Terminal) {
     #expect(terminal.text(inRow: 0).isEmpty)
 }
 
+/// DA2 answers as xterm does, so XTVERSION is how a program such as toy learns it can post notifications here.
+@Test func xtversionNamesThrush() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    func reply(_ text: String) -> String { String(decoding: terminal.write(Array(text.utf8)), as: UTF8.self) }
+    #expect(reply("\(esc)[>q\(esc)[>0q") == "\(esc)P>|Thrush\(esc)\\\(esc)P>|Thrush\(esc)\\")
+    #expect(reply("\(esc)[>1q").isEmpty)
+}
+
 @Test func aResetKeepsTheWorkingDirectoryButEndsTheProgressAndANewShellStartsWithout() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     write("\(esc)]7;file://mac/Users/me\u{07}\(esc)]9;4;3\u{07}\(esc)c", to: &terminal)

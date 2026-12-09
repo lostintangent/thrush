@@ -147,6 +147,8 @@ enum ControlFunction: Equatable {
         case requestPrivateMode = 0x3f_24_70
         /// DECSCUSR, CSI Ps SP q.
         case cursorStyle = 0x20_71
+        /// XTVERSION, CSI > Ps q.
+        case requestVersion = 0x3e_71
         /// DECSTBM, CSI top ; bottom r.
         case scrollMargins = 0x72
         /// SCOSC, CSI s.

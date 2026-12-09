@@ -549,6 +549,10 @@ public struct Terminal: Sendable {
             // DA2 reports terminal type 0 (VT100), firmware version 276 and ROM cartridge 0.
             if parameter(0) == 0 { reply += "\u{1b}[>0;276;0c".utf8 }
             return
+        case .requestVersion:
+            // XTVERSION answers with the name alone, so a program can tell it's in Thrush where DA2 answers as xterm.
+            if parameter(0) == 0 { reply += "\u{1b}P>|Thrush\u{1b}\\".utf8 }
+            return
         case .setMode:
             setModes(enabled: true, in: chunk)
             return

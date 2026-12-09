@@ -47,6 +47,8 @@ Each version-1 JSON file contains its initial grid, ordered events, and two tabl
 
 The reference doesn't know the kitty keyboard protocol, so the generator follows each screen's keyboard flags itself. Where a program pushes them, as Codex does, a recording carries Thrush's answer to the flags query and the key reports Thrush sends, such as `CSI 116 ; 5 u` for Control-T. When a capture's program never received that answer, the generator checks the capture's replies without it and its keys as the reference encodes them.
 
+The reference doesn't answer XTVERSION either, so where a program asks for the terminal's name, as Claude Code does, a recording carries Thrush's answer, `DCS > | Thrush ST`. A capture's program only ever heard the reference, so the generator checks the capture's replies without it.
+
 `normalHistoryRowsBefore` and `historyRowsBefore` record the normal-buffer and active-buffer counts immediately before each resize.
 
 Every checkpoint stores the renderer's effective cursor `shape` and `blink`. The separate `modes.cursorBlink` field records the option that mode query 12 reports.

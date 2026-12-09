@@ -15,6 +15,9 @@ const reference = {...pinned, colorReports:'@xterm/xterm CoreBrowserTerminal._ha
 const utf8 = s => Buffer.from(s, 'utf8');
 const base64 = bytes => Buffer.from(bytes).toString('base64');
 const focusReports = new Set(['\x1b[I', '\x1b[O']);
+// The reference doesn't answer XTVERSION. Thrush answers with its name, as
+// Tests/ThrushConformanceTests/ReferenceDefects.json records, so the recordings carry its answer too.
+const versionReply = '\x1bP>|Thrush\x1b\\';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 // A short shell transcript whose reads split a mode, a query, a UTF-8 scalar and a string terminator.
 // The offsets are its delivery schedule, in microseconds from attach.
@@ -165,6 +168,7 @@ async function generate(path) {
     const t = terminal(columns, rows, undefined, recording.unicode);
     t.onData(value => replies.push(utf8(value)));
     keyboard = keyboardFlags(t, value => replies.push(utf8(value)));
+    t.parser.registerCsiHandler({prefix:'>', final:'q'}, params => ((params[0] || 0) || replies.push(utf8(versionReply)), true));
     return t;
   };
   let t = open(recording.columns, recording.rows);
@@ -199,14 +203,16 @@ async function generate(path) {
     if (event.bytes) await write(t, Buffer.from(event.bytes,'base64'));
     const reply = base64(Buffer.concat(replies));
     if (captureBytes || event.reply !== undefined) {
-      // Programs in recordings that predate keyboard flags or focus reports never received them.
+      // A capture's program heard the reference, which never names itself. Programs in recordings that
+      // predate keyboard flags or focus reports never received them either.
       const observed = event.reply ?? '';
-      const keyboardless = replies.filter(value => !keyboardReply.test(value.toString()));
-      const live = [replies, keyboardless, keyboardless.filter(value => !focusReports.has(value.toString()))]
-        .map(sent => base64(Buffer.concat(sent))).find(sent => sent === observed) ?? reply;
+      const heard = replies.filter(value => value.toString() !== versionReply);
+      const keyboardless = heard.filter(value => !keyboardReply.test(value.toString()));
+      const live = [heard, keyboardless, keyboardless.filter(value => !focusReports.has(value.toString()))]
+        .map(sent => base64(Buffer.concat(sent))).find(sent => sent === observed) ?? base64(Buffer.concat(heard));
       assert.equal(live, observed, event.name + ' live PTY reply');
       // A capture that never answered the keyboard query predates flags, so its keys sent the reference's bytes.
-      if (keyboardless.length < replies.length) predatesFlags = live !== reply;
+      if (keyboardless.length < heard.length) predatesFlags = live !== base64(Buffer.concat(heard));
     }
     delete event.reply;
     if (reply) event.reply = reply;
