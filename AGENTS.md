@@ -1,6 +1,6 @@
 # Thrush
 
-Thrush is an embeddable terminal emulator for macOS, iOS and web apps. One emulator core, written in Swift, runs natively and as WebAssembly, with a Metal view for Mac and iPhone apps and a WebGL view for the browser. [docs/plan.md](docs/plan.md) is the source of truth for requirements, the ontology, contracts and budgets. When work changes a decision the plan records, update the plan in the same change.
+Thrush is an embeddable terminal emulator for macOS, iOS and web apps. One emulator core, written in Swift, runs natively and as WebAssembly, with a Metal view for Mac and iPhone apps and a WebGL view for the browser. The code and the docs below are the source of truth. When work changes a decision a doc records, update that doc in the same change.
 
 ## Subsystems
 
@@ -25,7 +25,10 @@ The core knows nothing of sockets, native views or drawing. [The emulator design
 ## Principles
 
 - The `ThrushCore` and `ThrushProtocol` targets use only the Swift standard library. No Foundation, Darwin or third-party code. The Wasm build keeps it that way, because Embedded Swift for WASI has no Foundation or Darwin.
-- Add terminal behavior only when a named workflow or its recording needs it.
+- Add terminal behavior only when a named workflow or its recording needs it: the shell, Vim and Codex [workflows](docs/testing.md#live-workflows), or one in [Mutation's design](https://github.com/lostintangent/mutation/blob/main/docs/design.md).
+- What an app needs lands as a library feature every app gets, and Thrush does no work for any one app. Adding a terminal stays as simple as adding a web terminal, or simpler: Thrush fits the grid, follows the theme, reconnects, holds typing and draws the phone's key row, so an app names its server and shell and presents one view.
+- Every surface Thrush shows meets the standard of the best apps on its platform, Apple's own on Mac and iPhone and the best web apps in the browser, and matches [the design spec](docs/design/README.md). Beauty never costs latency or idle frames.
+- Thrush fits apps that aren't built with Xcode. An app may link it statically, copy no SwiftPM resource bundles and build for Mac with Command Line Tools, which have no Metal compiler or SwiftUI macros. So the library products carry no resource bundles, the renderer compiles its shader from embedded source with `makeLibrary(source:)`, and code the Mac compiles uses no `@State` or `@Entry`. UI types are explicitly main-actor isolated, and no code blocks a cooperative thread, so apps can test with `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1`, as CI does.
 - Every new operation lands with its correctness checkpoint and its `ThrushBench` workload in the same change.
 - ThrushCore is fast, correct and simple, and none of them is traded for another. The simplest, clearest design is the goal, and code that plain is also code people can learn from. Get speed from structure a reader would recognize, such as text runs, flat rows, a ring buffer and a table-driven parser, never from awkward or surprising code. Keep the few low-level techniques in the files [the emulator design](docs/emulator.md) names, explained where they live.
 - A change that slows any ThrushBench workload doesn't land without the lead's agreement. A change that makes the core simpler may cost up to 2% on any workload. Make the core faster only for a gain someone would notice, not a marginal one, and keep a technique worth more than 2% behind one name.
@@ -46,9 +49,10 @@ Thrush serves Mac and iPhone apps, and the iPad isn't a target. The platform fol
 
 - Work on `main` in small commits. Stage only the paths you own, because teammates share this working tree.
 - Before committing, run the build, the unit tests and the tests below for what you changed.
-- Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, with the revision they measured. The [benchmark pages](Benchmarks/README.md) keep only today's summary numbers.
+- Benchmark reports stay out of the repository. Runs write them under `.build/benchmarks`, with the revision they measured. The [benchmark pages](Benchmarks/README.md) keep only today's summary numbers, and a change to the core refreshes the comparison's when it lands.
 - Dogfood a change to what a view draws, how it lays out or how it takes input before you ask for review. Run it where people will: the sample app on the Mac, the iPhone Simulator in both orientations with the keyboard up and down, or Chrome and Safari for the browser view. Do what a person would with it, such as typing, scrolling, selecting, turning the phone or opening a link, in a shell, Vim or Codex. Attach screenshots or a short recording, and say what you tried and what you couldn't check. A fix also adds the core unit test that would have caught its bug, or a view test only when the bug broke a happy path.
 - Commit messages use the imperative mood and end with the Copilot trailers.
+- A release is a tag on a tree that passed [the release end-to-end run](docs/testing.md#before-a-release), with its release notes and `thrush-wasm.tgz` attached, and the user approves it after the [dogfooding](docs/testing.md#dogfooding) pass. Apps take Thrush only as tagged releases. [Mutation](https://github.com/lostintangent/mutation), Thrush's own terminal app, follows `main` on the public products alone, so it meets each change before a release does.
 - Release notes tell a short story of what people using a Thrush app will notice: one opening sentence, the key new features, then the fixes, each in a line or two. Leave out installation, which the README covers, and testing, implementation details and anything not yet checked.
 
 ## Testing

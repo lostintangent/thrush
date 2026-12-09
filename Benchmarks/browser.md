@@ -54,7 +54,7 @@ Five rounds ran on a 10-core Apple M1 Max with macOS 27.2.1. The Mac was shared 
 
 Thrush shows a 4 MiB burst 3 to 40 times sooner than xterm, except wide text in WebKit. Its paced frames of shell, Vim, Codex and styled output draw in 2 ms or less, so it keeps 60 frames a second where xterm falls to 5 to 7 on styled text. A screen of CJK and emoji it hasn't drawn before draws in 121 ms in Chrome and 209 in WebKit, about as long as xterm's 128 and 220, because Thrush rasterizes each new glyph in two inks. Its typing p95 is 7 to 11 ms against 8 to 16 for xterm, and the tail moves by several milliseconds from round to round on a loaded Mac.
 
-That meets [R9](../docs/plan.md)'s bars on this Mac. A full 200 × 60 redraw of styled text draws in 2.0 ms in Chrome and 1.1 in WebKit, under 4, and a typing frame in 0.78 ms in Chrome, under 1. In WebKit a page's typing frames settle near 0.3 ms or near 0.7 on this loaded Mac, so the table's five pages can't place the median. Over 30 pages of 150 keys each, it came to 0.56 ms.
+The view has to draw a typing frame in under 1 ms and a full 200 × 60 redraw in under 4 on the reference Mac, and this loaded run meets both. A full redraw of styled text draws in 2.0 ms in Chrome and 1.1 in WebKit, and a typing frame in 0.78 ms in Chrome. In WebKit a page's typing frames settle near 0.3 ms or near 0.7 on this loaded Mac, so the table's five pages can't place the median. Over 30 pages of 150 keys each, it came to 0.56 ms.
 
 It loses time in three places:
 - **Small frames:** a frame of typing or shell output draws in 0.8 to 1.5 ms, up to 0.7 ms longer than xterm's. Chrome draws Thrush's paced shell frames in about 1.5 ms while xterm's take 0.6 to 0.9, for a reason not yet found. A paced shell frame takes in about 2,200 new lines. Building their quads takes about 0.17 ms, and freeing the rows the previous frame's copy held, once the terminal recycles them, takes about 0.17 ms more.
@@ -63,7 +63,7 @@ It loses time in three places:
 
 ## GPU memory
 
-[R9](../docs/plan.md) holds the browser view's GPU memory to a bar too. These numbers come from Chrome 153 on the same Mac, at 2× in a 1720 × 1150 window, with Chrome's own memory dump of its GPU process once every view has drawn a screen of shell output in Menlo 13. Each value adds the process's IOSurfaces, Metal buffers and heap. A page shows one view that fills the window, four that share it, or 30 with four shown and the rest hidden.
+The view's GPU memory has a bar too: in Chrome, 30 views with four shown take no more than the four alone, and less than one view of xterm's WebGL renderer. These numbers come from Chrome 153 on the same Mac, at 2× in a 1720 × 1150 window, with Chrome's own memory dump of its GPU process once every view has drawn a screen of shell output in Menlo 13. Each value adds the process's IOSurfaces, Metal buffers and heap. A page shows one view that fills the window, four that share it, or 30 with four shown and the rest hidden.
 
 | MiB | 1 view | 4 shown | 30, 4 shown |
 | --- | ---: | ---: | ---: |

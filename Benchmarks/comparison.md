@@ -1,6 +1,6 @@
 # Comparison with other emulator cores
 
-ThrushCore has to outrun the fastest emulator cores we can measure, doing the same work on the same machine. This benchmark feeds identical bytes to ThrushCore, libghostty-vt and @xterm/headless, checks that they finish with the same screen, and reports throughput and allocations. ThrushCore built for WebAssembly runs the same workloads beside xterm in V8 and JavaScriptCore, the engines in Node and Bun. A separate [profile](#where-thrush-spends-its-time) shows where ThrushCore spends its time, [Size](#size) weighs what a page loads for Thrush's browser view against xterm.js with its addons, and [Lines](#lines) counts the code in each project, layer by layer.
+ThrushCore has to outrun the fastest emulator cores we can measure, doing the same work on the same machine: @xterm/headless on every workload, natively and as WebAssembly, and libghostty-vt on everyday ones, while staying smaller than both. This benchmark feeds identical bytes to ThrushCore, libghostty-vt and @xterm/headless, checks that they finish with the same screen, and reports throughput and allocations. ThrushCore built for WebAssembly runs the same workloads beside xterm in V8 and JavaScriptCore, the engines in Node and Bun. A separate [profile](#where-thrush-spends-its-time) shows where ThrushCore spends its time, [Size](#size) weighs what a page loads for Thrush's browser view against xterm.js with its addons, and [Lines](#lines) counts the code in each project, layer by layer.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -147,7 +147,7 @@ The measured release imports `thrush` and loads the view's module, `thrush.wasm`
 | **xterm.js with its addons** | **639,661** | **166,507** | **134,984** |
 
 - **A page loads 5.6% more for Thrush than for xterm.js with its addons**, 175,854 bytes gzipped against 166,507, and 7.3% more with Brotli, 144,799 against 134,984. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history, find and the bytes a key sends, beside the client's state. Its JavaScript draws them with WebGL2 and turns a page's events into input.
-- **The build fails a page that gzips to more than 175,854 bytes.** [R9](../docs/plan.md#requirements-and-acceptance) sets the goal at 166,000, what xterm.js and the addons Thrush replaces gzip to, and the build fails at 9,854 bytes over it, where kitty images take 8.9 KB above 168,000, a program's copies and waiting for a shell to draw its prompt again 0.16 KB together, fading the text a delete key erases 1.5 KB and sending fish a click on its command line 0.3 KB, less the 3.0 KB that keeping the link finder and box drawing out of line, packing the link finder's and kitty placeholders' Unicode tables and naming a chord's key by its Unicode scalars win back. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
+- **The build fails a page that gzips to more than 175,854 bytes.** The goal is 166,000, what xterm.js and the addons Thrush replaces gzip to, and the build fails at 9,854 bytes over it, where kitty images take 8.9 KB above 168,000, a program's copies and waiting for a shell to draw its prompt again 0.16 KB together, fading the text a delete key erases 1.5 KB and sending fish a click on its command line 0.3 KB, less the 3.0 KB that keeping the link finder and box drawing out of line, packing the link finder's and kitty placeholders' Unicode tables and naming a chord's key by its Unicode scalars win back. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
 
 | Module | Size | gzip | Brotli | Code | Data |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -255,7 +255,7 @@ A row allocates its cells once, on its first write. A line feed, an erase or a r
 
 ## Where Thrush loses time
 
-At 80 × 24 Thrush trails libghostty-vt on the scroll region and is nearly even with it on wide text. The profile and the code trace each gap to one cost. The [performance plan](../docs/plan.md#keeping-the-core-fast-and-simple) says which of them are worth closing.
+At 80 × 24 Thrush trails libghostty-vt on the scroll region and is nearly even with it on wide text. The profile and the code trace each gap to one cost. A gap gets closed only for a gain someone would notice, as [AGENTS.md](../AGENTS.md#principles) says.
 
 | Workload | Thrush ÷ libghostty-vt | Where Thrush loses time |
 | --- | ---: | --- |

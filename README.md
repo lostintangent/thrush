@@ -124,7 +124,7 @@ Return `nil` from `read()` after the last output, and make `close()` release the
 
 ## Add a terminal to a web app
 
-The same terminal runs in a web page, drawn with WebGL2, and needs Safari 26.2 or Chrome 143 or later. Each release attaches it as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Install it from a release's own URL, since your lockfile records the tarball's hash.
+The same terminal runs in a web page, drawn with WebGL2, and needs Safari 26.2 or Chrome 143 or later. It takes last year's browsers and uses any web API they share, with no fallback for an older one, so the floor moves up a year when each new Safari ships. Each release attaches it as `thrush-wasm.tgz`, a package named `thrush` with types and no dependencies. Install it from a release's own URL, since your lockfile records the tarball's hash.
 
 ```sh
 bun add https://github.com/lostintangent/thrush/releases/download/v0.13.3/thrush-wasm.tgz
@@ -412,7 +412,7 @@ Launch either app with `-server http://host:port` to use another server. Each wi
 
 ## Develop
 
-[AGENTS.md](AGENTS.md) lists the build and test commands, [Testing Thrush](docs/testing.md) covers every test layer, and [the plan](docs/plan.md) is the source of truth for requirements, contracts and budgets.
+[AGENTS.md](AGENTS.md) lists the build and test commands and the rules for a change, and [Testing Thrush](docs/testing.md) covers every test layer.
 
 ## License
 
