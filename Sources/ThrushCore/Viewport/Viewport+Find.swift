@@ -3,8 +3,7 @@
 /// from the newest, and next goes older, up the screen.
 extension Viewport {
     /// The index in ``matches`` of the current match, or nil when none starts where the current match was. Out of
-    /// line, so ``frame(width:height:theme:marksLinks:showsCursor:focused:at:blinksCursor:reducesMotion:)`` and the
-    /// other callers share one copy.
+    /// line, so the viewport's frame and the other callers share one copy.
     package var currentMatch: Int? {
         @inline(never) get {
             guard let start = currentMatchStart else { return nil }

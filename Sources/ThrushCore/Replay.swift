@@ -402,7 +402,8 @@ extension Terminal {
                 output += csi + "?\(code)h"
             }
             if let blink = modes.cursorBlinkOverride {
-                output += csi + "\(modes.cursorShape.style(blinking: blink)) q"
+                // A style past 6 sets the blink alone, so a resumed client keeps its view's shape too.
+                output += csi + "\(modes.cursorShape?.style(blinking: blink) ?? (blink ? 7 : 8)) q"
             }
         }
 

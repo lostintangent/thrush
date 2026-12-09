@@ -55,6 +55,7 @@ export interface ViewExports extends Exports {
         focused: number,
         time: number,
         blinksCursor: number,
+        cursorShape: number,
         reducesMotion: number,
         accent: number,
     ): number;

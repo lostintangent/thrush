@@ -202,7 +202,7 @@ package struct RowBuilder {
     /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
     /// how far a copy's glow, find's pop, erased text's fade and the command bars' fades have played. When the view
     /// `reducesMotion`, blinking text holds still and the pop doesn't play. With `blinksCursor`, a focused cursor
-    /// blinks unless the program chose a steady one.
+    /// blinks unless the program chose a steady one. The cursor takes `cursorShape` until the program chooses its own.
     ///
     /// Out of line, so the viewport's frame, which only gathers what this takes, folds into the view that asks for it,
     /// and the browser's page loads about 0.4 KB less.
@@ -214,6 +214,7 @@ package struct RowBuilder {
                                 hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
                                 accent: Terminal.RGB? = nil, showsCursor: Bool = true, focused: Bool = true,
                                 at time: Double = 0, blinksCursor: Bool = false,
+                                cursorShape: Terminal.CursorShape = .block,
                                 reducesMotion: Bool = false) -> Viewport.Frame {
         if self.metrics != metrics {
             reset()
@@ -329,6 +330,7 @@ package struct RowBuilder {
         let drawsCursor = showsCursor && terminal.modes.cursorVisible && drawn.contains(cursorRow)
             && x >= 0 && x < count
         let blinking = drawsCursor && blinksCursor && focused && terminal.modes.cursorBlinkOverride != false
+        let shape = terminal.modes.cursorShape ?? cursorShape
         // The cursor has its own quads, so its blink builds no row.
         let hidden = cursorBlink.hides(blinking ? SIMD2(terminal.cursorColumn, cursorRow) : nil, at: time)
         if drawsCursor, !hidden {
@@ -342,7 +344,7 @@ package struct RowBuilder {
             let height = Float(metrics.rowHeightPixels)
             let selected = selection?.columns(in: firstRow + cursorRow, width: count)?.overlaps(span) == true
             let paint = selected ? Paint.selectionForeground : Paint.cursor
-            switch terminal.modes.cursorShape {
+            switch shape {
             case .block where !focused:
                 let edge = max(1, Float(metrics.scale.rounded()))
                 quads.fill(x: left, y: 0, width: right - left, height: edge, paint: paint)
@@ -414,7 +416,7 @@ package struct RowBuilder {
         // sits on, so while that cell fades the cursor draws first as an overlay, and the text's overlay draws over it
         // with that cell's glyph in the cursor's text color, as a block cursor shows the glyph under it.
         func fadeErased() {
-            let block = focused && terminal.modes.cursorShape == .block
+            let block = focused && shape == .block
             var playing = false
             for index in erased.indices {
                 guard let t = erased[index].fade.progress(at: time) else { continue }

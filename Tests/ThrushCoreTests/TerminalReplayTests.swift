@@ -140,6 +140,23 @@ private struct ReplayFailure: Error, CustomStringConvertible {
                        thenResizedTo: .init(columns: 40, rows: 3), suffix: Array("\r\t\t\tZ".utf8))
 }
 
+/// A replay restores the cursor a program chose and nothing more, so until a program chooses a shape, a resumed
+/// client draws its own view's, as the live one does.
+@Test func aReplayRestoresOnlyTheCursorAProgramChose() {
+    let cases: [(String, Terminal.CursorShape?, Bool?)] = [
+        ("", nil, nil), ("6 q", .bar, false), ("3 q", .underline, true), ("2 q\u{1b}[0 q", nil, nil),
+        ("8 q", nil, false), ("5 q\u{1b}[7 q", .bar, true),
+    ]
+    for (style, shape, blink) in cases {
+        var original = Terminal(size: .init(columns: 8, rows: 2))
+        if !style.isEmpty { _ = original.write(("\u{1b}[" + style).utf8) }
+        #expect(original.modes.cursorShape == shape && original.modes.cursorBlinkOverride == blink, "\(style)")
+        var resumed = Terminal(size: original.size)
+        _ = resumed.write(original.replay())
+        #expect(resumed.modes.cursorShape == shape && resumed.modes.cursorBlinkOverride == blink, "\(style)")
+    }
+}
+
 /// A saved cursor on a row a shorter screen drops moves onto its last row, on either screen and whichever one
 /// shows, as a resumed terminal's does. So the two restore it alike when they grow again.
 @Test func savedCursorsStayOnAShorterScreen() {

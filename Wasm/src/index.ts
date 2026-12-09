@@ -138,6 +138,12 @@ export interface TerminalTheme {
 export const TerminalTheme: { readonly dark: Readonly<TerminalTheme>; readonly light: Readonly<TerminalTheme> } =
     Object.freeze({ dark: builtIn(1), light: builtIn(0) });
 
+/** The cursor's shape: a box that fills its cell, a line under it, or a thin line at its leading edge. */
+export type CursorShape = "block" | "underline" | "bar";
+
+/** The shapes in the order the core counts them. */
+const cursorShapes: readonly CursorShape[] = ["block", "underline", "bar"];
+
 export interface TerminalViewOptions {
     /**
      * The element the view fills, padding included, which it shows in as it's made. The grid lies inside the element's
@@ -176,6 +182,11 @@ export interface TerminalViewOptions {
     lineHeight?: number;
     /** Whether the cursor blinks while the view has focus, unless the program asks for a steady one. It does by default. */
     blinksCursor?: boolean;
+    /**
+     * The cursor's shape until the program asks for its own, such as a bar while an editor inserts, and a block by
+     * default. A program that asks for the default, as many do as they exit, gets this one back.
+     */
+    cursorShape?: CursorShape;
     /**
      * Whether a touch screen floats iPhone's key row of Esc, Ctrl, Tab and the arrows above the soft keyboard while
      * the view has focus. It does by default. Without it, the grid fits above the keyboard itself.
@@ -232,6 +243,8 @@ export class TerminalView {
     readonly #canvas = document.createElement("canvas");
     readonly #renderer: Renderer;
     #theme: TerminalTheme | undefined;
+    /** The cursor's shape until the program asks for its own, as its place in `cursorShapes`. */
+    #cursorShape = 0;
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
@@ -317,6 +330,7 @@ export class TerminalView {
             lineHeight: options.lineHeight ?? macFont.lineHeight,
         };
         checkFont(this.#font);
+        this.#setCursorShape(options.cursorShape ?? "block");
         this.#renderer = new Renderer(core, this.#handle, this.#canvas, this.#font, () => this.#requestFrame());
         const signal = this.#listening.signal;
         const [element, scroller, canvas, textarea, anchor] = [
@@ -636,6 +650,16 @@ export class TerminalView {
         this.#applyTheme(theme);
     }
 
+    get cursorShape(): CursorShape {
+        return cursorShapes[this.#cursorShape]!;
+    }
+
+    set cursorShape(shape: CursorShape) {
+        this.#live();
+        this.#setCursorShape(shape);
+        this.#requestFrame();
+    }
+
     get fontFamily(): string {
         return this.#font.family;
     }
@@ -732,6 +756,12 @@ export class TerminalView {
             this.#near.observe(this.#element);
         }
         this.#layout();
+    }
+
+    #setCursorShape(shape: CursorShape) {
+        const index = cursorShapes.indexOf(shape);
+        if (index < 0) throw new RangeError(`A cursor is a block, an underline or a bar, not ${shape}.`);
+        this.#cursorShape = index;
     }
 
     /** Measures the font again and lays the view out in it, as a resize would. */
@@ -837,6 +867,7 @@ export class TerminalView {
             !this.#spinner,
             !this.#mouse,
             this.#accent,
+            this.#cursorShape,
         );
         if (place) {
             const [count, current] = place.matches,

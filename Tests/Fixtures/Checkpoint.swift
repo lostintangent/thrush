@@ -159,8 +159,10 @@ extension Checkpoint {
         let modes = terminal.modes
         self.name = name
         size = [terminal.size.columns, terminal.size.rows]
+        // The reference draws a block until the program chooses, as a view does by default.
         cursor = Cursor(row: terminal.cursorRow, column: terminal.cursorColumn, visible: modes.cursorVisible,
-                        shape: modes.cursorShape.rawValue, blink: modes.cursorBlinkOverride ?? modes.cursorBlink)
+                        shape: (modes.cursorShape ?? .block).rawValue,
+                        blink: modes.cursorBlinkOverride ?? modes.cursorBlink)
         buffer = terminal.isAlternate ? "alternate" : "normal"
         self.modes = Modes(
             applicationCursorKeys: modes.applicationCursorKeys, applicationKeypad: modes.applicationKeypad,

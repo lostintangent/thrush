@@ -18,13 +18,19 @@ public struct Terminal: Sendable {
         }
     }
 
-    package enum CursorShape: String, Sendable {
-        case block, underline, bar
+    /// The cursor's shape. A view draws the one it's given until the program asks for its own.
+    public enum CursorShape: String, Sendable {
+        /// A box that fills the cursor's cell.
+        case block
+        /// A line under the cursor's cell.
+        case underline
+        /// A thin line at the cursor cell's leading edge.
+        case bar
 
-        /// DECSCUSR counts each shape twice from 1, blinking and then steady, and 0 asks for the default.
+        /// DECSCUSR counts each shape twice from 1, blinking and then steady.
         init?(style: Int) {
             switch style {
-            case 0...2: self = .block
+            case 1, 2: self = .block
             case 3, 4: self = .underline
             case 5, 6: self = .bar
             default: return nil
@@ -46,7 +52,8 @@ public struct Terminal: Sendable {
         package var bracketedPaste = false
         package var cursorVisible = true
         package var cursorBlink = false
-        package var cursorShape: CursorShape = .block
+        /// The shape chosen by DECSCUSR, or nil for the view's.
+        package var cursorShape: CursorShape?
         /// The blink chosen by DECSCUSR, or nil for the default, with DECSET 12 beneath it.
         package var cursorBlinkOverride: Bool?
         package var mouseTracking: MouseTracking = .off
@@ -1032,10 +1039,16 @@ public struct Terminal: Sendable {
         }
     }
 
+    /// DECSCUSR 0 returns the cursor to the view's shape and the default blink.
     private mutating func setCursorStyle(_ parameter: Int) {
+        guard parameter != 0 else {
+            (modes.cursorShape, modes.cursorBlinkOverride) = (nil, nil)
+            return
+        }
+        // An unknown style keeps the shape, and like the others uses an odd value for blinking and an even value for
+        // steady.
         if let shape = CursorShape(style: parameter) { modes.cursorShape = shape }
-        // Even an unknown style uses an odd value for blinking and an even value for steady.
-        modes.cursorBlinkOverride = parameter == 0 ? nil : !parameter.isMultiple(of: 2)
+        modes.cursorBlinkOverride = !parameter.isMultiple(of: 2)
     }
 
     private mutating func setMouseTracking(_ tracking: MouseTracking) {

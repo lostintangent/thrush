@@ -75,6 +75,10 @@ package final class TerminalMetalView: PlatformView {
     var blinksCursor = false {
         didSet { if blinksCursor != oldValue { invalidateFrame() } }
     }
+    /// The cursor's shape until the program asks for its own. ``TerminalView`` sets the app's.
+    var cursorShape = Terminal.CursorShape.block {
+        didSet { if cursorShape != oldValue { invalidateFrame() } }
+    }
     /// The cursor holds steady while this is true. It follows the system's Prefer Non-Blinking Cursor setting.
     package var prefersNonBlinkingCursor = false {
         didSet { if prefersNonBlinkingCursor != oldValue { invalidateFrame() } }
@@ -1255,7 +1259,7 @@ package final class TerminalMetalView: PlatformView {
                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                            focused: drawsFocused, at: framePacer.frameTime,
                                            blinksCursor: blinksCursor && !prefersNonBlinkingCursor,
-                                           reducesMotion: reducesMotion)
+                                           cursorShape: cursorShape, reducesMotion: reducesMotion)
         do {
             let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics,
                                              fontFamily: measuredFamily, pass: pass(into: drawable)).buffer

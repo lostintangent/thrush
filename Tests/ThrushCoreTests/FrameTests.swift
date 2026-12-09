@@ -7,11 +7,12 @@ private let escape = "\u{1b}["
 
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
                   theme: TerminalTheme = .dark, selection: Selection? = nil, focused: Bool = true, at time: Double = 0,
-                  blinksCursor: Bool = false, reducesMotion: Bool = false) -> Viewport.Frame {
+                  blinksCursor: Bool = false, cursorShape: Terminal.CursorShape = .block,
+                  reducesMotion: Bool = false) -> Viewport.Frame {
     let canvas = metrics.canvas(for: terminal.size)
     return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
                         selection: selection, focused: focused, at: time, blinksCursor: blinksCursor,
-                        reducesMotion: reducesMotion)
+                        cursorShape: cursorShape, reducesMotion: reducesMotion)
 }
 
 @Test func theCanvasAGridNeedsFitsThatGridAndNoMore() {
@@ -438,6 +439,32 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     var builder = RowBuilder()
     _ = draw(&builder, terminal, at: 0, blinksCursor: true)
     #expect(builder.nextFrame(after: 0) == nil)
+}
+
+@Test func theViewsCursorShapeDrawsUntilTheProgramAsksForItsOwnAndComesBackWithTheDefault() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    _ = terminal.write("ab\r".utf8)
+    func cursor(_ shape: Terminal.CursorShape) -> [Quad] {
+        var builder = RowBuilder()
+        return draw(&builder, terminal, cursorShape: shape).cursor?.quads ?? []
+    }
+    let block = cursor(.block), bar = cursor(.bar), underline = cursor(.underline)
+    let height = Float(metrics.rowHeightPixels)
+    #expect(block.contains { $0.material == Material.glyph })
+    #expect(bar.count == 1 && bar[0].width == 4 && bar[0].height == height)
+    #expect(underline.count == 1 && underline[0].height == 4 && underline[0].y == height - 4)
+    // The program's block wins over the view's bar, and its bar over the view's block.
+    _ = terminal.write((escape + "2 q").utf8)
+    #expect(cursor(.bar) == block)
+    _ = terminal.write((escape + "6 q").utf8)
+    #expect(cursor(.block) == bar)
+    // Asking for the default, or a reset, gives the cursor back to the view.
+    _ = terminal.write((escape + "0 q").utf8)
+    #expect(cursor(.bar) == bar && cursor(.underline) == underline)
+    _ = terminal.write((escape + "4 q" + escape + "!p").utf8)
+    #expect(cursor(.bar) == bar)
+    _ = terminal.write((escape + "4 q\u{1b}c").utf8)
+    #expect(cursor(.bar) == bar)
 }
 
 @Test func aCopysGlowFadesFromItsFirstFrameEvenWhenTheViewReducesMotionAndThenAsksForNoFrame() {

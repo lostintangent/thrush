@@ -426,19 +426,25 @@ private func appendBytes(_ bytes: [UInt8], to words: inout [UInt32]) {
 /// show. Unless `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged. Unless
 /// `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless `focused`, a block cursor outlines its
 /// cell. With `blinksCursor`, a focused cursor blinks unless the program chose a steady one, and unless the view
-/// `reducesMotion`, blinking text fades. The bar of the command a jump lands on shows in `accent`, `0xrrggbb`, or in
-/// the theme's blue while it's negative.
+/// `reducesMotion`, blinking text fades. The cursor is a block, an underline or a bar for `cursorShape` 0, 1 or 2
+/// until the program chooses its own. The bar of the command a jump lands on shows in `accent`, `0xrrggbb`, or in the
+/// theme's blue while it's negative.
 @_expose(wasm, "thrush_frame")
 func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, blinksCursor: Bool,
-           reducesMotion: Bool, accent: Int) -> Int {
+           cursorShape: Int, reducesMotion: Bool, accent: Int) -> Int {
     guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
     _ = view.viewport.scrollSelection(at: time)
     let accent = accent < 0 ? nil : Terminal.RGB(red: UInt8(truncatingIfNeeded: accent >> 16),
                                                  green: UInt8(truncatingIfNeeded: accent >> 8),
                                                  blue: UInt8(truncatingIfNeeded: accent))
+    let shape: Terminal.CursorShape = switch cursorShape {
+    case 1: .underline
+    case 2: .bar
+    default: .block
+    }
     return output.store(words: view.frame(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
-                                          focused: focused, at: time, blinksCursor: blinksCursor,
+                                          focused: focused, at: time, blinksCursor: blinksCursor, cursorShape: shape,
                                           reducesMotion: reducesMotion, accent: accent))
 }
 
@@ -660,10 +666,12 @@ private final class View {
     /// to move or 2 to draw a line to x and y, 3 for an arc's x1, y1, x2, y2 and radius, 5 for a curve's x1, y1, x2,
     /// y2, x and y, all floats, 4 to stroke or 6 to fill the path.
     func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
-               blinksCursor: Bool, reducesMotion: Bool, accent: Terminal.RGB?) -> [UInt32] {
+               blinksCursor: Bool, cursorShape: Terminal.CursorShape, reducesMotion: Bool,
+               accent: Terminal.RGB?) -> [UInt32] {
         guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, accent: accent,
                                           marksLinks: marksLinks, showsCursor: showsCursor, focused: focused, at: time,
-                                          blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+                                          blinksCursor: blinksCursor, cursorShape: cursorShape,
+                                          reducesMotion: reducesMotion)
         else { return [] }
         var words: [UInt32] = []
         words.reserveCapacity(21 + frame.rows.count * 3)

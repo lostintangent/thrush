@@ -55,6 +55,7 @@ TerminalView(
     fontFamily: "Menlo",            // the system's monospaced font by default
     fontSize: 15,                   // nil is 13 pt, following Dynamic Type on iPhone
     blinksCursor: false,            // keeps the cursor solid while it takes typing
+    cursorShape: .bar,              // until the program asks for its own. A block by default
     confirmPaste: askBeforePasting, // nil pastes without asking
     showsKeyRow: false              // iPhone only. The row is shown by default
 )
@@ -163,13 +164,14 @@ const view = new TerminalView({
     fontSize: 15,                   // 13 px by default
     lineHeight: 1,                  // rows as tight as the font allows. 18/14 of the size by default
     blinksCursor: false,            // keeps the cursor solid while it takes typing
+    cursorShape: "bar",             // until the program asks for its own. A block by default
     showsKeyRow: false,             // touch screens only. The row is shown by default
 });
 ```
 
 For your own colors, edit a copy of `TerminalTheme.dark` or `.light`, such as `{ ...TerminalTheme.dark, background: "#1e1e1e" }`. The view draws outside the page's styles, so give it resolved colors, as `getComputedStyle` returns them, rather than a `var()`. Below 1, `backgroundOpacity` lets the page show through the theme's background while text and every other color stay opaque, as on the Mac. A background the program sets stays opaque, and so does any while the system asks for reduced transparency or more contrast.
 
-The view takes a new `theme`, `fontFamily`, `fontSize` or `lineHeight` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
+The view takes a new `theme`, `fontFamily`, `fontSize`, `lineHeight` or `cursorShape` while it shows, such as `view.fontSize += 1` for ⌘+. A new font fits the grid again, as a resize does.
 
 A shell that marks its commands with OSC 133 lets a person on Apple's systems jump between them with ⌘↑ and ⌘↓, and the bar beside the command a jump lands on shows in the page's `accent-color` for a second, or the theme's blue without one. In a desktop browser with a mouse, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output.
 
