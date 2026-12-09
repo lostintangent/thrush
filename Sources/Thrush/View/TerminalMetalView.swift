@@ -1233,6 +1233,13 @@ package final class TerminalMetalView: PlatformView {
         #endif
         prepareRenderer()
         guard let renderer, let metrics, metalLayer.drawableSize != .zero else { return }
+        guard viewport.source != nil || submissionCount > 0 else {
+            // A view that has no screen yet and has drawn nothing leaves its layer empty, and the layer's background,
+            // or the canvas's while it's translucent, shows what the cleared frame would. Its first frame comes with
+            // the first screen its client hands it, so a new tab spends nothing on a drawable before then.
+            dirty = false
+            return
+        }
         guard let drawable = metalLayer.nextDrawable() else {
             // Core Animation had no drawable to give. Nothing else may follow, so the pacer tries again.
             return framePacer.retry()

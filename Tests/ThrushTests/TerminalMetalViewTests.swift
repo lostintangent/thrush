@@ -214,6 +214,40 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 }
 #endif
 
+/// A new view draws no frame until its client hands it a screen, since its layer shows the cleared frame's background
+/// without one, a theme's that changes meanwhile included. The spinner shows over the cursor's cell meanwhile.
+@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
+    // Its renderer is ready as it lays out, as every view's after the first is.
+    _ = try await ShaderPipelines.shared.pipeline(for: try #require(view.device))
+    #if os(macOS)
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFront(nil)
+    defer { window.close() }
+    view.layoutSubtreeIfNeeded()
+    #else
+    let window = UIWindow(frame: view.frame)
+    window.addSubview(view)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    view.layoutSubviews()
+    #endif
+    view.setWaiting("Connecting")
+    view.theme = .light
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(view.submissionCount == 0)
+    #expect(view.metalLayer.backgroundColor == TerminalTheme.light.palette.background.cgColor)
+    #expect(view.cursorSpinnerFrameInWindow != nil)
+
+    view.setWaiting(nil)
+    view.display(Terminal(size: try #require(view.gridSize)))
+    try await waitForFrame(of: view, "the first screen")
+}
+
 @MainActor private func waitForFrame(of view: TerminalMetalView, _ change: String) async throws {
     let drawn = view.submissionCount
     try await waitFor("a frame of \(change)") { view.submissionCount > drawn }
