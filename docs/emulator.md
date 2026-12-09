@@ -223,7 +223,7 @@ To the screen a placeholder is text. It's one column wide, its marks join it as 
 | --- | --- |
 | `a=T,U=1,f=100,t=d` with `i`, `c` and `r` | Takes a PNG in the command, or in chunks while `m=1`, and gives it its box. An id sent again replaces its image. |
 | `a=d,d=i` or `d=I` with `i` | Deletes the image, and ends an upload still arriving. |
-| `a=q` with `t=d` | Answers whether the image would load, and keeps nothing. The spec's own probe sends one pixel of raw RGB, so the answer says only that a direct transmission loads, and the feature query tells a program which format. |
+| `a=q` with `t=d` | Answers whether the image would load, and keeps nothing. A PNG that `T` would take hears OK. Raw pixels, such as the one pixel of RGB the spec's own probe sends, hear `EINVAL`, so a program that would send them keeps drawing its own way. |
 | `a=q` with `e=T` | The feature query. It answers with `e=T` and each key it asks about that Thrush supports for `T`, which are `U=1`, `f=100`, `t=d`, `c` and `r`. |
 
 An answer carries the command's `i`, as `ESC _ G i=42 ; OK ESC \` or an error such as `ENOSPC:`. `q=1` quiets the OK and `q=2` the errors too, and a command without `i` hears nothing. Everything else answers `EINVAL`: placing an image at the cursor rather than with placeholders, which kitty's `icat` and Yazi do, placement ids, animation, relative placements, files, shared memory, compression and raw pixels. Thrush takes no Sixel or iTerm2 images either.
@@ -232,7 +232,7 @@ An answer carries the command's `i`, as `ESC _ G i=42 ; OK ESC \` or an error su
 
 A terminal holds up to 64 MiB of images, counted as kitty and Ghostty count, in decoded pixels, width × height × 4, which is what the views' textures cost. That's at least two full-window Retina images or a thousand 128 × 128 avatars, and twice the 32 MiB toy keeps to, so toy's own deletes always come first. It also holds at most 32 MiB of PNG bytes, which keeps a replay carrying every image, about 43 MiB in base64, inside the protocol's 64 MiB. An image that takes the terminal past either drops the others, oldest sent first, until it fits. An image past either alone, or over 10,000 pixels on a side, is refused with `ENOSPC`. Only the bytes decide what goes, so a server and its client drop the same images.
 
-**Sizing.** A program draws its PNG to fill its box, so it asks for the cell's size in pixels with `CSI 16 t`. The view sets it to the advance and row height its renderer draws, in device pixels, rounded, and the terminal answers `CSI 6 ; height ; width t`, so each pixel of the PNG lands on one of the screen's. A headless terminal has no cell size and leaves it unanswered.
+**Sizing.** A program draws its PNG to fill its box, so it asks for the cell's size in pixels with `CSI 16 t`. Whenever its grid metrics change, the viewport gives its client's terminal the advance and row height its renderer draws, in device pixels, rounded, so no view has code of its own for it, and the terminal answers `CSI 6 ; height ; width t`, so each pixel of the PNG lands on one of the screen's. A headless terminal has no cell size and leaves it unanswered.
 
 **Drawing.** `RowBuilder` reads each row's placeholders into one quad for each run of cells in a row of an image, and each frame lists the images its rows show, as [rendering](rendering.md#images) describes.
 
