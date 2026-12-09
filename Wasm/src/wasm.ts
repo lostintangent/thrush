@@ -168,7 +168,7 @@ export function output(core: Exports, length: number): Uint8Array<ArrayBuffer> {
 }
 
 /** The first `count` words of the output buffer, in place, until the next call into the module. */
-export function words(core: Exports, count: number): Uint32Array {
+export function words(core: Exports, count: number): Uint32Array<ArrayBuffer> {
     const start = core.thrush_output();
     return new Uint32Array(core.memory.buffer, start, count);
 }

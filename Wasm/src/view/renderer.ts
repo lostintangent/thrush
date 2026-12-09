@@ -38,7 +38,7 @@ export interface Place {
 // the two.
 const vertexShader = `#version 300 es
 layout(location = 0) in vec4 rect;
-layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots, capsule), effects, glyph
+layout(location = 1) in uvec4 paint;  // color token, material (solid, glyph, curl, dots, capsule, image), effects, glyph
 uniform vec4 viewport;  // drawable size, row top, blink opacity
 uniform vec4 line;  // stroke, curl, advance, the grid's left edge
 uniform highp sampler2D palette;
@@ -46,6 +46,7 @@ uniform highp usampler2D tiles;
 uniform float smoothing[5];
 uniform bool encodedLuminance;
 uniform vec4 overlay;  // scale, the point it grows from, opacity
+uniform uint image;  // the image whose quads draw, or 0 for every other quad
 out vec2 uv;
 out vec4 ink;
 flat out float light;
@@ -56,9 +57,12 @@ void main() {
     vec2 pixel = rect.xy + rect.zw * unit + vec2(0, viewport.z);
     pixel = overlay.yz + (pixel - overlay.yz) * overlay.x;
     gl_Position = vec4(pixel / viewport.xy * vec2(2, -2) + vec2(-1, 1), 0, 1);
+    if ((paint.y == 6u ? paint.w : 0u) != image) gl_Position = vec4(2, 2, 2, 1);
     uint c = paint.x;
-    ink = (c & 0x80000000u) != 0u ? vec4((c >> 16) & 255u, (c >> 8) & 255u, c & 255u, 255u) / 255.0
-                                  : vec4(texelFetch(palette, ivec2(c, 0), 0).bgr, 1);
+    // An image's paint is its place in its box, so its ink is white, which keeps only the effects' opacity.
+    ink = paint.y == 6u ? vec4(1)
+        : (c & 0x80000000u) != 0u ? vec4((c >> 16) & 255u, (c >> 8) & 255u, c & 255u, 255u) / 255.0
+        : vec4(texelFetch(palette, ivec2(c, 0), 0).bgr, 1);
     ink.a *= overlay.w;
     if ((paint.z & 1u) != 0u) ink.a *= 0.70;
     if ((paint.z & 2u) != 0u) ink.a *= viewport.w;
@@ -85,6 +89,9 @@ void main() {
         bounds = vec4(vec2(tile.xy) + 0.5, vec2(tile.xy) + rect.zw - 0.5);
         if (tile.z == 2u) material = 4u;
         if (tile.z == 0u) ink = vec4(0);
+    } else if (material == 6u) {
+        // An image reads its box from where the quad sits in it.
+        uv = vec2(c & 65535u, c >> 16) + rect.zw * unit;
     } else if (material == 5u) {
         // A capsule reads each pixel's offset from its middle.
         uv = rect.zw * (unit - 0.5);
@@ -102,7 +109,8 @@ in vec4 ink;
 flat in float light;
 flat in uint material;
 flat in vec4 bounds;
-uniform sampler2D atlas;
+uniform sampler2D atlas;  // or an image's texture, as its quads draw
+uniform vec4 picture;  // the image's rectangle in its box
 uniform vec4 line;
 uniform vec4 overlay;
 out vec4 color;
@@ -124,6 +132,13 @@ void main() {
     } else if (material == 2u || material == 3u) {
         float coverage = decoration(uv) * ink.a;
         color = vec4(ink.rgb * coverage, coverage);
+    } else if (material == 6u) {
+        // A pixel reads the texel at its place in the box, less the rectangle's origin, and nothing outside it. A
+        // scaled one blends its four nearest texels.
+        vec2 texel = uv - picture.xy;
+        color = any(lessThan(texel, vec2(0))) || any(greaterThanEqual(texel, picture.zw)) ? vec4(0)
+            : (overlay.x == 1.0 ? texelFetch(atlas, ivec2(texel), 0)
+                                : textureLod(atlas, clamp(texel, vec2(0.5), picture.zw - 0.5) / picture.zw, 0.0)) * ink.a;
     } else if (material == 5u) {
         // A capsule's ends are round, with a radius of half its narrower side, so its straight sides cover whole
         // pixels.
@@ -145,9 +160,20 @@ interface Row {
     vertices: WebGLVertexArrayObject;
     buffer: WebGLBuffer;
     count: number;
+    /** The images its quads show, which draw on their own, each with its texture. */
+    images: number[];
+}
+
+/** An image's texture, once it's decoded at the size it draws, and where it draws in its box. */
+interface Picture {
+    /** Its version and size, which a frame that lists it the same way keeps its texture through. */
+    key: string;
+    rect: [x: number, y: number, width: number, height: number];
+    texture?: WebGLTexture;
 }
 
 const quadWords = 8;
+const imageMaterial = 6;
 const keptRow = 0xffffffff;
 /** The color table's length, the 256 indexed colors and then the theme's eleven, as `Paint` numbers them. */
 const colors = 267;
@@ -348,6 +374,43 @@ export class Renderer {
             overlays.push({ row, top: floats[at]!, placed, clip: [frame[at + 6]!, frame[at + 7]!] });
             at += 8 + row.count * quadWords;
         }
+        // Each image keeps its texture while frames list it at the same version and size, through the rows starting
+        // over, and the rest decode from the PNGs the frame carries. A frame never waits for a decode.
+        const pictures = new Map<number, Picture>();
+        for (let index = 0, count = frame[at++]!; index < count; index++) {
+            const [id = 0, low, high, x = 0, y = 0, width = 0, height = 0, length = 0] = frame.subarray(at, at + 8);
+            const key = `${low}/${high}/${width}/${height}`,
+                bytes = frame.byteOffset + (at + 8) * 4;
+            at += 8 + Math.ceil(length / 4);
+            let picture = gpu.pictures.get(id);
+            if (picture?.key === key) gpu.pictures.delete(id);
+            else {
+                if (!length) continue;
+                const shown: Picture = (picture = { key, rect: [x, y, width, height] });
+                createImageBitmap(new Blob([new Uint8Array(frame.buffer, bytes, length)]), {
+                    resizeWidth: width,
+                    resizeHeight: height,
+                    resizeQuality: "high",
+                    premultiplyAlpha: "premultiply",
+                }).then(
+                    (bitmap) => {
+                        // A picture the view still shows takes its texture and draws, unless the context went meanwhile.
+                        if (this.gpu === gpu && gpu.pictures.get(id) === shown && !gl.isContextLost()) {
+                            shown.texture = texture(gl, gl.RGBA8, width, height, gl.LINEAR);
+                            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+                            this.redraw();
+                        }
+                        bitmap.close();
+                    },
+                    () => {},
+                );
+            }
+            picture.rect = [x, y, width, height];
+            pictures.set(id, picture);
+        }
+        // What's left is what the frame no longer lists, or lists at another version or size.
+        for (const { texture } of gpu.pictures.values()) gl.deleteTexture(texture ?? null);
+        gpu.pictures = pictures;
         if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.style, gpu.tiles)) {
             // The page can't hold the frame's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
@@ -378,18 +441,30 @@ export class Renderer {
             gl.enable(gl.SCISSOR_TEST);
             clip(clipTop!, clipBottom!);
         }
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, atlas.page);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, gpu.tiles);
+        // The atlas's unit stays active, where each image binds its texture as its quads draw.
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlas.page);
         gl.uniform4fv(context.uniforms.line, this.line);
         gl.uniform1fv(context.uniforms.smoothing, atlas.smoothing);
         const drawRow = (row: Row, top: number) => {
             gl.uniform4f(context!.uniforms.viewport, width, height, top, opacity);
             gl.bindVertexArray(row.vertices);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
+            // Then each image's quads draw with its texture, once it's ready.
+            for (const id of row.images) {
+                const picture = gpu.pictures.get(id);
+                if (!picture?.texture) continue;
+                gl.bindTexture(gl.TEXTURE_2D, picture.texture);
+                gl.uniform4fv(context!.uniforms.picture, picture.rect);
+                gl.uniform1ui(context!.uniforms.image, id);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
+                gl.uniform1ui(context!.uniforms.image, 0);
+                gl.bindTexture(gl.TEXTURE_2D, atlas!.page);
+            }
         };
         // Rows and the cursor draw as they are, and each overlay at its own scale and opacity.
         gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
@@ -431,6 +506,7 @@ export class Renderer {
         }
         gl.deleteTexture(gpu.palette);
         gl.deleteTexture(gpu.tiles);
+        for (const { texture } of gpu.pictures.values()) gl.deleteTexture(texture ?? null);
         this.gpu = undefined;
         this.core.thrush_reset_rows(this.handle);
         this.canvas.width = this.canvas.height = 0;
@@ -497,6 +573,8 @@ function setUp(canvas = new OffscreenCanvas(1, 1)) {
             line: uniform("line"),
             smoothing: uniform("smoothing"),
             overlay: uniform("overlay"),
+            picture: uniform("picture"),
+            image: uniform("image"),
         },
         atlases: new Map<string, GlyphAtlas>(),
     };
@@ -512,6 +590,8 @@ function objects(gl: WebGL2RenderingContext) {
         overlays: [] as Row[],
         rows: new Map<number, Row>(),
         spares: [] as Row[],
+        /** The images the last frame listed. */
+        pictures: new Map<number, Picture>(),
         /** The atlas's generation the view's tiles belong to. */
         generation: 0,
     };
@@ -528,11 +608,16 @@ function makeRow(gl: WebGL2RenderingContext): Row {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_INT, quadWords * 4, 16);
     gl.vertexAttribDivisor(1, 1);
-    return { vertices, buffer, count: 0 };
+    return { vertices, buffer, count: 0, images: [] };
 }
 
 function upload(gl: WebGL2RenderingContext, row: Row, frame: Uint32Array, start: number, count: number) {
     row.count = count;
+    row.images = [];
+    for (let at = start; at < start + count * quadWords; at += quadWords) {
+        const id = frame[at + 7]!;
+        if (frame[at + 5] === imageMaterial && !row.images.includes(id)) row.images.push(id);
+    }
     if (!count) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, row.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, frame, gl.STATIC_DRAW, start, count * quadWords);

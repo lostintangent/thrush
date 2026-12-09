@@ -244,7 +244,7 @@ func link(handle: Int, x: Double, y: Double) -> Int {
         let uri = Array(hit.link.uri.utf8)
         var words = [left.bitPattern, top.bitPattern, (metrics.x(upper) - left).bitPattern,
                      Float(viewport.rowHeight).bitPattern]
-        appendUTF8(uri, to: &words)
+        appendBytes(uri, to: &words)
         _ = output.store(words: words)
         return uri.count
     } ?? 0
@@ -392,12 +392,13 @@ private func word(_ color: Terminal.RGB) -> UInt32 {
     UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
 }
 
-/// Appends the UTF-8 `bytes` to `words`, four to a word with the first in its lowest byte, padded with zeros.
+/// Appends `bytes` to `words`, four to a word with the first in its lowest byte, padded with zeros.
 @inline(never) // Out of line, so the link and the frame share one copy and the module stays smaller.
-private func appendUTF8(_ bytes: [UInt8], to words: inout [UInt32]) {
+private func appendBytes(_ bytes: [UInt8], to words: inout [UInt32]) {
     let start = words.count
     words += repeatElement(0, count: (bytes.count + 3) / 4)
-    for (index, byte) in bytes.enumerated() { words[start + index / 4] |= UInt32(byte) << (index % 4 * 8) }
+    // WebAssembly is little-endian, so each word's first byte is its lowest.
+    words.withUnsafeMutableBytes { UnsafeMutableRawBufferPointer(rebasing: $0[(start * 4)...]).copyBytes(from: bytes) }
 }
 
 /// Takes the terminal's latest output into the view, scrolls history under a selection dragged past the rows' top or
@@ -623,6 +624,8 @@ private final class View {
     /// Then come the color table's 267 `0xrrggbb` words and the opacity the background draws at as a float, each row's
     /// id, top as a float, quad count and quads, the cursor's quads, the overlays' count and each overlay's top as a
     /// float, quad count, scale, center's x and y and opacity as floats, its clip's top and bottom, and quads, then
+    /// the images' count and each image's id, version as its low word and its high word, rectangle in its box as x,
+    /// y, width and height, its PNG's byte count, which is 0 when the frame doesn't carry it, and its bytes, and last
     /// each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad count is `0xffffffff`, and it
     /// draws the quads it last had. A key starts with its kind, 0 for text and 1 for a box-drawing character, with 256
     /// for bold and 512 for italic, then its tile's width. Text follows with the width its columns take, which its
@@ -675,6 +678,13 @@ private final class View {
                       UInt32(overlay.clip.lowerBound), UInt32(overlay.clip.upperBound)]
             append(overlay.quads)
         }
+        words.append(UInt32(frame.images.count))
+        for image in frame.images {
+            let png = image.png ?? []
+            words += [image.id, UInt32(truncatingIfNeeded: image.version), UInt32(image.version >> 32),
+                      UInt32(image.x), UInt32(image.y), UInt32(image.width), UInt32(image.height), UInt32(png.count)]
+            appendBytes(png, to: &words)
+        }
         let box = BoxDrawing(light: metrics.boxStrokePixels)
         for number in frame.glyphs {
             let key = viewport.rows.key(number)
@@ -683,7 +693,7 @@ private final class View {
                 let bytes = Array(text.utf8)
                 words += [(bold ? 256 : 0) | (italic ? 512 : 0), UInt32(key.width(in: metrics)),
                           UInt32(GlyphKey.width(of: columns, in: metrics)), UInt32(bytes.count)]
-                appendUTF8(bytes, to: &words)
+                appendBytes(bytes, to: &words)
             case .box(let character, let width):
                 words += [1, UInt32(width), 0]
                 let count = words.count - 1
