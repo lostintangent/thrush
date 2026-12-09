@@ -177,6 +177,20 @@ package struct LinkFinder {
         return Kind(rawValue: kindRuns[low] & 3)!
     }
 
+    /// Each run in ``kindRunBytes``, with its first scalar in place of how far that is past the first scalar of the
+    /// run before.
+    static let kindRuns: [UInt32] = {
+        var runs: [UInt32] = [], number: UInt32 = 0, first: UInt32 = 0
+        for byte in kindRunBytes {
+            number = number << 7 | UInt32(byte & 127)
+            guard byte < 128 else { continue }
+            first += number >> 2
+            runs.append(first << 2 | number & 3)
+            number = 0
+        }
+        return runs
+    }()
+
     /// Whether a URL's last character belongs to the text around it: punctuation that ends a sentence
     /// or clause, or a closing bracket the URL doesn't open.
     private static func endsOutside(_ url: ArraySlice<Unicode.Scalar>) -> Bool {

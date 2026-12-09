@@ -30,20 +30,34 @@ for value in UInt32(0x80)...0x10FFFF {
     runs.append(value << 2 | kind)
 }
 
-func hex(_ word: UInt32) -> String {
-    let digits = String(word, radix: 16, uppercase: true)
-    return "0x" + String(repeating: "0", count: max(0, 8 - digits.count)) + digits
+func hex(_ byte: UInt8) -> String {
+    let digits = String(byte, radix: 16, uppercase: true)
+    return "0x" + String(repeating: "0", count: 2 - digits.count) + digits
+}
+
+// Seven bits to a byte, highest first, with the high bit set when more follow.
+func bytes(of number: UInt32, last: Bool = true) -> [UInt8] {
+    let byte = UInt8(number & 127) | (last ? 0 : 128)
+    return number < 128 ? [byte] : bytes(of: number >> 7, last: false) + [byte]
+}
+
+var stream: [UInt8] = [], previous: UInt32 = 0
+for run in runs {
+    stream += bytes(of: (run >> 2 - previous) << 2 | run & 3)
+    previous = run >> 2
 }
 
 print("""
 // What each character past ASCII is to a URL, from Unicode \(version.major).\(version.minor)'s general categories and White_Space.
 // Regenerate with swift scripts/generate-link-kinds.swift > Sources/ThrushCore/Viewport/LinkFinder+Kinds.swift
 extension LinkFinder {
-    /// Each run of characters of one kind: its first scalar shifted left by 2, with the kind in the low 2 bits.
-    static let kindRuns: [UInt32] = [
+    /// Each run of characters of one kind, as how far its first scalar is past the first scalar of the run before it,
+    /// shifted left by 2 with the kind in the low 2 bits. Each number takes seven bits to a byte, highest first, with
+    /// the high bit set when more follow, so the table is a third the size of its words.
+    static let kindRunBytes: [UInt8] = [
 """)
-for start in stride(from: 0, to: runs.count, by: 8) {
-    print("        " + runs[start..<min(start + 8, runs.count)].map(hex).joined(separator: ", ") + ",")
+for start in stride(from: 0, to: stream.count, by: 16) {
+    print("        " + stream[start..<min(start + 16, stream.count)].map(hex).joined(separator: ", ") + ",")
 }
 print("""
     ]
