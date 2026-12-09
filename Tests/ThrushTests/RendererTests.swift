@@ -1219,7 +1219,7 @@ func simultaneousViewsShareTheDevicePipeline() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func viewsShareAnAtlasAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
+func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
     // A size no other test draws at, so this test's views are the only ones on the atlas, and large enough that
     // two rows of letters fill its page.
     let metrics = GridMetrics(scale: 2, pointSize: 96)
@@ -1236,6 +1236,10 @@ func viewsShareAnAtlasAndBuildTheirRowsAgainWhenAnotherStartsItOver() async thro
         let shared = try other.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
         #expect(first.uploads == 3 && shared.uploads == 0)
         #expect(shared.bytes == first.bytes)
+        // A view that draws the same font and scale takes the atlas's metrics rather than measuring them.
+        #expect(GlyphAtlas.metrics(scale: 2, fontFamily: nil, pointSize: 96) == metrics)
+        #expect(GlyphAtlas.metrics(scale: 1, fontFamily: nil, pointSize: 96) == nil)
+        #expect(GlyphAtlas.metrics(scale: 2, fontFamily: "Menlo", pointSize: 96) == nil)
 
         atlas = try GlyphAtlas.shared(on: host.device, for: metrics)
         _ = try other.draw(letters, theme: .dark, metrics: metrics, width: width, height: height)
@@ -1247,6 +1251,7 @@ func viewsShareAnAtlasAndBuildTheirRowsAgainWhenAnotherStartsItOver() async thro
         #expect(rebuilt.rowsPrepared == first.rowsPrepared && rebuilt.bytes == first.bytes)
     }
     #expect(atlas == nil)
+    #expect(GlyphAtlas.metrics(scale: 2, fontFamily: nil, pointSize: 96) == nil)
 }
 
 /// A shell's session at 20 × 4 where `ls` prints a line, `false` fails and a prompt waits, with the cursor hidden.

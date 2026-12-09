@@ -96,6 +96,14 @@ final class GlyphAtlas {
         return atlas
     }
 
+    /// The metrics an atlas in use measured for a font and scale, so a view that draws them needn't measure them
+    /// again. A family installed since draws in its own metrics once no atlas uses the face it replaced.
+    @MainActor static func metrics(scale: Double, fontFamily: String?, pointSize: Double) -> GridMetrics? {
+        inUse.lazy.compactMap { $0() }.first {
+            $0.metrics.scale == scale && $0.metrics.pointSize == pointSize && $0.fontFamily == fontFamily
+        }?.metrics
+    }
+
     /// Each atlas a renderer holds, held weakly, so the last renderer to let go of one frees it.
     @MainActor private static var inUse: [() -> GlyphAtlas?] = []
 

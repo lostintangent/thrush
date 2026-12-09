@@ -89,7 +89,9 @@ package final class TerminalMetalView: PlatformView {
     package let device: (any MTLDevice)?
 
     /// Creates a terminal view using the system's default Metal device.
-    package override convenience init(frame: CGRect) { self.init(frame: frame, device: MTLCreateSystemDefaultDevice()) }
+    package override convenience init(frame: CGRect) { self.init(frame: frame, device: Self.systemDevice) }
+    /// The system's default device, which every view looks up once between them.
+    private static let systemDevice = MTLCreateSystemDefaultDevice()
     /// Creates a terminal view for the specified Metal device.
     package init(frame: CGRect, device: (any MTLDevice)?) {
         self.device = device
@@ -321,7 +323,8 @@ package final class TerminalMetalView: PlatformView {
         #endif
         var needsGeometry = false
         if metrics?.scale != scale || metrics?.pointSize != nextSize || measuredFamily != fontFamily {
-            let measured = GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
+            let measured = GlyphAtlas.metrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
+                ?? GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
             metrics = measured
             measuredFamily = fontFamily
             renderer?.discardResources()
