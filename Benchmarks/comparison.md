@@ -18,7 +18,7 @@ The runner needs Node and Bun, and uses the first Node on the PATH. It installs 
 - **Thrush trails on the scroll region.** It ran at 0.74× of libghostty-vt at 80 × 24 and 0.96× at 240 × 60. [Where Thrush loses time](#where-thrush-loses-time)
 - **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.82–19.77×.
 - **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.15–22.07× under Node and 2.83–16.52× under Bun. That's 65–82% of native ThrushCore's speed under Node and 68–89% under Bun. [WebAssembly](#webassembly)
-- **Size.** Gzipped, a page that shows a terminal loads 5.6% more for Thrush than for xterm.js with its style sheet and the fit, Unicode 11, WebGL, search and web links addons Thrush replaces, 175,841 bytes against 166,507. `thrush/core`'s module, which a server runs, is 94,544 bytes gzipped against 125,497 for ghostty-web's. [Size](#size)
+- **Size.** Gzipped, a page that shows a terminal loads 5.6% more for Thrush than for xterm.js with its style sheet and the fit, Unicode 11, WebGL, search and web links addons Thrush replaces, 175,851 bytes against 166,507. `thrush/core`'s module, which a server runs, is 94,544 bytes gzipped against 125,497 for ghostty-web's. [Size](#size)
 - **Lines.** ThrushCore is 6,550 lines of code, against 8,215 in xterm.js's core and 63,978 in libghostty-vt. Thrush's core, browser view and the browser's client, which holds the terminal a page shows, are 9,311 lines against 19,792 for xterm.js with its addons, and all of Thrush, from the core to the server, is 17,982. [Lines](#lines)
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. Under both runtimes, the WebAssembly core ended on native ThrushCore's replay, byte for byte, in all 18. [Screens](#screens)
 - **Allocations.** Thrush recorded 21 to 7,781 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
@@ -134,9 +134,9 @@ The measured release imports `thrush` and loads the view's module, `thrush.wasm`
 
 | What a page loads | Size | gzip | Brotli |
 | --- | ---: | ---: | ---: |
-| View module, `thrush.wasm` | 382,199 | 157,505 | 127,943 |
+| View module, `thrush.wasm` | 382,233 | 157,515 | 128,079 |
 | View, `index.js` | 47,517 | 18,336 | 16,505 |
-| **`thrush`** | **429,716** | **175,841** | **144,448** |
+| **`thrush`** | **429,750** | **175,851** | **144,584** |
 | `xterm.mjs` | 345,338 | 84,180 | 70,768 |
 | WebGL addon, `addon-webgl.mjs` | 255,129 | 68,442 | 52,988 |
 | Search addon, `addon-search.mjs` | 15,827 | 4,549 | 4,077 |
@@ -146,13 +146,13 @@ The measured release imports `thrush` and loads the view's module, `thrush.wasm`
 | `xterm.css` | 7,862 | 2,709 | 2,117 |
 | **xterm.js with its addons** | **639,661** | **166,507** | **134,984** |
 
-- **A page loads 5.6% more for Thrush than for xterm.js with its addons**, 175,841 bytes gzipped against 166,507, and 7.0% more with Brotli, 144,448 against 134,984. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history, find and the bytes a key sends, beside the client's state. Its JavaScript draws them with WebGL2 and turns a page's events into input.
-- **The build fails a page that gzips to more than 175,841 bytes.** [R9](../docs/plan.md#requirements-and-acceptance) sets the goal at 166,000, what xterm.js and the addons Thrush replaces gzip to, and the build fails at 9,841 bytes over it, where kitty images take 8.9 KB above 168,000, a program's copies and waiting for a shell to draw its prompt again 0.16 KB together and fading the text a delete key erases 1.4 KB, less the 2.7 KB that keeping the link finder and box drawing out of line and packing the link finder's and kitty placeholders' Unicode tables win back. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
+- **A page loads 5.6% more for Thrush than for xterm.js with its addons**, 175,851 bytes gzipped against 166,507, and 7.1% more with Brotli, 144,584 against 134,984. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history, find and the bytes a key sends, beside the client's state. Its JavaScript draws them with WebGL2 and turns a page's events into input.
+- **The build fails a page that gzips to more than 175,851 bytes.** [R9](../docs/plan.md#requirements-and-acceptance) sets the goal at 166,000, what xterm.js and the addons Thrush replaces gzip to, and the build fails at 9,851 bytes over it, where kitty images take 8.9 KB above 168,000, a program's copies and waiting for a shell to draw its prompt again 0.16 KB together and fading the text a delete key erases 1.5 KB, less the 2.7 KB that keeping the link finder and box drawing out of line and packing the link finder's and kitty placeholders' Unicode tables win back. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
 
 | Module | Size | gzip | Brotli | Code | Data |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `thrush/core`'s module | 227,213 | 94,544 | 77,299 | 213,495 | 12,659 |
-| `thrush`'s view module | 382,199 | 157,505 | 127,943 | 362,148 | 17,480 |
+| `thrush`'s view module | 382,233 | 157,515 | 128,079 | 362,182 | 17,480 |
 | ghostty-web's module, `ghostty-vt.wasm` | 423,939 | 125,497 | 99,072 | 249,176 | 171,555 |
 
 - **`thrush/core`'s module is 25% smaller than ghostty-web's gzipped**, and 46% smaller before compression, where ghostty-web's carries 171,555 bytes of data. Thrush's module writes, resizes and replays a terminal. ghostty-web's writes and resizes too, and adds the key encoder and the screen, history and modes its JavaScript reads to draw. The view's module holds that work, the drawing and the client besides, and is 26% larger than ghostty-web's gzipped.
@@ -163,12 +163,12 @@ Each part below is how much a module grows by holding it. Leaving `thrush_replay
 | Part | In | Size | gzip |
 | --- | --- | ---: | ---: |
 | Writing: the parser, terminal, screen, control functions and width tables | Both | 187,843 | 76,935 |
-| The view: input, layout, themes, the viewport, find and drawing | View | 178,873 | 73,938 |
-| The client's state, which ThrushProtocol holds | View | 3,559 | 1,564 |
+| The view: input, layout, themes, the viewport, find and drawing | View | 182,239 | 75,372 |
+| The client's state, which ThrushProtocol holds | View | 3,568 | 1,581 |
 | Replay | Core | 30,787 | 13,982 |
 | Swift runtime and allocator | Both | 8,583 | 3,627 |
 
-- **Two exports hold 22% of the view's code.** Of the 357,873 bytes in its function bodies, `thrush_write`, with the parser and dispatch inlined into it, takes 46,602 and `thrush_frame` takes 32,861. In the core's module, `thrush_replay` takes 14,044.
+- **Two exports hold 22% of the view's code.** Of the 360,843 bytes in its function bodies, `thrush_write`, with the parser and dispatch inlined into it, takes 46,649 and `thrush_frame` takes 33,843. In the core's module, `thrush_replay` takes 14,044.
 - **The standard library's Unicode tables stay out.** ThrushCore measures widths and joins combining marks with its own tables, and compares and hashes text by its bytes. In Embedded Swift, `String`'s `==` and hashing link Unicode normalization, iterating `Character`s links grapheme breaking and a scalar's `properties` link the property table. Together they would add about 50,000 bytes gzipped.
 
 ## Lines

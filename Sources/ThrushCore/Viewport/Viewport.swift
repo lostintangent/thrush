@@ -269,15 +269,21 @@ package struct Viewport {
         let old = before.row(atAbsoluteIndex: before.history.count + before.cursorRow)
         let new = after.row(atAbsoluteIndex: after.history.count + after.cursorRow)
         let erased = after.cursorColumn..<min(before.cursorColumn, columns)
+        // A space a program wrote and a cell nothing has written read the same, so an erase over trailing spaces
+        // leaves the rest of the line as it was.
+        func text(_ row: Terminal.Row, _ column: Int) -> UInt32 {
+            let scalar = row.stored(at: column).scalar
+            return scalar == 0x20 ? 0 : scalar
+        }
         var fades = false
         for column in after.cursorColumn..<columns {
-            let was = old.stored(at: column).scalar, now = new.stored(at: column).scalar
+            let was = text(old, column), now = text(new, column)
             let isErased = column < erased.upperBound
-            guard isErased ? now == 0 || now == 0x20 : now == was else {
+            guard now == (isErased ? 0 : was) else {
                 fades = false
                 break
             }
-            fades = fades || isErased && was != 0 && was != 0x20
+            fades = fades || isErased && was != 0
         }
         if fades { rows.fade(erased, of: old, line: line(after), alternate: after.isAlternate) }
     }

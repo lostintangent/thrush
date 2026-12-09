@@ -1847,6 +1847,18 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
             + "\u{1b}[7;25H\u{1b}(B\u{1b}[0;7m4\u{1b}[1;4H\u{1b}[?25h"),
     ])
     #expect(neovim == vim)
+    // A delete in the middle of a line leaves the space that ended it drawn past the new end, since it looks blank.
+    // So Ctrl-U at the end erases a space Vim wrote and cells it never wrote, which read the same.
+    let leftover = fadingText([
+        (nil, start),
+        (.text("iecho hello brave "), "\u{1b}[?25l\u{1b}[m\u{1b}[8;1H\u{1b}[1m-- INSERT --\u{1b}[m\u{1b}[1;1H"
+            + "echo hello brave \u{1b}[?25h"),
+        (.key(.left), "\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}"),
+        (backspace, "\u{1b}[?25l\u{8}brave \u{8}\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[?25h"),
+        (.key(.end), "brave "),
+        (controlU, "\u{1b}[?25l\u{1b}[1;1H\u{1b}[K\u{1b}[1;1H\u{1b}[?25h"),
+    ])
+    #expect(leftover == ["", "", "", "", "", "echo hellobrave"])
 }
 
 @Test func erasedTextFadesOverAnEighthOfASecondEvenWhenTheViewReducesMotionAndOnlyWhileItsCellsStayBlank() {
