@@ -653,25 +653,32 @@ func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
         try #require(mounted.metalView.theme?.backgroundOpacity == opacity)
     }
 
+    // The canvas's own clock stands still and moves only when the checks move it, so a busy machine never shifts
+    // what they read. A fade the main thread steps would never move with it.
+    let clock = try #require(mounted.layer as CALayer?)
+    clock.timeOffset = clock.convertTime(CACurrentMediaTime(), from: nil)
+    clock.speed = 0
+    func advance(_ seconds: CFTimeInterval) { clock.timeOffset += seconds }
+
     // The fade is Thrush's own, whatever the transaction's animation, and runs in the render server, so a main
     // thread busy right through it doesn't hold it partway.
     try change(0.86, with: .linear(duration: 1000))
-    #expect(shown() < 0.78)
-    usleep(300_000)
+    #expect(abs(shown() - 0.7) < 0.001)
+    advance(0.3)
     #expect(abs(shown() - 0.86) < 0.001)
 
     // A fade that interrupts another starts from what the background shows, so focus flipping back never jumps.
     try change(0.5, with: .default)
-    usleep(75_000)
+    advance(0.075)
     let shownMidFade = shown()
     #expect(shownMidFade > 0.55 && shownMidFade < 0.81)
     try change(0.86, with: .default)
-    #expect(abs(shown() - shownMidFade) < 0.03)
+    #expect(abs(shown() - shownMidFade) < 0.001)
 
     // A change with no animation ends the fade where it stands.
     try change(0.5, with: nil)
     #expect(abs(shown() - 0.5) < 0.001)
-    try await Task.sleep(for: .milliseconds(200))
+    advance(0.3)
     #expect(abs(shown() - 0.5) < 0.001)
 }
 
