@@ -239,7 +239,7 @@ A change to the replay needs no separate run, because the replay table counts it
 Two kinds of noise decide whether a difference belongs to the change.
 
 - **Run to run.** A binary measured against itself stays within 0.1% on instructions and 1.2% on cycles. ThrushBench's recording and resize medians stay within 2.5%. Resize medians move in steps of the clock's 42 ns tick, which is 2.3% of the 1.8 µs a recorded Vim narrowing takes, so time a smaller difference over many resizes.
-- **Code placement.** Any edit to ThrushCore can move where the linker puts the hot loops, which changes cycles and instructions without changing what the code does. To measure it, add a file whose name sorts ahead of the rest of `Sources/ThrushCore` with an unused function, and build with `swift build -c release --product ThrushBench --disable-dead-strip` so the function stays. Each added copy of its middle line moves the code after it by 8 bytes, which `nm` confirms for `Terminal.write` and `Screen.print`.
+- **Code placement.** Any edit to ThrushCore can move where the linker puts the hot loops, which changes cycles and instructions without changing what the code does. To measure it, add a file whose name sorts ahead of the rest of `Sources/ThrushCore` with an unused function, and build with `swift build -c release --product ThrushBench --disable-dead-strip` so the function stays. Each added copy of its middle line moves the code after it by 8 bytes, which `nm` confirms for `Terminal.write` and `Screen.print`. The same function at the end of a folder moves the hot loops against each other, as an edit between them does. Name each copy for its folder, as in `Parser/ZZPadParser.swift`, because a target can't hold two files of one name.
 
 ```swift
 @inline(never) public func layoutPad(_ x: UInt64) -> UInt64 {
@@ -249,16 +249,18 @@ Two kinds of noise decide whether a difference belongs to the change.
 }
 ```
 
-The layout band is how far placement alone spreads each workload. It comes from an unpadded build and eight padded builds that put `Terminal.write` at seven of the eight 8-byte offsets in a 64-byte cache line, measured on the Mac above with Swift 6.4.2 and a one-minute load of 10 to 35. A difference inside its workload's band is placement. A difference outside it gets a second run, and if it holds, it belongs to the change.
+The layout band is how far placement alone spreads each workload. It comes from 24 builds: an unpadded one, seven that put `Terminal.write` at seven of the eight 8-byte offsets in a 64-byte cache line, and sixteen with 0 to 15 copies at random at the front and at the end of `Functions`, `Parser` and `Screen`. Both kinds of move matter: the slowest vim and codex builds move the hot loops against each other, and the slowest shell and wide builds move only the front. The medians of 24 builds also spread by noise alone, so each cycle band is the gap between one run's slowest and fastest builds measured again in a second run, averaged with the same gap the other way round. Each instruction band is the spread of the builds' minimums over both runs, which noise barely touches. The two runs took 11 and 21 interleaved samples on the Mac above with Swift 6.4.2, at a one-minute load of 13 to 275. Where nine builds that moved only the front, at a load of 10 to 35, spread a workload further, the table keeps their wider number.
+
+A difference inside its workload's band is placement. A difference outside it gets a second run, and if it holds, it belongs to the change. To settle a difference near its band, build both revisions with the same few pads and compare them across all of those builds, because placement scatters each revision around its own center while a change moves the center.
 
 | Workload | Cycles, 80 × 24 | Cycles, 240 × 60 | Instructions, 80 × 24 | Instructions, 240 × 60 |
 | --- | ---: | ---: | ---: | ---: |
-| ascii | 2.0% | 2.4% | 0.69% | 0.53% |
-| scroll | 1.6% | 1.8% | 0.95% | 0.85% |
-| cursor | 0.8% | 0.6% | 0.02% | 0.05% |
+| ascii | 2.0% | 2.4% | 0.72% | 0.53% |
+| scroll | 2.0% | 3.0% | 0.95% | 0.85% |
+| cursor | 0.8% | 0.6% | 0.05% | 0.05% |
 | sgr | 0.8% | 1.3% | 0.10% | 0.15% |
-| wide | 0.9% | 1.2% | 0.14% | 0.06% |
-| shell | 1.3% | 1.1% | 0.15% | 0.20% |
-| codex | 0.9% | 1.0% | 0.07% | 0.09% |
-| vim | 1.1% | 0.9% | 0.14% | 0.14% |
-| region | 1.1% | 1.0% | 0.56% | 0.52% |
+| wide | 1.8% | 1.4% | 0.14% | 0.07% |
+| shell | 2.6% | 1.6% | 0.16% | 0.20% |
+| codex | 2.1% | 2.1% | 0.09% | 0.09% |
+| vim | 2.2% | 1.7% | 0.20% | 0.18% |
+| region | 1.6% | 1.0% | 0.57% | 0.52% |
