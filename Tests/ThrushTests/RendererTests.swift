@@ -603,7 +603,7 @@ func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
 
 /// An app fades a terminal's background by changing the theme's opacity in an animated transaction, as a split
 /// does when it takes or loses focus, and a change outside one shows at once, as a theme's preview does.
-@MainActor @Test func theBackgroundFadesToANewOpacityWithTheTransaction() async throws {
+@MainActor @Test func theBackgroundFadesToANewOpacityInAnAnimatedTransaction() async throws {
     func canvas(in view: PlatformView) -> CanvasView? {
         if let canvas = view as? CanvasView { return canvas }
         return view.subviews.lazy.compactMap { canvas(in: $0) }.first
@@ -633,17 +633,44 @@ func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
     let mounted = try #require(canvas(in: root))
     // The machine's Reduce Transparency and Increase Contrast never reach the checks.
     mounted.metalView.drawsOpaque = false
-    func shown() -> CGFloat { mounted.backingColor?.alpha ?? 0 }
+    /// What the background shows now. Core Animation reads one time for a whole transaction, so this starts another.
+    func shown() -> CGFloat {
+        CATransaction.flush()
+        return mounted.backingColor?.alpha ?? 0
+    }
     try await waitFor("The background shows at the theme's opacity.") { abs(shown() - 0.7) < 0.001 }
+    /// Takes the opacity in the view and puts it on screen, as the next frame would, without waiting for one.
+    func change(_ opacity: Double, with animation: Animation?) throws {
+        withAnimation(animation) { translucency.opacity = opacity }
+        #if os(macOS)
+        host.needsLayout = true
+        host.layoutSubtreeIfNeeded()
+        #else
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        #endif
+        CATransaction.flush()
+        try #require(mounted.metalView.theme?.backgroundOpacity == opacity)
+    }
 
-    // A fade far longer than a wait for it can last.
-    withAnimation(.linear(duration: 1000)) { translucency.opacity = 0.86 }
-    try await waitFor("The background began to fade.") { shown() > 0.70001 }
-    #expect(shown() < 0.85)
+    // The fade is Thrush's own, whatever the transaction's animation, and runs in the render server, so a main
+    // thread busy right through it doesn't hold it partway.
+    try change(0.86, with: .linear(duration: 1000))
+    #expect(shown() < 0.78)
+    usleep(300_000)
+    #expect(abs(shown() - 0.86) < 0.001)
+
+    // A fade that interrupts another starts from what the background shows, so focus flipping back never jumps.
+    try change(0.5, with: .default)
+    usleep(75_000)
+    let shownMidFade = shown()
+    #expect(shownMidFade > 0.55 && shownMidFade < 0.81)
+    try change(0.86, with: .default)
+    #expect(abs(shown() - shownMidFade) < 0.03)
 
     // A change with no animation ends the fade where it stands.
-    translucency.opacity = 0.5
-    try await waitFor("The background shows the new opacity.") { abs(shown() - 0.5) < 0.001 }
+    try change(0.5, with: nil)
+    #expect(abs(shown() - 0.5) < 0.001)
     try await Task.sleep(for: .milliseconds(200))
     #expect(abs(shown() - 0.5) < 0.001)
 }

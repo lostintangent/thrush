@@ -20,8 +20,12 @@ package typealias PlatformView = UIView
     private let backing = PlatformView()
     /// The opacity the backing shows or fades to.
     private var opacity: CGFloat?
-    /// The SwiftUI animation a change of opacity fades with, while a theme changes in an animated transaction.
-    private var fade: ((() -> Void) -> Void)?
+    /// Whether a change of opacity fades, while a theme changes in an animated transaction.
+    private var fades = false
+    /// A change of opacity fades over 0.15 s, eased in and out. It's Thrush's own rather than the transaction's
+    /// animation, which SwiftUI would step on the main thread and no public API describes. So the render server runs
+    /// it, and a busy main thread can't hold it partway.
+    private static let fade = (duration: 0.15, curve: CAMediaTimingFunctionName.easeInEaseOut)
     #if os(iOS)
     // Clips the terminal at the padding, inside the safe area at the sides and top, so rows that a scroll or the
     // lift moves past the padding are cut there.
@@ -367,37 +371,35 @@ package typealias PlatformView = UIView
         #else
         backing.backgroundColor = UIColor(cgColor: background)
         #endif
-        if next != opacity {
+        let layer: CALayer? = backing.layer
+        if next != opacity, let layer {
             opacity = next
-            let show = { [backing] in
-                #if os(macOS)
-                backing.alphaValue = next
-                #else
-                backing.alpha = next
-                #endif
-            }
-            if let fade {
-                fade(show)
-            } else {
-                // A change outside an animation ends a fade where it stands, rather than once the fade finishes. On
-                // iPhone a fade runs through SwiftUI's bridge rather than as a layer animation, and only an instant
-                // animation through the same bridge ends it.
-                #if os(macOS)
-                show()
-                #else
-                UIView.animate(.linear(duration: 0), changes: show)
-                #endif
+            // A fade starts from what the backing shows, so one that interrupts another never jumps, and a change
+            // outside an animated transaction ends a fade where it stands.
+            let shown = (layer.presentation() ?? layer).opacity
+            layer.removeAnimation(forKey: "opacity")
+            #if os(macOS)
+            backing.alphaValue = next
+            #else
+            backing.alpha = next
+            #endif
+            if fades {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = shown
+                fade.duration = Self.fade.duration
+                fade.timingFunction = CAMediaTimingFunction(name: Self.fade.curve)
+                layer.add(fade, forKey: "opacity")
             }
         }
         updateBar()
     }
 
-    /// Changes the theme, fading a change of the background's opacity with `animate`, the SwiftUI animation of the
-    /// transaction that changed it. Nothing else the change moves animates. A fade runs between translucent
-    /// opacities, since an opaque background draws in the drawable at once.
-    func changeTheme(fading animate: ((() -> Void) -> Void)?, _ change: () -> Void) {
-        fade = animate
-        defer { fade = nil }
+    /// Changes the theme, fading a change of the background's opacity if `fades`, as a change in an animated
+    /// transaction does. Nothing else the change moves animates. A fade runs between translucent opacities, since an
+    /// opaque background draws in the drawable at once.
+    func changeTheme(fading fades: Bool, _ change: () -> Void) {
+        self.fades = fades
+        defer { self.fades = false }
         change()
     }
 

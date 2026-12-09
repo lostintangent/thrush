@@ -233,9 +233,9 @@ import ThrushCore
             canvas.metalView.onInputFocusChange = { [weak self] in self?.updateFocus() }
         }
 
-        /// Takes the view's latest settings. `fade` is the transaction's animation, which a change of the theme's
-        /// background opacity fades with.
-        fileprivate func apply(_ next: TerminalView, probe: Probe, fade: ((() -> Void) -> Void)?) {
+        /// Takes the view's latest settings. `fades` says the transaction animates, so a change of the theme's
+        /// background opacity fades.
+        fileprivate func apply(_ next: TerminalView, probe: Probe, fades: Bool) {
             let clientChanged = view?.client !== next.client
             self.probe = probe
             if clientChanged {
@@ -249,7 +249,7 @@ import ThrushCore
             }
             view = next
             guard let canvas, let metalView else { return }
-            if metalView.theme != next.theme { canvas.changeTheme(fading: fade) { metalView.theme = next.theme } }
+            if metalView.theme != next.theme { canvas.changeTheme(fading: fades) { metalView.theme = next.theme } }
             if metalView.fontFamily != next.fontFamily { metalView.fontFamily = next.fontFamily }
             if metalView.fontSize != next.fontSize { metalView.fontSize = next.fontSize }
             metalView.blinksCursor = next.blinksCursor
@@ -669,8 +669,8 @@ extension TerminalView {
         func makeCoordinator() -> Coordinator { coordinator }
 
         /// Links open through the environment's action, so an app can send them to its own browser.
-        func update(_ canvas: PlatformView, _ environment: EnvironmentValues, fade: ((() -> Void) -> Void)?) {
-            coordinator.apply(view, probe: environment.terminalProbe, fade: fade)
+        func update(_ canvas: PlatformView, _ environment: EnvironmentValues, fades: Bool) {
+            coordinator.apply(view, probe: environment.terminalProbe, fades: fades)
             let openURL = environment.openURL
             (canvas as? CanvasView)?.metalView.openURL = { openURL($0) }
         }
@@ -685,8 +685,7 @@ extension TerminalView {
 extension TerminalView.Representable: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { view.makeCanvas(coordinator, probe: context.environment.terminalProbe) }
     func updateNSView(_ canvas: NSView, context: Context) {
-        update(canvas, context.environment,
-               fade: context.transaction.animation == nil ? nil : { context.animate(changes: $0) })
+        update(canvas, context.environment, fades: context.transaction.animation != nil)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? { size(proposal) }
     static func dismantleNSView(_ canvas: NSView, coordinator: TerminalView.Coordinator) { coordinator.dismantle(canvas) }
@@ -697,8 +696,7 @@ extension TerminalView.Representable: UIViewControllerRepresentable {
         PhoneCanvasController(view.makeCanvas(coordinator, probe: context.environment.terminalProbe))
     }
     func updateUIViewController(_ controller: PhoneCanvasController, context: Context) {
-        update(controller.view, context.environment,
-               fade: context.transaction.animation == nil ? nil : { context.animate(changes: $0) })
+        update(controller.view, context.environment, fades: context.transaction.animation != nil)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: PhoneCanvasController,
                       context: Context) -> CGSize? {
