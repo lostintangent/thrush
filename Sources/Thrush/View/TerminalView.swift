@@ -225,6 +225,9 @@ import ThrushCore
             canvas.metalView.onThemeChange = { [weak self] theme in
                 self?.perform { client, _ in await client.actor.setPalette(theme.palette, cursor: theme.cursor) }
             }
+            canvas.metalView.onMetricsChange = { [weak self] metrics in
+                self?.perform { client, _ in await client.actor.setCellPixels(metrics.cellPixels) }
+            }
             canvas.metalView.beforeOutputDraw = { [weak self] in self?.presentOutput() }
             canvas.metalView.onInput = { [weak self] in self?.input($0) }
             canvas.metalView.onInputFocusChange = { [weak self] in self?.updateFocus() }
@@ -453,7 +456,8 @@ import ThrushCore
             guard lifetime == stamp, attached, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
             guard let showing = await client.actor.show(lifetime: clientLifetime, userInitiated: userInitiated,
-                                                        palette: theme.palette, cursor: theme.cursor),
+                                                        palette: theme.palette, cursor: theme.cursor,
+                                                        cellPixels: metalView.metrics?.cellPixels),
                   lifetime == stamp else { return }
             shellRevision = showing.shellRevision
             switch showing.status {

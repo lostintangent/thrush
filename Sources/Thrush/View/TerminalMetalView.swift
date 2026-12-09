@@ -25,6 +25,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     var onGridSizeChange: ((Terminal.Size) -> Void)?
     /// Reports a change to the effective theme. Apply its palette to the terminal for OSC color replies.
     var onThemeChange: ((TerminalTheme) -> Void)?
+    /// Reports new grid metrics, from a font or a scale. Apply a cell's pixels to the terminal for XTWINOPS replies.
+    var onMetricsChange: ((GridMetrics) -> Void)?
     /// Reports that the input gained or lost first responder. Read ``hasInputFocus`` for the result.
     var onInputFocusChange: (() -> Void)?
     /// Reports a change to the background the view draws, from the theme or the program.
@@ -312,10 +314,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #endif
         var needsGeometry = false
         if metrics?.scale != scale || metrics?.pointSize != nextSize || measuredFamily != fontFamily {
-            metrics = GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
+            let measured = GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
+            metrics = measured
             measuredFamily = fontFamily
             renderer?.discardResources()
             needsGeometry = true
+            onMetricsChange?(measured)
         }
         #if os(macOS)
         // A layer made while its window was on no screen keeps a scale of 0, and its frames never show.

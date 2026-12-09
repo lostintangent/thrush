@@ -153,6 +153,8 @@ enum ControlFunction: Equatable {
         case scrollMargins = 0x72
         /// SCOSC, CSI s.
         case saveCursor = 0x73
+        /// XTWINOPS, CSI Ps ; Ps ; Ps t.
+        case windowOperation = 0x74
         /// SCORC, CSI u.
         case restoreCursor = 0x75
         /// The kitty keyboard protocol's query, CSI ? u.

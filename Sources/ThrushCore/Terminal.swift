@@ -94,6 +94,10 @@ public struct Terminal: Sendable {
     /// mode 2031 hears each change the app sends as ``Input/appearance(_:)``. It's unknown until the app
     /// supplies it, so a headless terminal leaves the question unanswered. Resets keep it.
     package var appearance: Appearance?
+    /// A cell's size in the view's device pixels, which a program asks for with XTWINOPS 16 to draw images that fit
+    /// cells. It's unknown until the app supplies it, so a headless terminal leaves the question unanswered. Resets
+    /// keep it.
+    package var cellPixels: (width: Int, height: Int)?
 
     /// Records whether the app shows the terminal with keyboard focus. Returns the report to send when focus
     /// changes, which only a program that set mode 1004 hears.
@@ -203,6 +207,7 @@ public struct Terminal: Sendable {
         var next = Self(screen: nextScreen, palette: palette, cursorColor: cursorColor)
         next.isFocused = isFocused
         next.appearance = appearance
+        next.cellPixels = cellPixels
         next.generation = generation &+ 1
         self = next
     }
@@ -593,6 +598,10 @@ public struct Terminal: Sendable {
             default: break
             }
             return
+        case .windowOperation:
+            // XTWINOPS 16 asks for a cell's size in pixels, which XTWINOPS 6 reports as the height and then the width.
+            if parameter(0) == 16, let cellPixels { reply += "\u{1b}[6;\(cellPixels.height);\(cellPixels.width)t".utf8 }
+            return
         case .requestMode, .requestPrivateMode:
             // DECRPM answers DECRQM with the mode number and its state.
             let mode = parameter(0)
@@ -661,14 +670,13 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// Reads the parser's payload. Every view draws images before a program hears that it can send them, so it
-    /// hears nothing yet. The images only say whether one came or went, since lending them `generation` would have
-    /// the write loop this inlines into reach it through its address, a load more for each line.
+    /// Reads the parser's payload. The images only say whether one came or went, since lending them `generation` would
+    /// have the write loop this inlines into reach it through its address, a load more for each line.
     private mutating func perform(_ function: ControlFunction.APC, reply: inout [UInt8]) {
         switch function {
         case .graphics:
             var changed = false
-            _ = images.perform(parser.payload.bytes, alternate: screen.isAlternate, changed: &changed)
+            reply += images.perform(parser.payload.bytes, alternate: screen.isAlternate, changed: &changed)
             if changed { generation &+= 1 }
         }
     }

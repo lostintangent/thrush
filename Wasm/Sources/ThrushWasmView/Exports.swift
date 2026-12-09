@@ -307,8 +307,8 @@ func endFind(handle: Int) {
 // `thrush_layout` gives a terminal its view, and until then the calls below do nothing.
 
 /// Lays out a view of the terminal on a canvas `width` × `height` device pixels, whose bottom `inset` pixels
-/// something covers, with the padding and font numbers `GridMetrics` takes. A number the browser can't measure is
-/// NaN.
+/// something covers, with the padding and font numbers `GridMetrics` takes, and tells the terminal a cell's size in
+/// pixels for a program that asks. A number the browser can't measure is NaN.
 /// Leaves the layout in the output buffer as words, and returns their count:
 /// - 0, 1: the columns and rows of the grid that fits
 /// - 2, 3: the canvas width and height the terminal's grid takes
@@ -330,6 +330,7 @@ func layout(handle: Int, width: Int, height: Int, inset: Int, scale: Double, pad
     view.width = width
     view.viewport.layout(height: height, metrics: metrics, inset: inset)
     views[handle] = view
+    terminals[handle]!.cellPixels = metrics.cellPixels
     let fits = metrics.size(width: width, height: height, inset: inset)
     let canvas = metrics.canvas(for: terminals[handle]!.size)
     let decorations = metrics.decorations

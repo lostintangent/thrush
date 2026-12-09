@@ -66,10 +66,19 @@ private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter 
     // A query keeps nothing.
     #expect(images.kept.isEmpty && !changed)
 
-    // The program hears nothing yet, and nothing prints.
+    // Toy's whole probe hears both answers and a cell's pixels before DA1 ends it, and nothing prints. A headless
+    // terminal doesn't know a cell's pixels, and a new shell keeps them.
     var terminal = Terminal(size: .init(columns: 10, rows: 2))
-    #expect(terminal.write((e + "_G" + probe + e + "\\" + e + "_Ga=q,i=32,e=T,U=1" + e + "\\").utf8).isEmpty)
+    func reply(_ text: String) -> String { String(decoding: terminal.write(Array(text.utf8)), as: UTF8.self) }
+    let burst = e + "_G" + probe + e + "\\" + e + "_Ga=q,i=32,e=T,U=1" + e + "\\" + e + "[16t" + e + "[c"
+    let answers = e + "_Gi=31;OK" + e + "\\" + e + "_Gi=32,e=T,U=1;OK" + e + "\\"
+    #expect(reply(burst) == answers + e + "[?1;2c")
+    terminal.cellPixels = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (0, 0, 0, 0), advance: 7.8,
+                                      ascent: 12, xHeight: 6, ascender: 9.5).cellPixels
+    #expect(reply(burst) == answers + e + "[6;34;16t" + e + "[?1;2c")
     #expect(terminal.cursorColumn == 0 && terminal.cursorRow == 0)
+    terminal.startNewShell(at: .init(columns: 10, rows: 2))
+    #expect(reply(e + "[16t" + e + "[14t" + e + "[18t" + e + "[22;2t") == e + "[6;34;16t")
 }
 
 @Test func commandsAnswerWhatKeepsThemFromWorkingUnlessTheyHaveNoIdOrAreQuiet() {

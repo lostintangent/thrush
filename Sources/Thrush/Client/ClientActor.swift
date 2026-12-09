@@ -432,6 +432,11 @@ package actor ClientActor {
         if let report = terminal.setPalette(palette, cursor: cursor) { try? await send(report) }
     }
 
+    /// Records a cell's size in the view's pixels, which a program hears when it asks.
+    package func setCellPixels(_ cellPixels: (width: Int, height: Int)) {
+        terminal.cellPixels = cellPixels
+    }
+
     /// Records whether the view has keyboard focus and tells a program that asked. A shell that isn't
     /// connected hears the current focus when its replay sets mode 1004 again.
     package func setFocused(_ focused: Bool) async {

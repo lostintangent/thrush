@@ -130,4 +130,7 @@ package struct GridMetrics: Equatable {
     package func canvas(for size: Terminal.Size) -> (width: Int, height: Int) {
         (Int(x(size.columns)) + Int(paddingRight), Int(y(size.rows)) + paddingBottom)
     }
+
+    /// A cell's size in whole pixels, which the terminal reports to a program that asks.
+    package var cellPixels: (width: Int, height: Int) { (max(1, Int(advancePixels.rounded())), rowHeightPixels) }
 }

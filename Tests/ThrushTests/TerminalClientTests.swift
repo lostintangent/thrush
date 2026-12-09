@@ -432,14 +432,18 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { sockets.invalidateAndCancel() }
     let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
     let actor = client.actor, theme = TerminalTheme.light
+    func shows(_ lifetime: UInt64) async -> Bool {
+        await actor.show(lifetime: lifetime, userInitiated: false, palette: theme.palette, cursor: theme.cursor,
+                         cellPixels: nil) != nil
+    }
     let removed = actor.beginViewLifetime()
-    #expect(await actor.show(lifetime: removed, userInitiated: false, palette: theme.palette, cursor: theme.cursor) != nil)
+    #expect(await shows(removed))
     #expect(try await actor.nextEvent() == .ready(resumed: false))
     let current = actor.beginViewLifetime()
 
     await actor.hide(lifetime: removed)
-    #expect(await actor.show(lifetime: removed, userInitiated: false, palette: theme.palette, cursor: theme.cursor) == nil)
-    #expect(await actor.show(lifetime: current, userInitiated: false, palette: theme.palette, cursor: theme.cursor) != nil)
+    #expect(await !shows(removed))
+    #expect(await shows(current))
     try peer.send("still reading", opcode: .binary)
     #expect(try await actor.nextEvent() == .output)
     #expect(await actor.status == .connected)
@@ -461,7 +465,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { await client.close() }
     let theme = TerminalTheme.light
     _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
-                                palette: theme.palette, cursor: theme.cursor)
+                                palette: theme.palette, cursor: theme.cursor, cellPixels: nil)
     #expect(try await client.actor.nextEvent() == .ready(resumed: false))
 
     // The second read proves the first one is waiting on the shell.
@@ -480,7 +484,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try await waitFor("The first view must be waiting on the shell.") { waiting }
 
     _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
-                                palette: theme.palette, cursor: theme.cursor)
+                                palette: theme.palette, cursor: theme.cursor, cellPixels: nil)
     var events: [ClientActor.Event] = []
     let current = Task { events.append(try await client.actor.nextEvent()) }
     defer { current.cancel() }
