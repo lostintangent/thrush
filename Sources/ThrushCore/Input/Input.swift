@@ -217,7 +217,7 @@ extension Terminal {
 
     /// The character's one scalar, read without the Unicode tables that comparing or changing the case of
     /// characters needs, which the WebAssembly module leaves out.
-    private static func scalar(of character: Character) -> Unicode.Scalar? {
+    static func scalar(of character: Character) -> Unicode.Scalar? {
         let scalars = character.unicodeScalars
         return scalars.count == 1 ? scalars.first : nil
     }

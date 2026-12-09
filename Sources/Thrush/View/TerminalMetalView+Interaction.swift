@@ -30,7 +30,7 @@ extension TerminalMetalView {
             return
         }
         guard acceptsTerminalInput else { return }
-        updateViewport { $0.prepareForInput() }
+        updateViewport { $0.prepareForInput(input) }
         restartCursorBlink()
         onInput?(input)
     }

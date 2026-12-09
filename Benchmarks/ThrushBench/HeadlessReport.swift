@@ -40,6 +40,7 @@ struct HeadlessReport: Encodable {
     let drags: [DragTiming]
     let accessibleText: AccessibleTextTiming
     let finds: [FindTiming]
+    let backspace: BackspaceTiming
     let commands: CommandTiming
     let localAddresses: [LocalAddressTiming]
 
@@ -75,6 +76,7 @@ struct HeadlessReport: Encodable {
         drags = try DragTiming.measure()
         accessibleText = try AccessibleTextTiming.measure()
         finds = try FindTiming.measure()
+        backspace = try BackspaceTiming.measure()
         commands = try CommandTiming.measure()
         localAddresses = try LocalAddressTiming.measure()
     }
@@ -172,6 +174,14 @@ struct HeadlessReport: Encodable {
                   + (find.closed.map { String(format: "%16.3f %15.3f", Double($0.p50Nanoseconds) / 1e3,
                                               Double($0.p95Nanoseconds) / 1e3) } ?? ""))
         }
+        print("\nErasing a command   Grid       Keys   Fading p50 µs   Fading p95 µs   Instructions"
+              + "   Plain p50 µs   Plain p95 µs")
+        print(columns(backspace.workload, backspace.grid)
+              + String(format: "%8d %15.3f %15.3f ", backspace.keys, Double(backspace.fading.p50Nanoseconds) / 1e3,
+                       Double(backspace.fading.p95Nanoseconds) / 1e3)
+              + (backspace.instructions.map { String(format: "%14llu", $0) } ?? "     uncounted")
+              + String(format: "%15.3f %14.3f", Double(backspace.plain.p50Nanoseconds) / 1e3,
+                       Double(backspace.plain.p95Nanoseconds) / 1e3))
         print("\nMarked session      Grid      Commands   Jumps   Jump p50 µs   Jump p95 µs   Selections"
               + "   Select p50 µs   Select p95 µs")
         print(columns("Commands", commands.grid)

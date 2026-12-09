@@ -100,6 +100,8 @@ package struct Viewport {
     package internal(set) var landedCommand: Int?
     /// Whether the content is a copy ``resizeAhead(to:)`` resized, until the next content replaces it.
     package private(set) var isResizedAhead = false
+    /// The content that showed when a delete key went out, until content that changes it shows.
+    var beforeDelete: Box?
 
     package init(lifts: Bool = false) { self.lifts = lifts }
 
@@ -198,6 +200,10 @@ package struct Viewport {
 
     /// The content changes.
     package mutating func display(_ next: consuming Terminal) {
+        if let before = beforeDelete, before.terminal.generation != next.generation {
+            beforeDelete = nil
+            fadeErased(from: before.terminal, to: next)
+        }
         let ahead = isResizedAhead
         isResizedAhead = false
         // A copy resized ahead numbers its rows apart from the program's terminal, so the next content's rows could
@@ -248,6 +254,34 @@ package struct Viewport {
         restore(place, at: row, holdingPlace: holds, from: old)
     }
 
+    /// Fades the text a delete key's echo erased: the cells the cursor passed leftward on its line, when they held text
+    /// before and are blank now and the rest of the line stayed. So a program that shifts the rest over, moves the
+    /// cursor without erasing, as Vim's normal mode does, or echoes nothing, as a password prompt does, fades nothing.
+    /// Out of line, so a keystroke's echo with nothing to fade costs one call.
+    @inline(never)
+    private mutating func fadeErased(from before: borrowing Terminal, to after: borrowing Terminal) {
+        func line(_ terminal: borrowing Terminal) -> Int {
+            terminal.history.evictedRows &+ terminal.history.count &+ terminal.cursorRow
+        }
+        let columns = after.size.columns
+        guard before.size == after.size, before.isAlternate == after.isAlternate, before.resets == after.resets,
+              line(before) == line(after), after.cursorColumn < before.cursorColumn else { return }
+        let old = before.row(atAbsoluteIndex: before.history.count + before.cursorRow)
+        let new = after.row(atAbsoluteIndex: after.history.count + after.cursorRow)
+        let erased = after.cursorColumn..<min(before.cursorColumn, columns)
+        var fades = false
+        for column in after.cursorColumn..<columns {
+            let was = old.stored(at: column).scalar, now = new.stored(at: column).scalar
+            let isErased = column < erased.upperBound
+            guard isErased ? now == 0 || now == 0x20 : now == was else {
+                fades = false
+                break
+            }
+            fades = fades || isErased && was != 0 && was != 0x20
+        }
+        if fades { rows.fade(erased, of: old, line: line(after), alternate: after.isAlternate) }
+    }
+
     /// Shows `next` through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if `replacing`, unless it would
     /// lower the lift, and returns whether it did. A host animating the lift holds content that would lower it until
     /// the animation ends.
@@ -263,6 +297,7 @@ package struct Viewport {
     package mutating func replace(_ next: consuming Terminal, keepingPreviousShell: Bool = false) {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         isResizedAhead = false
+        beforeDelete = nil
         rows.reset()
         finder.reset()
         forgetPointer()

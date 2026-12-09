@@ -23,7 +23,9 @@ extension Viewport {
 
         package mutating func stop() { isPlaying = false }
 
-        /// How far it has played in a frame at `time`, from 0 up to 1, or nil when it isn't playing.
+        /// How far it has played in a frame at `time`, from 0 up to 1, or nil when it isn't playing. Out of line, so
+        /// the animations a frame plays share one copy.
+        @inline(never)
         package mutating func progress(at time: Double) -> Double? {
             guard isPlaying else { return nil }
             if let shown { played += min(max(time - shown, 0), Self.longestStep) }

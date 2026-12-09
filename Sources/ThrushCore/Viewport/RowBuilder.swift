@@ -152,6 +152,11 @@ package struct RowBuilder {
     private var landing = Landing.over
     private var landingFade = Viewport.Animation(duration: 0.25)
     private enum Landing: Equatable { case over, starting, held(until: Double), fading }
+    /// Text a delete key erased, which fades out over its cells while they stay blank, each on its own clock, as
+    /// ``fade(_:of:line:alternate:)`` starts it: its columns, the row before the delete, and the line, counted from
+    /// the first that history held, on the main or alternate screen. It empties once none plays.
+    private var erased: [(columns: Range<Int>, row: Terminal.Row, line: Int, alternate: Bool,
+                          fade: Viewport.Animation)] = []
     /// Whether the latest frame's blinking text fades.
     private var fades = false
 
@@ -167,10 +172,11 @@ package struct RowBuilder {
     /// because row generations count within one terminal, so another's rows could match ones built here, and its
     /// cursor could sit where a hidden one blinked. The animations play on, so a pop that starts before the first
     /// frame or across a resize still shows. Another terminal has no selection or current match of its own yet,
-    /// which stops them.
+    /// which stops them, and none of the text this one erased.
     package mutating func reset() {
         cursorBlink.stop()
         fades = false
+        erased.removeAll()
         built.removeAll()
         rowImages.removeAll()
         keys.removeAll()
@@ -194,9 +200,9 @@ package struct RowBuilder {
     /// prompt's absolute row, like the selection.
     ///
     /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
-    /// how far a copy's glow, find's pop and the command bars' fades have played. When the view `reducesMotion`,
-    /// blinking text holds still and the pop doesn't play. With `blinksCursor`, a focused cursor blinks unless the
-    /// program chose a steady one.
+    /// how far a copy's glow, find's pop, erased text's fade and the command bars' fades have played. When the view
+    /// `reducesMotion`, blinking text holds still and the pop doesn't play. With `blinksCursor`, a focused cursor
+    /// blinks unless the program chose a steady one.
     ///
     /// Out of line, so the viewport's frame, which only gathers what this takes, folds into the view that asks for it,
     /// and the browser's page loads about 0.4 KB less.
@@ -356,6 +362,10 @@ package struct RowBuilder {
             }
             frame.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
         }
+        // `quads` over the rows at `opacity`, moved down by `top`. Out of line, so the animations share one copy.
+        @inline(never) func overlay(_ quads: [Quad], top: Float = 0, opacity: Float = 1) {
+            frame.overlays.append(Viewport.Frame.Overlay(top: top, quads: quads, clip: frame.clip, opacity: opacity))
+        }
         // The selection's rows in its text's color at `opacity`, over the selection's paper.
         func glow(_ selection: Selection, opacity: Float) {
             var quads = Quads(metrics: metrics)
@@ -366,7 +376,7 @@ package struct RowBuilder {
                            height: Float(metrics.rowHeightPixels), paint: Paint.selectionForeground)
             }
             guard !quads.list.isEmpty else { return }
-            frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: quads.list, clip: frame.clip, opacity: opacity))
+            overlay(quads.list, opacity: opacity)
         }
         // Each row of the match's cells again, as the row draws them, grown by `scale` about their middle. A row at
         // the top or bottom grows into the padding.
@@ -399,6 +409,36 @@ package struct RowBuilder {
                                                              center: middle))
             }
         }
+        // Each erased text's cells as its row drew them before the delete, over those still blank, fading out. Its fade
+        // ends there, and its cells that took new text show only that. A focused block cursor would hide the cell it
+        // sits on, so while that cell fades the cursor draws first as an overlay, and the text's overlay draws over it
+        // with that cell's glyph in the cursor's text color, as a block cursor shows the glyph under it.
+        func fadeErased() {
+            let block = focused && terminal.modes.cursorShape == .block
+            var playing = false
+            for index in erased.indices {
+                guard let t = erased[index].fade.progress(at: time) else { continue }
+                playing = true
+                let (columns, row, line, alternate, _) = erased[index]
+                let y = line &- terminal.history.evictedRows &- firstRow
+                guard alternate == terminal.isAlternate, drawn.contains(y) else { continue }
+                var quads = Quads(metrics: metrics), covers = false
+                for column in columns where column < count {
+                    let cell = row.stored(at: column), now = rows[y].stored(at: column).scalar
+                    guard cell.width > 0, now == 0 || now == 0x20 else { continue }
+                    let underCursor = block && frame.cursor != nil && y == cursorRow && column == x
+                    covers = covers || underCursor
+                    add(cell, of: row, column: column, available: count - column, underCursor: underCursor,
+                        highlight: nil, links: RowLinks(), to: &quads)
+                }
+                if covers, let cursor = frame.cursor {
+                    overlay(cursor.quads, top: cursor.top)
+                    frame.cursor = nil
+                }
+                if !quads.list.isEmpty { overlay(quads.list, top: metrics.y(y) - Float(part), opacity: Float(1 - t)) }
+            }
+            if !playing { erased.removeAll() }
+        }
         // The command bar beside `lines` in `paint` at `opacity`. A failed command's bar hangs from the middle of its
         // dot, which draws over it at `red`, so the dot stays red. An end past the clip stops a row beyond it, so the
         // clip cuts it square, and a round end always means the command ends there. Out of line, so the hovered and
@@ -415,12 +455,11 @@ package struct RowBuilder {
             guard top < bottom else { return }
             let whole = Quad(x: bar.x, y: top, width: bar.width, height: bottom - top, paint: paint,
                              material: Material.capsule)
-            frame.overlays.append(Viewport.Frame.Overlay(top: 0, quads: [whole], clip: frame.clip, opacity: opacity))
+            overlay([whole], opacity: opacity)
             guard failed else { return }
             var dot = Quads(metrics: metrics)
             dot.failedCommand()
-            frame.overlays.append(Viewport.Frame.Overlay(top: metrics.y(prompt) - Float(part), quads: dot.list,
-                                                         clip: frame.clip, opacity: red))
+            overlay(dot.list, top: metrics.y(prompt) - Float(part), opacity: red)
         }
         // The animations playing at `time`, out of line so this function stays small enough for the row loop's
         // lookups to inline, which keeps every frame as fast as one with no animation.
@@ -465,6 +504,8 @@ package struct RowBuilder {
             if let t = findPop.progress(at: time), t > 0, let currentMatch {
                 pop(currentMatch, scale: Float(1 + 1.215 * t * (1 - t) * (1 - t)))
             }
+            // Erased text only fades, which moves nothing, so it plays when the view reduces motion too.
+            if !erased.isEmpty { fadeErased() }
             frame.moves = findPop.isPlaying
         }
         animate()
@@ -502,7 +543,7 @@ package struct RowBuilder {
     /// the latest frame's blinking text, otherwise at its next fade or the cursor's next switch. It's nil when
     /// nothing plays or blinks.
     package func nextFrame(after time: Double) -> Double? {
-        if copyGlow.isPlaying || findPop.isPlaying || hoverFade.isPlaying { return time }
+        if copyGlow.isPlaying || findPop.isPlaying || hoverFade.isPlaying || !erased.isEmpty { return time }
         var next = fades ? TextBlink.nextFade(from: time) : nil
         if let cursor = cursorBlink.next(after: time) { next = min(next ?? cursor, cursor) }
         switch landing {
@@ -528,6 +569,19 @@ package struct RowBuilder {
         landingFade.stop()
     }
 
+    /// Fades out `columns` of `row`, text a delete key erased, over 0.12 s from the next frame. `line` counts from the
+    /// first line history held, on the main screen or the `alternate` one. It takes over from the fade of any text it
+    /// erased again.
+    package mutating func fade(_ columns: Range<Int>, of row: Terminal.Row, line: Int, alternate: Bool) {
+        for index in erased.indices where erased[index].line == line && erased[index].alternate == alternate
+            && erased[index].columns.overlaps(columns) {
+            erased[index].fade.stop()
+        }
+        var fade = Viewport.Animation(duration: 0.12)
+        fade.start()
+        erased.append((columns, row, line, alternate, fade))
+    }
+
     /// Whether the landed command's bar shows or is about to.
     package var isLanding: Bool { landing != .over }
 
@@ -545,6 +599,7 @@ package struct RowBuilder {
         hoverShown = 0
         landing = .over
         fades = false
+        erased.removeAll()
     }
 
     /// Whether the glyph in a cell may draw across the cell at `next`, which is blank and on the same row. Box

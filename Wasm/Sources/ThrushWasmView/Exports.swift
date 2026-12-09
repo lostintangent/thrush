@@ -144,7 +144,7 @@ private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
         return -1
     }
     let count = encode(handle, action)
-    if count > 0, let view { view.redraws = view.viewport.prepareForInput() || view.redraws }
+    if count > 0, let view { view.redraws = view.viewport.prepareForInput(action) || view.redraws }
     return count
 }
 

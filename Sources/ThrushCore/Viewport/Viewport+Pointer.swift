@@ -352,13 +352,27 @@ extension Viewport {
         return wheel(rows, modifiers: [], at: Cell(row: historyCount + size.rows / 2, column: size.columns / 2))
     }
 
-    /// Input goes to the program from the latest, and lets go of the selection. Returns whether that changes what shows.
+    /// Input goes to the program from the latest, and lets go of the selection. When `input` is a delete key, Backspace
+    /// with any modifiers, Control-W or Control-U, the content that shows now is kept, so the text the program's echo
+    /// erases fades out. Returns whether that changes what shows.
     @discardableResult
-    package mutating func prepareForInput() -> Bool {
+    package mutating func prepareForInput(_ input: Terminal.Input? = nil) -> Bool {
         let changes = isScrolling || selection != nil || position != latest
         scrollToLatest()
         selection = nil
+        beforeDelete = input.map(Self.deletes) == true ? box : nil
         return changes
+    }
+
+    /// Whether a key deletes the text before the cursor in a shell or an editor's insert mode.
+    private static func deletes(_ input: Terminal.Input) -> Bool {
+        switch input {
+        case .key(.backspace, _): return true
+        case .key(.character(let key), .control):
+            let scalar = Terminal.scalar(of: key)
+            return scalar == "w" || scalar == "u"
+        default: return false
+        }
     }
 
     // MARK: Rules
