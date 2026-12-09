@@ -28,11 +28,11 @@ struct WorkflowCapture: Encodable {
 
         /// `drawableGrid` is the screen's cells in the drawing. The layout moves it to the rows the grid shows.
         @MainActor init?(view: TerminalMetalView, drawableGrid: CGRect) {
-            guard let window = view.window, !view.bounds.isEmpty, !drawableGrid.isEmpty,
-                  view.drawableSize.width > 0, view.drawableSize.height > 0,
+            let drawn = view.metalLayer.drawableSize
+            guard let window = view.window, !view.bounds.isEmpty, !drawableGrid.isEmpty, drawn.width > 0, drawn.height > 0,
                   let rows = view.viewport.source?.size.rows, rows > 0 else { return nil }
-            let sx = view.bounds.width / view.drawableSize.width
-            let sy = view.bounds.height / view.drawableSize.height
+            let sx = view.bounds.width / drawn.width
+            let sy = view.bounds.height / drawn.height
             (firstRow, offset) = (view.firstGridRow, view.viewport.offset)
             let grid = drawableGrid.applying(.init(scaleX: sx, y: sy))
                 .offsetBy(dx: 0, dy: CGFloat(firstRow - offset) * drawableGrid.height * sy / CGFloat(rows))

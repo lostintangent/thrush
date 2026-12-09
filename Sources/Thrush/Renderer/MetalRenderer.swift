@@ -1,6 +1,6 @@
 import Foundation
 import ImageIO
-import MetalKit
+import Metal
 import ThrushCore
 
 enum RendererFailure: Error {

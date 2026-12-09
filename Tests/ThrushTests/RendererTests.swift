@@ -1,5 +1,5 @@
 import ImageIO
-import MetalKit
+import Metal
 import SwiftUI
 import Testing
 @testable import ThrushCore

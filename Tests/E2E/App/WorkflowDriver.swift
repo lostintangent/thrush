@@ -125,7 +125,7 @@ final class WorkflowDriver {
                   let layout = WorkflowCapture.Layout(view: view, drawableGrid: grid) else { return }
             submittedGeneration = shown.generation
             inFlight[time] = SubmittedFrame(submittedAt: time, generation: shown.generation,
-                                            drawableSize: view.drawableSize, drawableGrid: grid, layout: layout)
+                                            drawableSize: view.metalLayer.drawableSize, drawableGrid: grid, layout: layout)
         }
         let originalCompletionHook = view.onFrameCompleted
         view.onFrameCompleted = { [weak self] measurement in
@@ -256,7 +256,7 @@ final class WorkflowDriver {
                 let live = await client.actor.snapshot()
                 // The content the view shows, without the rows the drawing adds around the screen.
                 let accepted = view.viewport.source
-                // MTKView's initial on-demand draw can run before a drawable becomes available.
+                // The first draw can run before Core Animation has a drawable to give.
                 // Ask the native view to retry that dirty frame while the fixture holds its output.
                 if let accepted, submittedGeneration != accepted.generation, ContinuousClock.now >= redrawAfter {
                     redrawAfter = .now.advanced(by: .seconds(2))

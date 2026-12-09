@@ -206,7 +206,7 @@ import ThrushCore
         let target = Target()
         target.texture = view.currentDrawable?.texture
         target.width = target.texture?.width ?? 0
-        target.presentsWithTransaction = view.presentsWithTransaction
+        target.presentsWithTransaction = view.metalLayer.presentsWithTransaction
         target.focused = view.drawsFocused
         targets.append(target)
     }
@@ -314,7 +314,7 @@ import ThrushCore
         let target = Target()
         target.texture = view.currentDrawable?.texture
         target.text = view.viewport.shownRows.map(\.text).joined(separator: "\n")
-        target.presentsWithTransaction = view.presentsWithTransaction
+        target.presentsWithTransaction = view.metalLayer.presentsWithTransaction
         targets.append(target)
     }
     // Three frames, so the layer has made each surface it keeps for drawing.
@@ -429,7 +429,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
     var frames: [Frame] = []
     new.onFrameSubmitted = { [unowned new] _, size, _ in
         frames.append(Frame(text: new.viewport.shownRows.map(\.text).joined(separator: "\n"), size: size,
-                            presentsWithTransaction: new.presentsWithTransaction))
+                            presentsWithTransaction: new.metalLayer.presentsWithTransaction))
     }
     func leave() {
         oldHost.rootView = VisibilityHost(client: client, metalView: old, shown: false, visible: nil)

@@ -43,7 +43,7 @@ private extension CanvasView {
     func drawFrame() async throws {
         let drawn = metalView.submissionCount
         try await waitFor("the terminal's next frame") {
-            metalView.draw(in: metalView)
+            metalView.draw()
             return metalView.submissionCount > drawn
         }
         // The view draws no more while three frames are in flight, so the next check starts with none.
@@ -276,7 +276,7 @@ private extension CanvasView {
         _ = shell.write("before the turn\r\n".utf8)
         metalView.display(shell)
         let held = try #require(metalView.viewport.source)
-        let heldDrawable = metalView.drawableSize
+        let heldDrawable = metalView.metalLayer.drawableSize
         var published: [Terminal.Size] = []
         metalView.onGridSizeChange = { published.append($0) }
 
@@ -297,7 +297,7 @@ private extension CanvasView {
         let rowHeight = try #require(metalView.metrics).rowHeightPixels
         #expect((around > 0) == (turn.to.height > turn.from.height))
         #expect(metalView.contentMode == (around > 0 ? .left : .topLeft))
-        #expect(metalView.drawableSize == CGSize(width: heldDrawable.width,
+        #expect(metalView.metalLayer.drawableSize == CGSize(width: heldDrawable.width,
                                                  height: heldDrawable.height + CGFloat(2 * around * rowHeight)))
 
         coordinator.runCompletion()

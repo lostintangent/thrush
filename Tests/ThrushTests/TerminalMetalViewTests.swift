@@ -192,8 +192,29 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     return (view, window)
 }
 
+#endif
+
+#if os(iOS)
+/// A change that isn't output, such as a selection, draws in Core Animation's next display pass, with nothing else
+/// asking the view to draw.
+@MainActor @Test func aSelectionDrawsInTheNextDisplayPass() async throws {
+    let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
+    let window = UIWindow(frame: view.frame)
+    window.addSubview(view)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    view.layoutSubviews()
+    var terminal = Terminal(size: try #require(view.gridSize))
+    _ = terminal.write("~/thrush % ls".utf8)
+    view.display(terminal)
+    try await waitForFrame(of: view, "the first output")
+    try await waitFor("the first frame to finish") { view.inFlight == 0 }
+    view.selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 7)
+    try await waitForFrame(of: view, "the selection")
+}
+#endif
+
 @MainActor private func waitForFrame(of view: TerminalMetalView, _ change: String) async throws {
     let drawn = view.submissionCount
     try await waitFor("a frame of \(change)") { view.submissionCount > drawn }
 }
-#endif

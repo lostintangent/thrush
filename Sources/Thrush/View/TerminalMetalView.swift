@@ -1,13 +1,18 @@
 import Accessibility
-import MetalKit
+import Metal
 import ThrushCore
 import ThrushProtocol
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// The Metal view inside a terminal view. It takes copies of the terminal and draws them at the viewport's
 /// position. Its input, links and waiting spinner extend it in `TerminalMetalView+Interaction.swift`,
 /// `TerminalMetalView+Links.swift` and `CursorSpinner.swift`.
 @MainActor
-package final class TerminalMetalView: MTKView, MTKViewDelegate {
+package final class TerminalMetalView: PlatformView {
     // MARK: - Configuration
 
     /// Delivers user input in order. Its owner encodes it on the same terminal that receives output.
@@ -80,39 +85,39 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         didSet { if drawsFocused != oldValue { invalidateFrame() } }
     }
 
+    /// The GPU the view draws with, or nil where there's none.
+    package let device: (any MTLDevice)?
+
     /// Creates a terminal view using the system's default Metal device.
-    package convenience init(frame: CGRect) { self.init(frame: frame, device: MTLCreateSystemDefaultDevice()) }
+    package override convenience init(frame: CGRect) { self.init(frame: frame, device: MTLCreateSystemDefaultDevice()) }
     /// Creates a terminal view for the specified Metal device.
-    package override init(frame: CGRect, device: (any MTLDevice)?) {
-        super.init(frame: frame, device: device)
+    package init(frame: CGRect, device: (any MTLDevice)?) {
+        self.device = device
+        super.init(frame: frame)
         configure()
     }
-    /// Restores a terminal view from an archive, using the default Metal device if needed.
-    package required init(coder: NSCoder) {
-        super.init(coder: coder)
-        if device == nil { device = MTLCreateSystemDefaultDevice() }
-        configure()
-    }
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    #if os(macOS)
+    package override func makeBackingLayer() -> CALayer { CAMetalLayer() }
+    #else
+    package override class var layerClass: AnyClass { CAMetalLayer.self }
+    #endif
+
+    /// The layer each frame presents into.
+    package var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
     private func configure() {
-        isPaused = true
-        colorPixelFormat = .bgra8Unorm
-        // The view sizes its drawable for the frame, as `sizeDrawable()` describes.
-        autoResizeDrawable = false
         #if os(macOS)
-        // Every frame draws when the pacer calls `draw()`. MetalKit stops passing needsDisplay on to a window's
-        // views once it closes, and a SwiftUI `Window` scene reopens the window it closed.
-        enableSetNeedsDisplay = false
         wantsLayer = true
         // A resize shows the last frame until the next draws, so keep it at its own scale where the grid starts. The
         // layer shows only its bounds, since the drawable can be larger than the view.
         layerContentsPlacement = .topLeft
-        layer?.masksToBounds = true
+        metalLayer.masksToBounds = true
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(followDisplayOptions), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
         #else
-        enableSetNeedsDisplay = true
         // Keep the last drawable at its native scale while UIKit animates the new bounds.
         contentMode = .topLeft
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TerminalMetalView, _: UITraitCollection) in
@@ -134,7 +139,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             name: AccessibilitySettings.prefersNonBlinkingTextInsertionIndicatorDidChangeNotification, object: nil
         )
         followCursorPreference()
-        (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        metalLayer.device = device
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         #if os(macOS)
         macInput.frame = bounds
         macInput.autoresizingMask = [.width, .height]
@@ -145,7 +152,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         addSubview(historyScrollView)
         addSubview(phoneInput)
         #endif
-        delegate = self
         prepareRenderer()
         followDisplayOptions()
         resolveTheme()
@@ -170,7 +176,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     @objc private func trimMemory() {
         renderer?.discardResources()
-        releaseDrawables()
         invalidateFrame()
     }
 
@@ -208,6 +213,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// The colors the displayed program set over the theme.
     private var programColors = Terminal.ProgramColors()
     private var lastViewport = CGSize.zero
+    /// What a frame's drawable clears to before it draws.
+    package private(set) var clearColor = MTLClearColor()
     #if os(iOS)
     private var canvasLayout: (height: CGFloat, inset: CGFloat)?
     #else
@@ -288,12 +295,12 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// the background at its opacity, gaps a resize leaves included.
     private func applyClearColor() {
         let background = color(.background), opaque = backgroundOpacity == 1
-        let layer = layer as? CAMetalLayer
-        layer?.isOpaque = opaque
-        layer?.backgroundColor = opaque ? background.cgColor : nil
         #if os(iOS)
+        // UIKit sets the layer's opacity from the view's and its background color, so the layer's own comes after.
         isOpaque = opaque
         #endif
+        metalLayer.isOpaque = opaque
+        metalLayer.backgroundColor = opaque ? background.cgColor : nil
         let c = opaque ? background.vector : .zero
         clearColor = MTLClearColor(red: Double(c.x), green: Double(c.y), blue: Double(c.z), alpha: Double(c.w))
     }
@@ -321,10 +328,9 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             needsGeometry = true
             onMetricsChange?(measured)
         }
-        #if os(macOS)
-        // A layer made while its window was on no screen keeps a scale of 0, and its frames never show.
-        if let layer, layer.contentsScale != scale { layer.contentsScale = scale }
-        #endif
+        // The layer shows each pixel of the drawable at this scale. On the Mac a layer made while its window was on no
+        // screen keeps a scale of 0, and its frames never show. On iPhone a view that draws nothing itself starts at 1.
+        if metalLayer.contentsScale != scale { metalLayer.contentsScale = scale }
         if lastViewport != pixelSize {
             lastViewport = pixelSize
             sizeDrawable()
@@ -375,20 +381,20 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// size. It takes the frame's size again once the change ends.
     private func sizeDrawable() {
         guard lastViewport.width > 0, lastViewport.height > 0 else { return }
-        let frame = frameSize, live = changesSizeLive
+        let frame = frameSize, live = changesSizeLive, drawn = metalLayer.drawableSize
         func covering(_ drawn: CGFloat, _ needed: CGFloat) -> CGFloat {
             guard live else { return needed }
             return needed <= drawn ? drawn : (needed / Self.drawableStep).rounded(.up) * Self.drawableStep
         }
-        let size = CGSize(width: covering(drawableSize.width, frame.width),
-                          height: covering(drawableSize.height, frame.height))
+        let size = CGSize(width: covering(drawn.width, frame.width), height: covering(drawn.height, frame.height))
         #if os(iOS)
         // A turn keeps the drawable centered on the held rows and its leading edge where it was.
         let mode: UIView.ContentMode = viewport.rowsAround > 0 ? .left : .topLeft
         if contentMode != mode { contentMode = mode }
         #endif
-        guard drawableSize != size else { return }
-        drawableSize = size
+        // The clear pixel keeps its own size until it has presented, as `releaseSurfacesOnceDrawn()` explains.
+        guard drawn != size, clearPixel == nil else { return }
+        metalLayer.drawableSize = size
         invalidateFrame()
     }
 
@@ -863,8 +869,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     private var showsFrame = false
     /// Whether an inactive view draws the frame that shows it, as in a window AppKit hasn't reported uncovered.
     private var drawsFirstFrame = false
-    /// Whether the hidden view gives up its drawable's surfaces, and once it has, the commands that presented a clear
-    /// pixel in their place.
+    /// Whether the hidden view gives up its drawable's surfaces, and while one is on its way, the commands that present
+    /// a clear pixel in their place.
     private var releasesSurfaces = false
     private var clearPixel: (any MTLCommandBuffer)?
     /// The frames the GPU hasn't finished, counted down on the main actor. The view draws no more while three are.
@@ -981,7 +987,6 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             #endif
             viewport.rows.stopBlinking()
             framePacer.stop()
-            releaseDrawables()
         }
     }
 
@@ -1011,23 +1016,17 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// Core Animation transaction, since a pixel presented on its own never shows in a view that transaction hides,
     /// and the layer would keep its surfaces. Once the pixel has presented nothing uses the other surfaces, and the
     /// layer lets them go as its size changes back. Its commands complete before the screen gives back the last
-    /// frame's surface, and a layer back at its size by then would keep that surface. MetalKit gives the layer its
-    /// own size only as it draws, so these change the layer's.
+    /// frame's surface, and a layer back at its size by then would keep that surface.
     private func releaseSurfacesOnceDrawn() {
-        guard releasesSurfaces, clearPixel == nil, inFlight == 0, let queue = renderer?.queue,
-              let layer = layer as? CAMetalLayer else { return }
-        layer.drawableSize = CGSize(width: 1, height: 1)
-        guard let drawable = layer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
+        guard releasesSurfaces, showsFrame, inFlight == 0, let queue = renderer?.queue else { return }
+        metalLayer.drawableSize = CGSize(width: 1, height: 1)
+        guard let drawable = metalLayer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
             #if os(macOS)
             macInput.frameShown()
             #endif
-            return applyDrawableSize()
+            return sizeDrawable()
         }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = clearColor
-        buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
+        buffer.makeRenderCommandEncoder(descriptor: pass(into: drawable))?.endEncoding()
         let commands = ObjectIdentifier(buffer)
         let restore: @Sendable () -> Void = { [weak self] in
             Task { @MainActor in
@@ -1036,7 +1035,8 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 self.macInput.frameShown()
                 #endif
                 guard let clearPixel = self.clearPixel, ObjectIdentifier(clearPixel) == commands else { return }
-                self.applyDrawableSize()
+                self.clearPixel = nil
+                self.sizeDrawable()
             }
         }
         #if targetEnvironment(simulator)
@@ -1045,18 +1045,23 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #else
         drawable.addPresentedHandler { _ in restore() }
         #endif
-        presentsWithTransaction = true
+        metalLayer.presentsWithTransaction = true
         buffer.commit()
         buffer.waitUntilScheduled()
         drawable.present()
-        presentsWithTransaction = false
+        metalLayer.presentsWithTransaction = false
         clearPixel = buffer
         showsFrame = false
     }
 
-    private func applyDrawableSize() {
-        guard let layer = layer as? CAMetalLayer, layer.drawableSize != drawableSize else { return }
-        layer.drawableSize = drawableSize
+    /// A pass that clears `drawable` to the background, for a frame to draw over.
+    private func pass(into drawable: any CAMetalDrawable) -> MTLRenderPassDescriptor {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = clearColor
+        return pass
     }
 
     /// Draws the frame that shows a view whose layer shows none in the Core Animation transaction that shows it, since
@@ -1066,10 +1071,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     /// lay the frame out any sooner.
     private func drawAsItShows() {
         #if os(macOS)
-        presentsWithTransaction = true
+        metalLayer.presentsWithTransaction = true
         dirty = true
         draw()
-        presentsWithTransaction = false
+        metalLayer.presentsWithTransaction = false
         if dirty { invalidateFrame() }
         #else
         nextFramePresentsWithTransaction = true
@@ -1130,15 +1135,16 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         framePacer.outputChanged()
     }
 
-    /// Any other change draws through the pacer on the Mac, and on MetalKit's next display pass on iPhone, which
-    /// can present it in the Core Animation transaction that moved the view.
+    /// Any other change draws through the pacer on the Mac, and on Core Animation's next display pass on iPhone,
+    /// which can present it in the transaction that moved the view.
     func invalidateFrame() {
         dirty = true
         guard active, inFlight < 3, isInOpenWindow else { return }
         #if os(macOS)
         framePacer.frameChanged()
         #else
-        setNeedsDisplay()
+        // UIKit passes needsDisplay on only for a view that overrides `draw(_:)`, so the layer takes it.
+        layer.setNeedsDisplay()
         #endif
     }
 
@@ -1155,7 +1161,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
 
     /// Draws the refresh the display link ticked for, as a fade's next step, a frame that couldn't draw or a frame
     /// that wakes the compositor. On the Mac the tick draws it, which keeps the link at the fade's rate. On iPhone
-    /// MetalKit's display pass does.
+    /// the display pass does.
     func redraw() {
         #if os(macOS)
         dirty = true
@@ -1183,14 +1189,24 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         invalidateFrame()
     }
 
-    /// Schedules a new frame when MetalKit changes the drawable size.
-    package func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { invalidateFrame() }
+    #if os(iOS)
+    package override func display(_ layer: CALayer) { draw() }
+    #endif
 
-    /// Submits the pending terminal frame when the pacer or MetalKit asks the view to draw.
-    package func draw(in view: MTKView) {
+    /// The drawable the frame being drawn presents, while it draws.
+    package private(set) var currentDrawable: (any CAMetalDrawable)?
+
+    /// Submits the pending terminal frame when the pacer, or the display pass on iPhone, asks the view to draw.
+    package func draw() {
         guard active || drawsFirstFrame, dirty, inFlight < 3, isInOpenWindow else { return }
         // A frame's cost runs from when the pacer scheduled it until its GPU work ends.
         let due = framePacer.due ?? CACurrentMediaTime()
+        if let clearPixel {
+            // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
+            clearPixel.waitUntilCompleted()
+            self.clearPixel = nil
+            sizeDrawable()
+        }
         // The frame takes waiting output before it measures anything, so a held grid that the
         // output completes releases, and its layout presents with this frame.
         takingOutput = true
@@ -1200,31 +1216,26 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
         #if os(macOS)
         resizeAheadOfAnswer()
         #endif
-        // Whichever frame comes first after the clear pixel replaces it, so it waits for the pixel, which presents as
-        // its commands complete. A view hidden again then gives up its surfaces again.
-        clearPixel?.waitUntilCompleted()
-        clearPixel = nil
-        // MetalKit gave the layer the drawable's size before the draw sized it for this frame.
-        applyDrawableSize()
         #if os(iOS)
         // Until the screen shows the lift, while the keyboard moves it or a frame that carried it is still on its
         // way, a frame presented on its own could reach the screen first and show its rows beside the old lift.
         let presentedLift = (layer.presentation() ?? layer).affineTransform().ty
         let withTransaction = nextFramePresentsWithTransaction || pendingLift != nil || presentedLift != transform.ty
-        if presentsWithTransaction != withTransaction {
+        if metalLayer.presentsWithTransaction != withTransaction {
             // A frame still in flight would present the other way and could reach the screen after this one,
             // leaving its rows showing.
             lastFrameCommands?.waitUntilCompleted()
-            presentsWithTransaction = withTransaction
+            metalLayer.presentsWithTransaction = withTransaction
         }
         #endif
         prepareRenderer()
-        guard let renderer, let metrics, drawableSize.width > 0, drawableSize.height > 0 else { return }
-        guard let pass = currentRenderPassDescriptor, pass.colorAttachments[0].texture != nil,
-              let drawable = currentDrawable else {
+        guard let renderer, let metrics, metalLayer.drawableSize != .zero else { return }
+        guard let drawable = metalLayer.nextDrawable() else {
             // Core Animation had no drawable to give. Nothing else may follow, so the pacer tries again.
             return framePacer.retry()
         }
+        currentDrawable = drawable
+        defer { currentDrawable = nil }
         // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
         if renderer.startedOver { viewport.rows.reset() }
         let size = frameSize
@@ -1237,7 +1248,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                                            reducesMotion: reducesMotion)
         do {
             let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics,
-                                             fontFamily: measuredFamily, pass: pass).buffer
+                                             fontFamily: measuredFamily, pass: pass(into: drawable)).buffer
             let submitted = CACurrentMediaTime()
             let finalRevision = finalFrameWaiter == nil ? nil : finalFrameRevision
             let report = onFrame
@@ -1294,7 +1305,7 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
                 drawable.addPresentedHandler { [weak self] _ in Task { @MainActor in self?.macInput.frameShown() } }
             }
             #endif
-            if presentsWithTransaction {
+            if metalLayer.presentsWithTransaction {
                 buffer.commit()
                 buffer.waitUntilScheduled()
                 drawable.present()

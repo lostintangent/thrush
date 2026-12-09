@@ -141,8 +141,8 @@ final class MacWindowLifecycleProbe {
     }
 
     /// Closes the window and opens it again, as an app's terminal window does beside its main window. Then scrolling,
-    /// typing, the cursor's blink and its outline must each draw. A view that only draws new output fails here, as
-    /// MetalKit's did after a reopen.
+    /// typing, the cursor's blink and its outline must each draw. A view that only draws new output, or that waits
+    /// for the window to display it, fails here.
     private func reopen() async throws -> Reopen {
         // The app's main window stays open, so closing the terminal's leaves the app active.
         let other = NSWindow(contentRect: NSRect(x: window.frame.maxX + 20, y: window.frame.minY, width: 240, height: 120),
@@ -161,7 +161,7 @@ final class MacWindowLifecycleProbe {
         guard let openWindow = host.openWindow else { throw Failure("The window scene had no way to open again.") }
         openWindow()
         try await takeKeyboard()
-        // A window scene shows the window it kept, which is what leaves MetalKit's redraw switched off.
+        // A window scene shows the window it kept, which no longer passes needsDisplay on to its views.
         guard host.view.window === window else { throw Failure("SwiftUI opened a new window instead of the one it kept.") }
         try await wait("The reopened window's shell must answer") { host.hasUsableClient }
         progress("The window closed and opened again.")

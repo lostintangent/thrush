@@ -3,10 +3,10 @@ import ThrushCore
 
 #if os(macOS)
 import AppKit
-typealias PlatformView = NSView
+package typealias PlatformView = NSView
 #else
 import UIKit
-typealias PlatformView = UIView
+package typealias PlatformView = UIView
 #endif
 
 /// The terminal view's canvas. Its background reaches under every bar and safe area, while it keeps the
