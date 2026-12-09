@@ -4,7 +4,8 @@ import QuartzCore
 import Thrush
 
 /// Opt-in check inside the normal packaged terminal window, with no visibility or input overrides. A shell runs in a
-/// `Window` scene's window. Minimizing the window and restoring it keeps the shell's socket and shows the output it
+/// `Window` scene's window, which the runner captures before anything scrolls, to check that the canvas shows under
+/// its toolbar. Minimizing the window and restoring it keeps the shell's socket and shows the output it
 /// wrote meanwhile. Closing the window and opening it again shows the same window, where a scroll draws the rows it
 /// shows, typing returns to the latest, and the cursor blinks while the window is key and is outlined once it isn't.
 @MainActor
@@ -27,25 +28,33 @@ final class MacWindowLifecycleProbe {
     }
     /// What the view showed in its latest submitted frame.
     private struct Drawn { let offset: Int, focused: Bool, gridTop: Double }
+    /// The window the runner captures, in points.
+    private struct Titlebar: Encodable {
+        let pid: Int32
+        let windowWidth, titlebarHeight: Double
+    }
 
     private let host: E2EHost
     private let window: NSWindow
+    /// Where the report goes, beside the files the probe and the runner hand each other.
+    private let folder: URL
     private var readyEvents = 0
     private var submitted = 0
     private var inFlight: [Double: UInt64] = [:]
     private var lastCompleted: UInt64?
     private var drawn: Drawn?
 
-    private init(_ host: E2EHost, _ window: NSWindow) {
+    private init(_ host: E2EHost, _ window: NSWindow, folder: URL) {
         self.host = host
         self.window = window
+        self.folder = folder
     }
 
     static func startIfRequested(host: E2EHost, window: NSWindow) {
         let arguments = CommandLine.arguments
         guard let index = arguments.firstIndex(of: "--window-lifecycle"), index + 1 < arguments.count else { return }
         let destination = URL(fileURLWithPath: arguments[index + 1])
-        let check = Self(host, window)
+        let check = Self(host, window, folder: destination.deletingLastPathComponent())
         check.observe()
         Task {
             do {
@@ -104,6 +113,7 @@ final class MacWindowLifecycleProbe {
             guard let shown = host.view.viewport.source, marker(in: shown) != nil else { return false }
             return (lastCompleted ?? 0) >= shown.generation
         }
+        try await captureBeforeScrolling()
         let minimized = try await minimize(actor: actor)
         // Minimizing keeps the shell's one socket. Reopening the window later attaches it again.
         let attempts = await actor.socketAttempts, ready = readyEvents
@@ -115,6 +125,18 @@ final class MacWindowLifecycleProbe {
         let reopened = try await reopen()
         await host.client?.close()
         return Report(socketAttempts: attempts, readyEvents: ready, minimized: minimized, reopen: reopened)
+    }
+
+    /// Asks the runner to capture the window before anything has scrolled, and waits for the capture. The sample's
+    /// canvas runs under its toolbar, so the runner checks that the canvas shows there, rather than a title bar macOS
+    /// draws over it.
+    private func captureBeforeScrolling() async throws {
+        let request = folder.appending(path: "titlebar.json"), capture = folder.appending(path: "titlebar.png")
+        let titlebar = Titlebar(pid: getpid(), windowWidth: window.frame.width,
+                                titlebarHeight: window.frame.height - window.contentLayoutRect.maxY)
+        try JSONEncoder().encode(titlebar).write(to: request, options: .atomic)
+        try await wait("The runner must capture the window") { FileManager.default.fileExists(atPath: capture.path) }
+        progress("The runner captured the window before anything scrolled.")
     }
 
     /// Minimizes the window while the shell writes, then restores it. The window draws nothing while minimized, and
