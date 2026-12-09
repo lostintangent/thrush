@@ -183,7 +183,8 @@ import ThrushCore
 
 /// A tab that hides gives up every surface its layer drew into, the one with its last frame included, so hidden tabs
 /// keep no frames. A tab hides as SwiftUI hides it, with a hidden view around it. As it shows, it draws its newest
-/// screen at its full size at once, in the transaction that shows it, rather than showing nothing until the next frame.
+/// screen at its full size in one frame, in the transaction that shows it, rather than showing nothing until the next
+/// frame, and the frame shows the keyboard the app gave it in that turn.
 @MainActor @Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
     let window = UncoveredWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -198,6 +199,7 @@ import ThrushCore
         weak var texture: (any MTLTexture)?
         var width = 0
         var presentsWithTransaction = false
+        var focused = false
     }
     var targets: [Target] = []
     view.onFrameSubmitted = { [unowned view] _, _, _ in
@@ -205,6 +207,7 @@ import ThrushCore
         target.texture = view.currentDrawable?.texture
         target.width = target.texture?.width ?? 0
         target.presentsWithTransaction = view.presentsWithTransaction
+        target.focused = view.drawsFocused
         targets.append(target)
     }
     var terminal = Terminal(size: .init(columns: 40, rows: 10))
@@ -216,29 +219,36 @@ import ThrushCore
     #expect(targets.contains { $0.texture != nil })
 
     tab.isHidden = true
+    view.drawsFocused = false
     view.setDrawingVisible(false)
     view.releaseSurfaces()
     try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
 
+    // The keyboard the app gives the tab in the turn that shows it shows in that one frame, as the tab lays out.
     _ = terminal.write("Written while hidden\r\n".utf8)
     view.display(terminal)
     tab.isHidden = false
     let drawn = targets.count
     view.setDrawingVisible(true)
+    view.drawsFocused = true
+    window.layoutIfNeeded()
     let shown = try #require(targets.last)
-    #expect(targets.count == drawn + 1 && shown.presentsWithTransaction)
+    #expect(targets.count == drawn + 1 && shown.presentsWithTransaction && shown.focused)
     #expect(shown.width == Int(view.bounds.width * window.backingScaleFactor))
     #expect(view.viewport.shownRows.contains { $0.text == "Written while hidden" })
 
     // Shown again at once, as ⌘1 ⌘2 ⌘1 does, before its clear pixel presents, it draws the same way. Hidden once
     // more, it still gives up every surface.
     try await waitFor("the shown frame to finish") { view.inFlight == 0 }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(targets.count == drawn + 1)
     tab.isHidden = true
     view.setDrawingVisible(false)
     view.releaseSurfaces()
     let hidden = targets.count
     tab.isHidden = false
     view.setDrawingVisible(true)
+    window.layoutIfNeeded()
     let reshown = try #require(targets.last)
     #expect(targets.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
     tab.isHidden = true

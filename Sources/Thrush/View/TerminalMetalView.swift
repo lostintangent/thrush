@@ -966,7 +966,11 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
             // while a synchronized update finishes.
             if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
             releasesSurfaces = false
+            #if os(macOS)
+            if showsFrame { invalidateFrame() } else { needsLayout = true }
+            #else
             if showsFrame { invalidateFrame() } else { drawAsItShows() }
+            #endif
         } else {
             #if os(iOS)
             releaseLiftHold(force: true)
@@ -1052,8 +1056,10 @@ package final class TerminalMetalView: MTKView, MTKViewDelegate {
     }
 
     /// Draws the frame that shows a view whose layer shows none in the Core Animation transaction that shows it, since
-    /// the layer would show nothing, or the clear pixel, until a frame that came later. On the Mac a view that can't
-    /// lay the frame out yet, as one that just joined its window can't, draws it as it lays out.
+    /// the layer would show nothing, or the clear pixel, until a frame that came later. On the Mac a view that shows
+    /// draws it as it lays out, still in that transaction, so what the app changes in the same turn, such as which view
+    /// takes the keyboard, shows in that one frame rather than in a second. A view that just joined its window can't
+    /// lay the frame out any sooner.
     private func drawAsItShows() {
         // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
         clearPixel?.waitUntilCompleted()
