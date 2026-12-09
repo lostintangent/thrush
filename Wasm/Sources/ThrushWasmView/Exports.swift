@@ -134,7 +134,7 @@ func programListens(handle: Int, listens: Bool) {
 // Out of line, so the exports that send input share one copy.
 @inline(never)
 private func encode(_ handle: Int, _ action: Terminal.Input, times: Int = 1) -> Int {
-    output.store(terminals[handle]!.encode(action), times: times)
+    output.store(withTerminal(handle) { $0.encode(action) }, times: times)
 }
 
 private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
@@ -229,7 +229,7 @@ func wheel(handle: Int, distance: Int, modifiers: Int, x: Double, y: Double) -> 
         let rows = viewport.pass(distance)
         var bytes: [UInt8] = []
         for step in viewport.wheel(rows, modifiers: modifiers, at: (x, y)) {
-            bytes += terminals[handle]!.encode(.pointer(step))
+            bytes += withTerminal(handle) { $0.encode(.pointer(step)) }
         }
         return output.store(bytes)
     } ?? -1
@@ -280,7 +280,13 @@ func glowCopy(handle: Int) {
 /// their length. It reads the terminal, so it doesn't wait for the view to draw.
 @_expose(wasm, "thrush_last_lines")
 func lastLines(handle: Int, lines: Int) -> Int {
-    output.store(terminals[handle]!.text(lastLines: lines))
+    output.store(withTerminal(handle) { $0.text(lastLines: lines) })
+}
+
+/// Works on a terminal in place. Reading a member that doesn't change it straight from the array copies the whole
+/// terminal first.
+private func withTerminal<Result>(_ handle: Int, _ body: (inout Terminal) -> Result) -> Result {
+    body(&terminals[handle]!)
 }
 
 /// Works on a view's viewport in place. Reading a member that doesn't change it straight from the view copies the
@@ -491,8 +497,7 @@ func changes(handle: Int) -> Int {
 /// paste, or drew its prompt past the start of its line after marking it with OSC 133 A.
 @_expose(wasm, "thrush_prompted")
 func prompted(handle: Int) -> Bool {
-    let terminal = terminals[handle]!
-    return terminal.modes.bracketedPaste || terminal.promptMarked && terminal.cursorColumn > 0
+    withTerminal(handle) { $0.modes.bracketedPaste || $0.promptMarked && $0.cursorColumn > 0 }
 }
 
 /// Returns how many times the terminal's last write rang the bell.

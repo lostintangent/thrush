@@ -37,13 +37,14 @@ mkdirSync("out/package", { recursive: true });
 // the data at 4096 and puts the stack above it, so nothing lives below 1024, and wasm-opt may fold the constant in each
 // address, such as a field's offset, into its load or store. After the first -Oz, --gufa follows what each value can be
 // across the whole module, and a second -Oz drops the code that proves dead, so the page loads about 0.7 KB less at the
-// same speed. The page's module also orders its functions by name. A type's functions then sit side by side, since
-// their mangled names share its prefix, so gzip finds the bytes they repeat close together and the page loads about
-// 2.7 KB less. The page doesn't load the other two, so they keep wasm-opt's order.
+// same speed. --converge runs the passes again until the module stops shrinking, for 0.1 KB less. The page's module
+// also orders its functions by name. A type's functions then sit side by side, since their mangled names share its
+// prefix, so gzip finds the bytes they repeat close together and the page loads about 2.7 KB less. The page doesn't
+// load the other two, so they keep wasm-opt's order.
 const features = ["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "simd"];
 for (const [product, output] of Object.entries(products)) {
     const order = product === "ThrushWasmView" ? ["--reorder-functions-by-name"] : [];
-    await $`wasm-opt -Oz --gufa -Oz ${order} --low-memory-unused --strip-debug --strip-producers \
+    await $`wasm-opt -Oz --gufa -Oz --converge ${order} --low-memory-unused --strip-debug --strip-producers \
         --strip-target-features ${features.map((feature) => `--enable-${feature}`)} \
         .build/wasm/release/${product}.wasm -o ${output}`;
 }
@@ -64,18 +65,21 @@ await Bun.write(
 );
 await $`${process.execPath} install --frozen-lockfile --silent`;
 // Each entry point builds on its own, so neither carries code only the other uses. Writing declarations type-checks
-// the sources too, and they keep the doc comments minifying drops.
+// the sources too, and they keep the doc comments minifying drops. Bun minifies less while it writes them, so a second
+// build writes the JavaScript again without them, and the page loads about 0.1 KB less.
 for (const entrypoint of ["src/index.ts", "src/core.ts"]) {
-    await Bun.build({
-        entrypoints: [entrypoint],
-        root: "src",
-        outdir: "out/package",
-        target: "browser",
-        format: "esm",
-        external: ["*/module.js"],
-        minify: true,
-        dts: true,
-    });
+    for (const dts of [true, false]) {
+        await Bun.build({
+            entrypoints: [entrypoint],
+            root: "src",
+            outdir: "out/package",
+            target: "browser",
+            format: "esm",
+            external: ["*/module.js"],
+            minify: true,
+            dts,
+        });
+    }
 }
 // Minifying leaves strings alone, so the shaders' comments and indentation come out here, and the page loads about
 // 0.7 KB less.
@@ -101,12 +105,12 @@ console.log(
 );
 
 // Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
-// replaces gzip to, and a build that loads more than 177,265 bytes fails, where kitty images take 8.9 KB above 168 KB,
-// a program's copies a quarter kilobyte and waiting for a shell to draw its prompt again 87 bytes. pako, zlib written
-// in JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
+// replaces gzip to, and a build that loads more than 177,059 bytes fails, where kitty images take 8.9 KB above 168 KB,
+// and a program's copies and waiting for a shell to draw its prompt again 0.16 KB together. pako, zlib written in
+// JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with Bun's
 // version, so a Mac prints CI's number. It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
-const budget = 177_265;
+const budget = 177_059;
 let gzipped = 0;
 for (const file of ["thrush.wasm", "index.js"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;
