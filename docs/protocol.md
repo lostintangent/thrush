@@ -68,4 +68,4 @@ swift run thrush-server --port 0 --shell /bin/bash --data-dir ./shell-run --limi
 
 A JavaScript server can serve the protocol with `TerminalServer` from the `thrush` package. It runs the same state machine with the same limit, close codes, clamps and replay limit, and ends a detached shell after its idle timeout. It closes a request with an empty ID or without a grid with 1008, and the app's WebSocket server bounds IDs and message sizes. [Keep terminals on a JavaScript server](../README.md#keep-terminals-on-a-javascript-server)
 
-See [running the sample app](../README.md#try-the-sample-app), [the real shell tests](testing.md#real-shells) and [the live workflows](testing.md#live-workflows).
+See [running the sample app](../examples/swiftui/README.md), [the real shell tests](testing.md#real-shells) and [the live workflows](testing.md#live-workflows).

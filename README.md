@@ -11,7 +11,7 @@ Thrush is a single emulator core, written in Swift with zero dependencies, that 
   <img src="docs/images/thrush-light.png" alt="Thrush running GitHub Copilot in a Mac window, btop in Chrome, and Vim on an iPhone with the software keyboard and its Esc, Ctrl, Tab and arrow key row">
 </picture>
 
-> Thrush was originally built for [Toy Box](https://github.com/lostintangent/toy-box), where it powers the web, macOS and iOS apps, as well as the server-side replay for all three clients.
+> 🐦 **Want to try it out?** [Mutation](https://github.com/lostintangent/mutation) is a Mac workspace of tabs and splits for Thrush terminals and web pages. Thrush also powers the integrated terminal in [Toy Box](https://github.com/lostintangent/toy-box), in its web client and its native macOS and iOS apps.
 
 ## Features
 
@@ -70,15 +70,23 @@ For your own colors, edit a copy of `TerminalTheme.dark` or `.light` and pass it
 
 ### Show the client's status
 
-SwiftUI observes `client.title`, `client.workingDirectory`, `client.progress`, `client.program`, `client.size` and `client.status` directly. The working directory is the `file` URL a shell reports, which fish does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app), and the progress is how far a long task such as a build says it has come, or `nil`. The program is the name of what runs in the shell, such as `vim`, or `nil` at its prompt, and only `TerminalServer` reports it. The size is the terminal's grid in columns and rows, or `nil` until its first screen, and it changes as each resize reaches the screen, so a size badge shows what the screen does. The status is `.connected`, `.disconnected`, `.full` or `.closed`. A client is `.full` while the server has every shell it allows open. It keeps trying and connects once one lets go. A closed client keeps its last screen and history readable, and passing a new `TerminalClient` to the same view starts over. A hidden view keeps its client attached and its terminal current until SwiftUI removes it, and `client.hasUnseenOutput` says the program wrote since the view last showed, so a tab can mark it, and an app can clear it, as when a person mutes the tab. Mounting a view attaches its client even while `isActive` is `false`, and a shell takes one client at a time, so mount views only for the shells your app owns. A restored tab whose shell another window may be using can wait to mount until it's first selected. Release a client you won't show again. [Client lifecycle](docs/design/lifecycle.md)
+SwiftUI observes the client's state directly.
 
-A program rings the bell to get attention and posts notifications with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onBell` to hear the bell, once for each read however many times it rang, and `client.onNotification` to receive each `TerminalNotification`, with its `title` and `body`, in order. Thrush never plays a sound, flashes or shows a notification on its own, so an app that sets neither shows nothing. A replay carries neither, so one sent while the client wasn't attached isn't heard.
+- `status` is `.connected`, `.disconnected`, `.full` while the server has every shell it allows open, or `.closed`, which keeps the last screen and history readable.
+- `title` is the program's title, and `workingDirectory` the `file` URL the shell reports.
+- `program` is what runs in the shell, such as `vim`, or `nil` at its prompt.
+- `progress` is how far a long task such as a build says it has come, or `nil`.
+- `size` is the terminal's grid, or `nil` until its first screen.
+- `hasUnseenOutput` says the program wrote since the view last showed, so a tab can mark it.
+- `localAddresses` lists the local addresses a program printed, such as a dev server's `http://localhost:5173/`, newest first.
 
-A shell whose integration marks its commands with OSC 133 says as each one starts and ends, as fish 4 does on its own and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app). Set `client.onCommandStart` to hear a command start, and `client.onCommandEnd` to hear it end with its exit status, or `nil` when the shell gave none, so an app can say when a long build is done and whether it failed. A client hears only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it start, and a command that ends while the client is away isn't heard to end.
+fish 4 reports its working directory and its commands on its own, and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app), which alone reports `program`.
 
-The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and the bar in the leading padding beside the command a jump lands on shows in the system's accent color for a second, or the view's tint on iPhone. On the Mac, the bar shows faintly beside a finished command under the pointer, and a click on it selects the command's output. A right-click in a command offers Select Output and Copy Output, and a menu item whose action is `selectOutput:`, such as Mutation's ⇧⌘A, selects the output of the command at the top of the view, or of the last one that finished when the view is at the latest.
+Set `client.onBell` and `client.onNotification` to hear a program ring the bell or post a notification with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onCommandStart` and `client.onCommandEnd`, which gets the exit status, to hear each command a shell marks with OSC 133. A client hears only what happens while it's attached, and Thrush never plays a sound or shows a notification on its own.
 
-A dev server prints the address of the pages it serves as it starts. `client.localAddresses` lists the `http` and `https` addresses on the shell's own computer that its programs printed, such as `http://localhost:5173/`, as text or as links, newest first and each once, up to eight, so an app can offer to open them. One on `0.0.0.0` or `[::]`, which a browser can't open, reads as `localhost`. An address stays listed after it leaves the screen, but the client reads the screen a moment after output, so one that scrolls past sooner isn't listed. Only a local shell's addresses are on the app's device, and Thrush doesn't check that anything answers there.
+The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and on the Mac a click on the bar beside a finished command, or Select Output in its right-click menu, selects its output.
+
+A view attaches its client as it mounts, even while `isActive` is `false`, and a shell takes one client at a time, so mount views only for the shells your app owns, and release a client you won't show again. Passing a new `TerminalClient` to the same view starts over. [Client lifecycle](docs/design/lifecycle.md)
 
 ```swift
 TerminalView(client)
@@ -197,7 +205,7 @@ view.dispose();
 
 A client shows in one view at a time, so keep one view per client and move it to another element with `view.mount(element)`.
 
-The client also tells the app what the program reports about itself whenever it changes. `onTitle` receives the title, `onWorkingDirectory` the file URL of the directory the shell is in, such as `file://host/Users/me`, and `onProgress` how far a long task such as a build has come, as `{ state, percent }` where the state is `"normal"`, `"error"`, `"indeterminate"` or `"paused"`, or `undefined` once it ends. `onBell` hears the bell once for each write that rang it, and `onNotification` receives each notification a program posts as `{ title, body }`. `onCommandStart` hears each command a shell marks start, and `onCommandEnd` hears it end with its exit status, or `undefined` when the shell gave none, and a replay starts and ends none. Thrush never sounds or flashes on its own.
+The client also tells the app what the program reports about itself as it changes: `onTitle`, `onWorkingDirectory` with a `file` URL, `onProgress` with `{ state, percent }` or `undefined` once it ends, `onBell`, `onNotification` with `{ title, body }`, `onCommandStart`, and `onCommandEnd` with the exit status. Thrush never sounds or flashes on its own.
 
 ### Connect any other program
 
@@ -373,47 +381,3 @@ client.send(terminal.replay());
 // Free the terminal when its shell ends.
 terminal.dispose();
 ```
-
-## Try the sample app
-
-The sample in `examples/swiftui` is one SwiftUI app for Mac and iPhone that depends only on `Thrush`. From the repository root, start the local server, which opens a real shell when the app connects.
-
-```sh
-swift run thrush-server
-```
-
-In a second terminal, build and open the Mac app.
-
-```sh
-scripts/build-app.sh sample mac && open .build/sample/mac/Thrush.app
-```
-
-Or run it in the iPhone Simulator.
-
-```sh
-scripts/build-app.sh sample simulator
-xcrun simctl install booted .build/sample/simulator/Thrush.app
-xcrun simctl launch booted app.thrush.sample
-```
-
-Launch either app with `-server http://host:port` to use another server. Each window keeps its shell's ID when the system restores it, so it reattaches to the shell, which the server keeps until it ends. Windows come back after Quit and Keep Windows (⌥⌘Q) on Mac and after iOS ends the app in the background. A plain Quit, or swiping the app away on iPhone, opens a new shell.
-
-## Benchmarks
-
-`swift run -c release ThrushBench` checks every recording against the reference emulator, then measures it. These numbers come from one M1 Max.
-
-| Measure | Result |
-| --- | --- |
-| Sustained output | 1,596 MiB/s at 80 × 24 |
-| Resize with full history | Under 0.7 ms at p95, well inside one 120 Hz frame |
-| Idle | Zero frames |
-
-[Benchmarks](Benchmarks/README.md) covers each measurement and how to run it.
-
-## Develop
-
-[AGENTS.md](AGENTS.md) lists the build and test commands and the rules for a change, and [Testing Thrush](docs/testing.md) covers every test layer.
-
-## License
-
-Thrush is available under the [MIT License](LICENSE).
