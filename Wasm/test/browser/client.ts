@@ -1,8 +1,8 @@
 // Checks the package's TerminalClient in a page against its TerminalServer, which keeps a real bash, as a page and a
 // server use them. A client whose socket drops resumes the same shell, with a spinner on the cursor while it waits,
-// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. Each client
-// opens the path and query its page gives, as an app's own route. test/package.ts checks the rest of the server, and
-// the protocol's state tests check every branch.
+// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. A program's
+// copy reaches the clipboard. Each client opens the path and query its page gives, as an app's own route.
+// test/package.ts checks the rest of the server, and the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -248,6 +248,18 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         await status(second, "disconnected");
         await sum(first, 7, 7);
         expect("the shell after a takeover and back", shell() === started, true);
+
+        // A program's copy reaches the clipboard, at once where the browser lets it and otherwise with the next key, so
+        // a ⌘V pastes it back. This Chromium refuses the page the clipboard, so there the ⌘V writes it first.
+        await first.keyboard.type(String.raw`printf '\e]52;c;%s\a' "$(printf yanked | base64)"; echo copied`);
+        await first.keyboard.press("Enter");
+        await first.waitForFunction(() => window.view.text(Infinity).split("\n").includes("copied"), null, {
+            timeout: 10_000,
+        });
+        const typed = shell().input.length;
+        await first.keyboard.press("Meta+V");
+        await until("The shell taking the program's copy, pasted", () => shell().input.slice(typed) === "yanked");
+        await first.keyboard.press("Control+U");
 
         // A click on the line typed at a prompt that marks its end walks the shell's cursor to the character under it.
         await first.keyboard.type(String.raw`PS1='$ \[\e]133;B\a\]'`);

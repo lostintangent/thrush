@@ -427,8 +427,9 @@ export class Driver {
 
     /**
      * Writes the program's output to the terminal, tells the app what it changed of the title, working directory and
-     * progress, whether it rang the bell or posted notifications and which commands it started and ended, and returns
-     * the replies to any queries in it. A replay writes the marks it restores, which start and end no command.
+     * progress, whether it rang the bell or posted notifications and which commands it started and ended, puts what
+     * it copied on the clipboard, and returns the replies to any queries in it. A replay writes the marks it restores,
+     * which start and end no command.
      */
     #write(bytes: Uint8Array, replay: boolean): Uint8Array<ArrayBuffer> | undefined {
         const terminal = this.#handles.terminal;
@@ -453,6 +454,8 @@ export class Driver {
                 else this.#tellLater(onCommandStart);
             }
         }
+        const copied = core.thrush_copied(terminal);
+        if (copied) copy(decoder.decode(output(core, copied)));
         return replies;
     }
 
@@ -614,6 +617,49 @@ export class Driver {
 /** A copy of the `count` bytes the core left in its output buffer, or nothing for none. */
 function answer(count: number): Uint8Array<ArrayBuffer> | undefined {
     return count > 0 ? output(core, count) : undefined;
+}
+
+/** The latest copy a program made that the clipboard hasn't taken. A page has one clipboard, so it has one. */
+let waitingCopy: string | undefined;
+
+/**
+ * Puts a program's copy on the clipboard. A browser lets a page write it only while it has focus, or only soon after a
+ * key or press, so a copy it refuses waits for the page's next key or pointer-up. That writes it before the key or
+ * press acts, which then goes on as it would have, so a ⌘V pastes it, even when the V is that key. A newer copy takes
+ * a waiting one's place.
+ */
+function copy(text: string) {
+    waitingCopy = text;
+    navigator.clipboard?.writeText(text).then(
+        () => {
+            if (waitingCopy === text) waitingCopy = undefined;
+        },
+        () => {},
+    );
+}
+
+for (const type of ["keydown", "pointerup"]) {
+    window.addEventListener(
+        type,
+        () => {
+            if (waitingCopy === undefined) return;
+            window.addEventListener("copy", writeWaitingCopy, true);
+            document.execCommand("copy");
+            window.removeEventListener("copy", writeWaitingCopy, true);
+        },
+        true,
+    );
+}
+
+/**
+ * Sets the waiting copy as the page's own copy, in place of a view's selection, so focus stays where it is. A browser
+ * fires the copy only where it then writes it, and if it still refuses, the copy waits on.
+ */
+function writeWaitingCopy(event: ClipboardEvent) {
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    event.clipboardData!.setData("text/plain", waitingCopy!);
+    waitingCopy = undefined;
 }
 
 /**

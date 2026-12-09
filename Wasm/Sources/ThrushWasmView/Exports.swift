@@ -507,6 +507,14 @@ func commands(handle: Int) -> Int {
     return output.store(words: words)
 }
 
+/// Takes the text the program last copied with OSC 52, leaves it in the output buffer as UTF-8 and returns its length,
+/// or 0 when it copied nothing since the last call. Taking it keeps the terminal from holding megabytes after a copy.
+@_expose(wasm, "thrush_copied")
+func copied(handle: Int) -> Int {
+    guard let text = terminals[handle]!.copiedText.take() else { return 0 }
+    return output.store(text)
+}
+
 /// Leaves the theme's appearance in the output buffer for a program that asked to hear it with mode 2031, which a
 /// shell a client comes back to hears again, and returns its length.
 @_expose(wasm, "thrush_report")

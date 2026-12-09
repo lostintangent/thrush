@@ -167,7 +167,7 @@ A shell that marks its commands with OSC 133 lets a person on Apple's systems ju
 
 A ⌘-click on a link opens it in a new tab, as a Control-click does off Apple's systems and a tap does on a touch screen. An app that opens links itself passes `onLink`, such as `onLink: (url, event) => openPane(url, event.shiftKey)`, which gets each link and its click in the new tab's place.
 
-On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, so Control-C and Control-V reach the program.
+On Apple's systems ⌘C and ⌘V copy and paste. Elsewhere Control-Shift-C and Control-Shift-V do, so Control-C and Control-V reach the program. A program's copy, such as a yank in Neovim, goes to the clipboard too. Where the browser refuses it, it waits for the next key or click in the page.
 
 An app takes a key for itself, such as ⌘↑ for its own command, by calling `preventDefault()` on its keydown before the view hears it, from a listener on the window in the capture phase. The view then leaves that key, as a Mac view leaves a key a menu item claims.
 
