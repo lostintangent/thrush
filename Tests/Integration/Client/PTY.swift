@@ -548,8 +548,6 @@ extension Integration {
         }
     }
 
-    /// A client with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,
-    /// and closing the client afterwards opens nothing.
     /// A server that gets SIGHUP runs its executable in its own place, and its client resumes the same shell with the
     /// screen it had, then types into it.
     private static func runHandoff(at endpoint: URL, directory: URL) async throws {
@@ -588,6 +586,8 @@ extension Integration {
         await client.close()
     }
 
+    /// A client with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,
+    /// and closing the client afterwards opens nothing.
     private static func runWithNoID(at endpoint: URL, token: String, directory: URL) async throws {
         let client = await TerminalClient(url: endpoint)
         guard await client.actor.show() else { throw Failure("The client with no ID did not open its shell") }
