@@ -60,6 +60,9 @@ case "${1:-}" in
             killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null || true
             xcrun simctl list devices | grep -q "$udid" || { echo "The simulator didn't find $udid." >&2; exit 1; }
         fi
+        keyboard="$devices/$udid/data/Library/Preferences/com.apple.keyboard.preferences.plist"
+        shown=$(plutil -extract DidShowContinuousPathIntroduction raw "$keyboard" 2>/dev/null || echo no)
+        echo "Added $udid, which has shown slide-to-type's introduction: $shown" >&2
         echo "$udid"
         ;;
     *) echo "Usage: scripts/first-boot-phone.sh key|save|restore" >&2; exit 2 ;;
