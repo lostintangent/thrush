@@ -105,29 +105,30 @@ jobs:
         with:
           bun-version: canary
       - name: Install the programs the tests drive
+        id: install
         run: |
           if grep -qE '(^|;)(live |mac echo)' <<< "$TESTS" && [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi
       # A job runs at most four tests, the Mac's, each in its own step with its own limit. A failed or hung test
-      # doesn't stop the next.
+      # doesn't stop the next, and a failed setup stops them all.
       - name: ${{ matrix.tests[0].name }}
         timeout-minutes: ${{ matrix.tests[0].minutes }}
         env:
           TEST: ${{ matrix.tests[0].command }}
         run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
       - name: ${{ matrix.tests[1].name }}
-        if: ${{ !cancelled() && matrix.tests[1] }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.tests[1] }}
         timeout-minutes: ${{ matrix.tests[1].minutes || 1 }}
         env:
           TEST: ${{ matrix.tests[1].command }}
         run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
       - name: ${{ matrix.tests[2].name }}
-        if: ${{ !cancelled() && matrix.tests[2] }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.tests[2] }}
         timeout-minutes: ${{ matrix.tests[2].minutes || 1 }}
         env:
           TEST: ${{ matrix.tests[2].command }}
         run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
       - name: ${{ matrix.tests[3].name }}
-        if: ${{ !cancelled() && matrix.tests[3] }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.tests[3] }}
         timeout-minutes: ${{ matrix.tests[3].minutes || 1 }}
         env:
           TEST: ${{ matrix.tests[3].command }}
