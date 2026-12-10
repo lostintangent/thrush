@@ -37,7 +37,7 @@ extension Terminal {
         let normal = screen.normal
         writer.push(normal.keyboard)
         if screen.isAlternate {
-            writer.output += images.replay(alternate: false).utf8
+            writer.output += images.replay(alternate: false)
             writer.draw(normal, command: (commandRunning, promptMarked))
             writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
@@ -46,9 +46,9 @@ extension Terminal {
         } else {
             writer.saveInactiveAlternate(screen.inactive, size: size)
         }
-        writer.output += images.replay(alternate: screen.isAlternate).utf8
+        writer.output += images.replay(alternate: screen.isAlternate)
         writer.draw(screen.active, command: (commandRunning, promptMarked))
-        writer.output += images.replayedUpload.utf8
+        writer.output += images.replayedUpload
         let buffer = screen.active
         // The command line's start, while it's on the screen. At the pending wrap, it's where the next row starts.
         if var start = commandLineStart, start.row >= history.count {
@@ -91,7 +91,8 @@ extension Terminal {
             writer.endTextRun()
         }
         writer.output += parser.replayPrefix.utf8
-        return writer.output + parser.scanner.replayPrefix
+        writer.output += parser.scanner.replayPrefix
+        return writer.output
     }
 
     private struct ReplayWriter {

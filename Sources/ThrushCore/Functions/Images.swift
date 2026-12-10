@@ -147,7 +147,7 @@ extension Terminal {
         // MARK: Replay
 
         /// The commands that send a buffer's images again, oldest first, which the client answers nothing.
-        func replay(alternate: Bool) -> String {
+        func replay(alternate: Bool) -> [UInt8] {
             var output: [UInt8] = []
             for image in kept where image.alternate == alternate {
                 var command = Command()
@@ -155,15 +155,15 @@ extension Terminal {
                 (command.id, command.columns, command.rows) = (image.id, image.columns, image.rows)
                 Self.send(image.png, for: command, finishing: true, to: &output)
             }
-            return String(decoding: output, as: UTF8.self)
+            return output
         }
 
         /// The commands that send the upload still arriving as far as it got, so the next live chunk continues it.
-        var replayedUpload: String {
-            guard let upload else { return "" }
+        var replayedUpload: [UInt8] {
+            guard let upload else { return [] }
             var output: [UInt8] = []
             Self.send(upload.png, for: upload.command, finishing: false, to: &output)
-            return String(decoding: output, as: UTF8.self)
+            return output
         }
 
         /// Sends a PNG in chunks of 4,096 characters of base64, as the spec asks, with the command's keys in the first.
