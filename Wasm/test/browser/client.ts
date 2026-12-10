@@ -1,7 +1,7 @@
 // Checks the package's TerminalClient in a page against its TerminalServer, which keeps a real bash, as a page and a
-// server use them. A client whose socket drops resumes the same shell, with a spinner on the cursor while it waits,
-// another page with the same ID takes the shell over, and a click in the page that lost it takes it back. A program's
-// copy reaches the clipboard. Each client opens the path and query its page gives, as an app's own route.
+// server use them. A client whose socket drops resumes the same shell, with a spinner on the cursor while it waits, and
+// keeps as many rows of history as the server says. Another page with the same ID takes the shell over, and a click in
+// the page that lost it takes it back. A program's copy reaches the clipboard. Each client opens the path and query its page gives, as an app's own route.
 // test/package.ts checks the rest of the server, and the protocol's state tests check every branch.
 
 import type { Server, ServerWebSocket } from "bun";
@@ -26,8 +26,8 @@ declare global {
 
 type Data = { url: string; id: string; attachment?: ReturnType<TerminalServer["attach"]> };
 
-/** Each shell's input and output so far, and whether it has ended, by ID. */
-const shells = new Map<string, { input: string; output: string; ended: boolean }>();
+/** Each shell's input and output so far, its PTY's rows, and whether it has ended, by ID. */
+const shells = new Map<string, { input: string; output: string; rows: number; ended: boolean }>();
 /** The socket each shell's page opened last, by ID. */
 const sockets = new Map<string, ServerWebSocket<Data>>();
 /** What the server sends while the checks hold it, in order. */
@@ -38,7 +38,7 @@ const home = mkdtempSync(join(tmpdir(), "thrush-client-"));
 
 const options: TerminalServerOptions = {
     pty(terminal) {
-        const record = { input: "", output: "", ended: false };
+        const record = { input: "", output: "", rows: terminal.rows, ended: false };
         shells.set(terminal.id ?? "", record);
         const [output, input] = [new TextDecoder(), new TextDecoder()];
         const pty = Bun.spawn(["/bin/bash", "--noprofile", "--norc"], {
@@ -62,7 +62,10 @@ const options: TerminalServerOptions = {
                 record.input += input.decode(bytes, { stream: true });
                 pty.terminal!.write(bytes);
             },
-            resize: (columns, rows) => pty.terminal!.resize(columns, rows),
+            resize(columns, rows) {
+                record.rows = rows;
+                pty.terminal!.resize(columns, rows);
+            },
             close: () => pty.terminal!.close(),
         };
     },
@@ -120,7 +123,7 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
     const found = new Findings();
     const expect = (what: string, actual: unknown, expected: unknown) => found.expect(what, actual, expected);
     const id = `bash-${browser.browserType().name()}`;
-    const shell = () => shells.get(id) ?? { input: "", output: "", ended: false };
+    const shell = () => shells.get(id) ?? { input: "", output: "", rows: 0, ended: false };
     const until = async (what: string, condition: () => boolean) => {
         for (let wait = 0; !condition(); wait += 50) {
             if (wait > 10_000) throw new Error(`${what} didn't happen`);
@@ -208,9 +211,12 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         await first.waitForFunction(() => window.commands.length >= 3, null, { timeout: 10_000 });
 
         // The socket drops, and the client resumes the same shell, where typing reaches it. A spinner covers the
-        // cursor while it waits, and goes once it connects.
+        // cursor while it waits, and goes once it connects. The server says it keeps 5 rows of history, and the client
+        // keeps as many.
+        history = 5;
         expect("the spinner while a dropped client resumes", await reconnect(first), ["Reconnecting", true]);
         await status(first, "connected");
+        history = undefined;
         await first.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
         await sum(first, 6, 8);
         expect("the shell a dropped client resumes", shell() === started, true);
@@ -225,18 +231,20 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
             "none",
         ]);
 
-        // A server that keeps 5 rows of history says so as the client resumes, and the client keeps as many.
-        history = 5;
-        await reconnect(first);
-        await status(first, "connected");
-        history = undefined;
+        // Once the numbers end, the prompt sits on the screen's last row, the rest of the screen holds the newest
+        // numbers, and its 5 rows of history the 5 before them.
         await first.keyboard.type("seq 1001 1200");
         await first.keyboard.press("Enter");
-        await first.waitForFunction(() => window.view.text(Infinity).split("\n").includes("1200"), null, {
+        await first.waitForFunction(() => window.view.text(Infinity).split("\n").at(-2) === "1200", null, {
             timeout: 10_000,
         });
         const lines = await first.evaluate(() => window.view.text(Infinity).split("\n"));
-        expect("the oldest of 200 lines a client keeps with 5 rows of history", lines.includes("1001"), false);
+        const oldest = 1201 - (shell().rows - 1 + 5);
+        expect(
+            "the oldest number a client keeps with 5 rows of history, and the one before it",
+            [lines.includes(`${oldest}`), lines.includes(`${oldest - 1}`)],
+            [true, false],
+        );
 
         // A second page with the same ID takes the shell over, and a click in the first takes it back.
         const second = await open();
