@@ -110,7 +110,7 @@ extension ConformanceCase {
                       link.hasSuffix(anonymous) else { return link }
                 let id = link.dropLast(anonymous.count), number = id.dropFirst(Terminal.replayLinkIDPrefix.count)
                 return id.hasPrefix(Terminal.replayLinkIDPrefix) && !number.isEmpty
-                    && number.allSatisfy(("0"..."9").contains) ? anonymous : link
+                    && number.utf8.allSatisfy((UInt8(ascii: "0")...UInt8(ascii: "9")).contains) ? anonymous : link
             }
             return resumed.differences(from: live).map { difference in
                 let part = difference.checkpoint.hasPrefix("probe") ? "\(difference.checkpoint) " : ""
