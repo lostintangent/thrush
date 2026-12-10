@@ -46,6 +46,8 @@ sdk_path=$(xcrun --sdk "$sdk" --show-sdk-path)
 sdk_version=$(xcrun --sdk "$sdk" --show-sdk-version)
 scratch="$out/swiftpm"
 if [[ "$kind" == sample ]]; then scratch="$PWD/.build/sample/swiftpm/$sdk"; fi
+# Command Line Tools build in a folder of their own, so a build with Xcode beside it doesn't start over.
+if [[ "${DEVELOPER_DIR:-$(xcode-select -p)}" == */CommandLineTools ]]; then scratch+="-command-line-tools"; fi
 build=(xcrun swift build -c release --package-path "$package" --scratch-path "$scratch" --sdk "$sdk_path" --triple "$triple"
        --product "$product")
 "${build[@]}"

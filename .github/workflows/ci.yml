@@ -19,7 +19,7 @@ on:
       job:
         description: The job to run
         type: choice
-        options: [all, test, core, ios, command-line-tools]
+        options: [all, test, core, ios]
         default: all
 
 # A newer push to main cancels the run still checking an older one, since the newer run checks every commit the older
@@ -74,6 +74,11 @@ jobs:
           bun-version: canary
       - name: Run the integration tests
         run: scripts/test-integration.sh
+      # Command Line Tools have no Metal compiler or SwiftUI macro plugin, and some apps build with only them.
+      - name: Build the sample, which uses only the public Thrush product, as a Mac app with Command Line Tools
+        env:
+          DEVELOPER_DIR: /Library/Developer/CommandLineTools
+        run: swift --version && scripts/build-app.sh sample mac
       - name: Note the files' times for the next run
         if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
         run: scripts/build-times.py record
@@ -145,19 +150,3 @@ jobs:
         with:
           path: .build/phone
           key: ${{ steps.phone.outputs.key }}
-
-  # Command Line Tools have no Metal compiler or SwiftUI macro plugin, and some apps build with only them.
-  command-line-tools:
-    name: Command Line Tools build
-    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'command-line-tools'
-    runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Library/Developer/CommandLineTools
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Show the toolchain
-        run: swift --version
-      - name: Build the sample, which uses only the public Thrush product, as a Mac app
-        run: scripts/build-app.sh sample mac
