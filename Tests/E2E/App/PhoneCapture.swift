@@ -135,7 +135,7 @@ enum PhoneCapture {
 
     /// The accessory lives in the keyboard's window, so its controls convert through the scene.
     static func keyFrames(of accessory: UIView?, in root: UIView) -> [CGRect] {
-        guard let accessory, accessory.window != nil, let scene = root.window?.windowScene?.coordinateSpace else { return [] }
+        guard let accessory, accessory.window != nil, let scene = root.window?.windowScene?.effectiveGeometry.coordinateSpace else { return [] }
         func buttons(in view: UIView) -> [UIButton] {
             view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
         }

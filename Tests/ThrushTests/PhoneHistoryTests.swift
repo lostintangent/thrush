@@ -54,7 +54,7 @@ import UIKit
     view.onInput = { _ in sent += 1 }
     func press(_ key: String) throws {
         let command = try #require(view.phoneInput.keyCommands?.first { $0.input == key && $0.modifierFlags == .shift })
-        _ = view.phoneInput.perform(try #require(command.action), with: command)
+        _ = view.phoneInput.perform(command.action, with: command)
     }
     try press(UIKeyCommand.inputPageUp)
     #expect(!view.viewport.isAtLatest)

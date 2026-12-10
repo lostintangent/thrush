@@ -77,7 +77,8 @@ final class WorkflowDriver {
                       ["127.0.0.1", "localhost", "[::1]"].contains(url.host ?? "") else {
                     throw Failure("The fixture control listener must use a loopback HTTP address.")
                 }
-                try await WorkflowDriver(control: url, output: folder, view: view, client: client, setActive: setActive).run()
+                let driver = WorkflowDriver(control: url, output: folder, view: view, client: client, setActive: setActive)
+                try await driver.run()
             } catch {
                 let detail = String(describing: error) + "\n"
                 FileHandle.standardError.write(Data(detail.utf8))

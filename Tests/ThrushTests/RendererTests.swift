@@ -1107,7 +1107,7 @@ func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() asy
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
 func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
-    let view = TerminalMetalView(frame: .zero, device: try #require(MTLCreateSystemDefaultDevice()))
+    let view = TerminalMetalView(frame: .zero)
     let pacer = FramePacer(view: view)
     defer { pacer.stop() }
     // The rate the link ticks at, or nil while there's none.

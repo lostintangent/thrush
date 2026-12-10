@@ -188,8 +188,9 @@ import ThrushFixtures
 @MainActor @Test func aPasteThatWouldPressReturnWaitsForTheApp() async throws {
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in pty })
-    var asked: [String] = [], answer = false
-    let (hostingView, window) = mount(TerminalView(client) { asked.append($0); return answer })
+    // The app turns down the first paste it's asked about and allows the rest.
+    var asked: [String] = []
+    let (hostingView, window) = mount(TerminalView(client) { asked.append($0); return asked.count > 1 })
     defer { window.close() }
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))
@@ -199,7 +200,6 @@ import ThrushFixtures
     view.sendInput(.paste("rm -rf build\n"))
     try await waitFor("the app's question") { asked.count == 1 }
     view.sendInput(.paste("ls"))
-    answer = true
     view.sendInput(.paste("one\ntwo"))
     try await waitFor("the paste the app allowed") { await written("one\rtwo") }
     await pty.emit("\u{1b}[?2004h$ ")
