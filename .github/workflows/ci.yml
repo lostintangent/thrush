@@ -128,3 +128,9 @@ jobs:
           persist-credentials: false
       - name: Run the UIKit, Metal and recorded workflow tests on a fresh iPhone Duo
         run: scripts/test-ios.sh
+      # Cancelling or failing the tests leaves the phone running them, which held a cancelled run's cleanup 4 minutes
+      # while the newer run waited for it.
+      - name: Shut the phone down
+        if: failure() || cancelled()
+        timeout-minutes: 3
+        run: xcrun simctl shutdown all
