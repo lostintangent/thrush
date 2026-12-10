@@ -57,10 +57,10 @@ jobs:
           # the Mac tests take a few minutes each, so they share one job and one build.
           job='{name: (map(.name) | join(", ")), artifact: (if length > 1 then "mac" else .[0].artifact end), tests: .,
             phone: .[0].phone}'
-          { echo "phone=$(jq -c "map(select(.phone) | [.] | $job)" <<< "$tests")"
-            echo "mac=$(jq -c "map(select(.phone | not)) | if length > 4 then error(\"A job runs at most four tests\")
-              elif length > 0 then [$job] else [] end" <<< "$tests")"
-          } >> "$GITHUB_OUTPUT"
+          phone=$(jq -c "map(select(.phone) | [.] | $job)" <<< "$tests")
+          mac=$(jq -c "map(select(.phone | not)) | if length > 4 then error(\"A job runs at most four tests\")
+            elif length > 0 then [$job] else [] end" <<< "$tests")
+          { echo "phone=$phone"; echo "mac=$mac"; } >> "$GITHUB_OUTPUT"
 
   # The phone tests take three times as long as the Mac tests, so they ask for runners first, and a release waiting
   # on busy runners ends soon after its longest test does rather than starting a phone test last.
