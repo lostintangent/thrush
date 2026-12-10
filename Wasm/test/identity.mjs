@@ -23,7 +23,9 @@ const captures = readdirSync(fixtures, { recursive: true })
     .filter((capture) => capture.events);
 // Each count, alone and twice, ends in every CSI final byte, plain and with each private marker and intermediate the
 // core reads. Each follows a character for REP to repeat, in the middle of the screen. Then a command ends with it.
-const counts = { path: "counts past 32 bits", columns: 80, rows: 24, events: [] };
+// REP fills any history, so this capture keeps a screen's worth rather than the usual 1,000 rows, and the replay after
+// each of its thousands of steps stays small.
+const counts = { path: "counts past 32 bits", columns: 80, rows: 24, history: 24, events: [] };
 for (const count of ["2147483647", "2147483648", "3000000000"]) {
     for (const parameters of [count, `${count};${count}`]) {
         for (const prefix of ["", "?", ">", "<", "="]) {
@@ -133,8 +135,8 @@ const texts = [
 
 for (const capture of captures) {
     at = `${capture.path} before its events`;
-    const terminal = thrush.thrush_new(capture.columns, capture.rows, 1000);
-    const server = core.thrush_new(capture.columns, capture.rows, 1000);
+    const terminal = thrush.thrush_new(capture.columns, capture.rows, capture.history ?? 1000);
+    const server = core.thrush_new(capture.columns, capture.rows, capture.history ?? 1000);
     // A terminal has no view to draw until its first layout.
     draw(terminal);
     let canvas = layout(terminal, 0, 0);
