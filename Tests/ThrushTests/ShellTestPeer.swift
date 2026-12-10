@@ -15,6 +15,9 @@ import Testing
     private(set) var closes = 0
     private(set) var receivedText: [String] = []
     private(set) var receivedBinary: [String] = []
+    /// How long the peer takes to end a shell whose client sent exit, before it closes the socket as a server does.
+    var exitDelay = Duration.zero
+    private(set) var endedShells = 0
     private let answers: Bool
 
     /// A peer that doesn't answer takes each connection and never replies to its WebSocket handshake.
@@ -67,6 +70,13 @@ import Testing
                 guard let self else { return }
                 let ws = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
                 if ws?.opcode == .text, let data { self.receivedText.append(String(decoding: data, as: UTF8.self)) }
+                if ws?.opcode == .text, self.receivedText.last == #"{"type":"exit"}"# {
+                    Task {
+                        try? await Task.sleep(for: self.exitDelay)
+                        self.endedShells += 1
+                        self.close(socket, code: .protocolCode(.normalClosure))
+                    }
+                }
                 if ws?.opcode == .binary, let data { self.receivedBinary.append(String(decoding: data, as: UTF8.self)) }
                 if ws?.opcode == .close || error != nil {
                     self.closes += 1
@@ -93,7 +103,10 @@ import Testing
 
     /// Closes the latest attachment with `code`, as a server does when another attachment takes the shell.
     func close(code: NWProtocolWebSocket.CloseCode) throws {
-        let socket = try #require(sockets.last)
+        close(try #require(sockets.last), code: code)
+    }
+
+    private func close(_ socket: NWConnection, code: NWProtocolWebSocket.CloseCode) {
         let metadata = NWProtocolWebSocket.Metadata(opcode: .close)
         metadata.closeCode = code
         let context = NWConnection.ContentContext(identifier: "shell", isFinal: true, metadata: [metadata])

@@ -499,6 +499,22 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     return try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
 }
 
+/// Closing returns once the server has heard the exit and closed the socket, so an app that quits right after closing
+/// its terminal leaves no shell running behind it, even when the server takes a while to end the shell.
+@MainActor @Test func closingWaitsForTheServerToEndTheShell() async throws {
+    let peer = try ShellTestPeer()
+    defer { peer.stop() }
+    peer.exitDelay = .milliseconds(300)
+    let sockets = URLSession(configuration: .ephemeral)
+    defer { sockets.invalidateAndCancel() }
+    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: sockets)
+    try #require(await client.actor.show())
+    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+
+    await client.close()
+    #expect(peer.endedShells == 1 && client.status == .closed)
+}
+
 /// A server that takes the socket and never answers holds up an app that's dismissing its terminal only for the
 /// close's cap, and the exit keeps trying after close returns.
 @MainActor @Test func closingWaitsOutItsCapWhenTheServerNeverAnswers() async throws {

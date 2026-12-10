@@ -16,7 +16,7 @@ Open a WebSocket at the URL the app gives, with `id=ID&cols=C&rows=R` added to i
 | Client | Binary | Write to the PTY in order. This includes typed input, paste and replies to terminal queries. |
 | Client | `{"type":"resize","cols":80,"rows":24}` | Resize the PTY and the retained terminal to the grid together, then answer, paced as [Resize](#resize) describes. |
 | Server | `{"type":"resize","cols":80,"rows":24}` | The answer. Resize the terminal to the grid, between the output before it and the output after it. |
-| Client | `{"type":"exit"}` | End the shell and its PTY, then close the socket (1000) without sending `exit`. A later attachment with this ID gets a fresh shell. |
+| Client | `{"type":"exit"}` | End the shell and its PTY, then close the socket (1000) without sending `exit`. The client waits for that close before it lets go of the socket, since a server writing to a socket the client already closed can fail before it reads the exit. A later attachment with this ID gets a fresh shell. |
 | Server | `{"type":"program","name":"vim"}` | The program in the shell's foreground, named as it ran, or `{"type":"program"}` once the shell is back at its prompt. A script that runs through its `#!` line goes by its own name rather than its interpreter's. The server sends it when that changes, and after each replay, so a client that comes back hears the current one. A fresh shell runs none. A server that can't tell never sends it. |
 | Server | `{"type":"exit"}` | The shell ended on its own. Keep the final screen, mark the client closed, then accept the normal WebSocket close (1000). Send all final binary bytes before exit. |
 

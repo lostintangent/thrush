@@ -217,8 +217,12 @@ package actor ClientActor {
         await publishMetadata()
     }
 
+    /// How long closing waits on a server that doesn't answer.
+    static let closeLimit = Duration.seconds(3)
+
     /// Ends the shell from any status. The client is closed, or closes once its socket opens, when this returns.
-    /// It returns once the exit has gone out, or after 3 seconds, while an exit still on its way keeps trying.
+    /// It returns once the server has heard the exit and closed the socket, or after `closeLimit`, while an exit still
+    /// on its way keeps trying.
     package func closeShell() async {
         let writes = handle(.close(canReattach: connection.canReattach))
         // A server that doesn't answer mustn't hold up an app that's dismissing its terminal.
@@ -228,7 +232,7 @@ package actor ClientActor {
             finish.finish()
         }
         let limit = Task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: Self.closeLimit)
             finish.finish()
         }
         for await _ in finished {}

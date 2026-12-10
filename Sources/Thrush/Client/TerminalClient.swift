@@ -184,8 +184,8 @@ import UIKit
     /// If the server can't be reached, the client closes locally and the server ends the shell once its
     /// idle timeout passes.
     ///
-    /// Either way, ``status`` is ``Status/closed`` once this returns. It returns once the shell has been told,
-    /// or after 3 seconds when the server or PTY doesn't answer, and the request keeps trying after that.
+    /// Either way, ``status`` is ``Status/closed`` once this returns. It returns once the server has ended the
+    /// shell or the PTY has closed, or after 3 seconds when neither answers, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
     /// Whether pasting `text` would press Return: it holds a line break, and the program hasn't turned bracketed paste

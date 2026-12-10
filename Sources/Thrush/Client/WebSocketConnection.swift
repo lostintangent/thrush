@@ -55,10 +55,23 @@ final class WebSocketConnection: ClientActor.Connection {
     func disconnect(in client: isolated ClientActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
         socket = nil
-        // The exit goes out before the socket closes.
-        if exiting { return client.orderWrite { _ in current.cancel(with: .normalClosure, reason: nil) } }
-        current.cancel(with: .normalClosure, reason: nil)
-        return nil
+        guard exiting else {
+            current.cancel(with: .normalClosure, reason: nil)
+            return nil
+        }
+        let read = pending.flatMap { $0.socket === current ? $0.read : nil }
+        // Once the exit goes out, the socket stays open until the server, having ended the shell, closes it. A server
+        // that writes to a socket the client already let go of can fail before it reads the exit, and keep the shell.
+        return client.orderWrite { _ in
+            let limit = Task {
+                try await Task.sleep(for: ClientActor.closeLimit)
+                current.cancel(with: .normalClosure, reason: nil)
+            }
+            _ = await read?.result
+            while (try? await current.receive()) != nil {}
+            limit.cancel()
+            current.cancel(with: .normalClosure, reason: nil)
+        }
     }
 
     func write(_ write: ClientActor.Write, in client: isolated ClientActor) -> Task<Void, Error>? {
