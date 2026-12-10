@@ -213,6 +213,13 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
     } ?? 0
 }
 
+/// Leaves the shape the program gave the pointer with OSC 22 in the output buffer, as a CSS cursor name, and returns its
+/// length, which is 0 while the view's own shows.
+@_expose(wasm, "thrush_pointer_shape")
+func pointerShape(handle: Int) -> Int {
+    withViewport(handle) { output.store($0.source?.pointerShape ?? "") } ?? 0
+}
+
 /// A wheel turns `distance` device pixels toward newer lines at a point, with `modifiers` as `thrush_key` takes
 /// them. A turn that begins on the screen while the program takes scrolling goes to the program until the scroll
 /// ends, and leaves its steps for the program in the output buffer and returns their length. Otherwise it returns -1,

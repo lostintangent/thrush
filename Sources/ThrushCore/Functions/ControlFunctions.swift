@@ -187,6 +187,9 @@ enum ControlFunction: Equatable {
         case backgroundColor = 11
         /// OSC 12 sets or queries the cursor color.
         case cursorColor = 12
+        /// OSC 22 sets the pointer's shape over the terminal by its CSS name, or returns it to the view's own with an
+        /// empty one.
+        case pointerShape = 22
         /// OSC 52 copies text to the pasteboard.
         case pasteboard = 52
         /// OSC 104 restores the listed indexed colors, or all of them.

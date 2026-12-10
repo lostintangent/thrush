@@ -49,9 +49,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var previousOffset: Int?
     private var accessibleLinks: [MacLinkElement]?
     private var modifierMonitor: Any?
-    /// The cursor the terminal showed over its I-beam: the pointing hand over an engaged link, or the arrow beside a
+    /// The cursor the terminal showed over its own: the pointing hand over an engaged link, or the arrow beside a
     /// finished command, until that ends or the pointer leaves.
     private var shownCursor: NSCursor?
+    /// The terminal's own cursor, the I-beam, or the shape the program gave the pointer with OSC 22.
+    private var programCursor = (shape: "", cursor: NSCursor.iBeam)
     /// Whether the pointer is beside a finished command, where its bar shows.
     private var besideCommand = false
     private var linkToolTips: (layout: LinkToolTipLayout, installed: TimeInterval)?
@@ -69,7 +71,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .iBeam) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: programCursor.cursor) }
 
     func invalidateAccessibleText() {
         previousGeneration = nil
@@ -101,6 +103,16 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
             if window?.firstResponder === self { inputContext?.invalidateCharacterCoordinates() }
         }
         syncHistory()
+        // A program shapes the pointer as it draws, under a pointer that holds still.
+        if let shape = metalView.viewport.source?.pointerShape, shape != programCursor.shape {
+            let shown = shownCursor ?? programCursor.cursor
+            programCursor = (shape, Self.cursor(named: shape))
+            window?.invalidateCursorRects(for: self)
+            if pointerLocation != nil {
+                shownCursor = shown
+                showCursor()
+            }
+        }
         // Output, a reset or a detach can end the engagement between pointer events.
         if metalView.viewport.engagedLink == nil, shownCursor == .pointingHand { showCursor() }
         // Output and scrolling move text and commands under a pointer that holds still.
@@ -806,12 +818,43 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         showCursor()
     }
 
-    /// Shows the pointing hand over an engaged link, the arrow beside a finished command, and otherwise the I-beam.
+    /// Shows the pointing hand over an engaged link, the arrow beside a finished command, and otherwise the terminal's
+    /// own cursor.
     private func showCursor() {
-        let cursor: NSCursor = metalView.viewport.engagedLink != nil ? .pointingHand : besideCommand ? .arrow : .iBeam
-        guard cursor !== (shownCursor ?? .iBeam) else { return }
+        let cursor = metalView.viewport.engagedLink != nil ? .pointingHand
+            : besideCommand ? .arrow : programCursor.cursor
+        guard cursor !== (shownCursor ?? programCursor.cursor) else { return }
         shownCursor = cursor
         cursor.set()
+    }
+
+    /// The Mac's cursor for a CSS cursor name, or the I-beam for a name the Mac has no cursor for.
+    private static func cursor(named name: String) -> NSCursor {
+        switch name {
+        case "default": .arrow
+        case "pointer": .pointingHand
+        case "context-menu": .contextualMenu
+        case "crosshair": .crosshair
+        case "vertical-text": .iBeamCursorForVerticalLayout
+        case "alias": .dragLink
+        case "copy": .dragCopy
+        case "no-drop", "not-allowed": .operationNotAllowed
+        case "grab": .openHand
+        case "grabbing": .closedHand
+        case "col-resize", "ew-resize": .columnResize
+        case "row-resize", "ns-resize": .rowResize
+        case "n-resize": .frameResize(position: .top, directions: .all)
+        case "e-resize": .frameResize(position: .right, directions: .all)
+        case "s-resize": .frameResize(position: .bottom, directions: .all)
+        case "w-resize": .frameResize(position: .left, directions: .all)
+        case "ne-resize", "nesw-resize": .frameResize(position: .topRight, directions: .all)
+        case "nw-resize", "nwse-resize": .frameResize(position: .topLeft, directions: .all)
+        case "se-resize": .frameResize(position: .bottomRight, directions: .all)
+        case "sw-resize": .frameResize(position: .bottomLeft, directions: .all)
+        case "zoom-in": .zoomIn
+        case "zoom-out": .zoomOut
+        default: .iBeam
+        }
     }
 
     // MARK: - Links

@@ -61,6 +61,8 @@ private struct ReplayFailure: Error, CustomStringConvertible {
         (6, e + "]7;file://mac/a%20", "b\u{07}Z"),
         (6, e + "]9;4;1;30\u{07}" + e + "]9;4;", "2\u{07}Z"),
         (6, e + "]7;file://mac/a\u{07}" + e + "]9;4;3\u{07}", "Z"),
+        (6, e + "]22;ew-resize\u{07}", "Z"),
+        (6, e + "]22;ew-res", "ize\u{07}Z"),
         (6, e + "[38:2::1:2", ":3mZ"),
         (6, e + "]4;16;?;2", ";?\u{07}Z"),
         (6, e + "]4;1;#12", "34\u{07}" + e + "]4;1;?\u{07}Z"),
@@ -252,6 +254,7 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     #expect(a.cursorColumn == b.cursorColumn && a.cursorRow == b.cursorRow)
     #expect(a.modes == b.modes && before.title == resumed.title && before.copiedText == resumed.copiedText)
     #expect(before.workingDirectory == resumed.workingDirectory && before.progress == resumed.progress)
+    #expect(before.pointerShape == resumed.pointerShape)
     #expect(a.programColors == b.programColors)
     for row in 0..<a.size.rows {
         for col in 0..<a.size.columns { #expect(a.rows[row][col] == b.rows[row][col]) }

@@ -459,6 +459,28 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             [["⌘ https://example.com/a", "", "middle https://example.com/a", ""], ""],
         );
 
+        // A program shapes the pointer at rest, a link under ⌘ still shows the hand, and a shape the browser can't
+        // draw or an empty one shows the I-beam.
+        const pointer = async (output: string) => {
+            await write(output);
+            await settled();
+            return tab.evaluate(() => document.querySelector<HTMLElement>("#first > div")!.style.cursor);
+        };
+        const shapes = [await pointer("\x1b]22;ew-resize\x07")];
+        await tab.keyboard.down("Meta");
+        shapes.push(await pointer(""));
+        await tab.keyboard.up("Meta");
+        shapes.push(await pointer(""), await pointer("\x1b]22;sideways\x07"));
+        shapes.push(await pointer("\x1b]22;ew-resize\x07"), await pointer("\x1b]22;\x07"));
+        expect("a program's pointer shapes", shapes, [
+            "ew-resize",
+            "pointer",
+            "ew-resize",
+            "text",
+            "ew-resize",
+            "text",
+        ]);
+
         // A wheel scrolls history without the program, and typing returns to the latest.
         const ended = tab.evaluate(
             () =>

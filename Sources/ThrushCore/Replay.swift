@@ -10,10 +10,12 @@ extension Terminal {
         var writer = ReplayWriter(links: screen.links, openLink: pen.link, promptOptions: promptOptions)
         // A resumed client can keep the title, working directory, progress and colors a program set through a
         // reset, so the replay always sets the title, working directory and progress, and restores the theme's
-        // colors before setting this program's.
+        // colors before setting this program's. A reset gives the view back its pointer, so a shape needs setting
+        // only when the program chose one.
         writer.output += ("\u{1b}]2;" + title + "\u{7}\u{1b}]7;" + workingDirectory + "\u{7}").utf8
         writer.output += ("\u{1b}]9;4;" + String(progress?.state.number ?? 0) + ";" + String(progress?.percent ?? 0)).utf8
         writer.output += "\u{7}".utf8
+        if !pointerShape.isEmpty { writer.output += ("\u{1b}]22;" + pointerShape + "\u{7}").utf8 }
         writer.output += "\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}".utf8
         // A command can run on with its marks gone, so the client starts it, then erases the mark that starting left.
         if commandRunning {

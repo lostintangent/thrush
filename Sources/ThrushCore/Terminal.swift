@@ -138,6 +138,9 @@ public struct Terminal: Sendable {
     package private(set) var workingDirectory = ""
     /// How far the program says a long task has come, which it reports with OSC 9;4.
     package private(set) var progress: TerminalProgress?
+    /// The shape the program gives the pointer over the terminal with OSC 22, as a CSS cursor name such as
+    /// `ew-resize`. An empty one leaves the view its own, and a view shows a name it can't draw as its own too.
+    package private(set) var pointerShape = ""
     /// Whether the shell has started a command that hasn't ended, as it marks them with OSC 133. A reset keeps it,
     /// since the command that reset is still running.
     package private(set) var commandRunning = false
@@ -642,7 +645,7 @@ public struct Terminal: Sendable {
         generation &+= 1
     }
 
-    /// Reads the parser's payload. Only program colors change what the screen shows.
+    /// Reads the parser's payload. Only program colors and the pointer's shape change what a view shows.
     private mutating func perform(_ function: ControlFunction.OSC, reply: inout [UInt8]) {
         switch function {
         case .setIconAndWindowTitle, .setWindowTitle: title = parser.payload.text
@@ -667,6 +670,15 @@ public struct Terminal: Sendable {
             }
         case .pasteboard:
             if let text = Self.pasteboardText(parser.payload.bytes) { copiedText = text }
+        case .pointerShape:
+            // A CSS cursor name is a short run of lowercase letters and hyphens, so anything else, such as kitty's
+            // push and pop or an image's `url()`, changes nothing.
+            let name = parser.payload.bytes
+            if name.count <= 32, name.allSatisfy({ $0 == 0x2d || 0x61...0x7a ~= $0 }),
+               !name.elementsEqual(pointerShape.utf8) {
+                pointerShape = parser.payload.text
+                generation &+= 1
+            }
         case .commandMark: markCommand(parser.payload.bytes)
         default:
             if programColors.apply(function, payload: parser.payload.bytes, palette: palette,
@@ -949,13 +961,15 @@ public struct Terminal: Sendable {
 
     /// RIS also resets mouse reporting and starts both screens over, without history or images. It keeps the title,
     /// the working directory and the colors, including those the program set, which are all still true. It ends the
-    /// progress, since a program that resets has stopped the task, and one still working sends it again. A command
-    /// still running runs on, and since the reset erased its prompt, its end marks none.
+    /// progress, since a program that resets has stopped the task, and one still working sends it again, and gives the
+    /// view back its pointer. A command still running runs on, and since the reset erased its prompt, its end marks
+    /// none.
     private mutating func fullReset() {
         resetModes()
         screen.reset()
         images = Images()
         progress = nil
+        pointerShape = ""
         promptMarked = false
         commandLine = nil
     }

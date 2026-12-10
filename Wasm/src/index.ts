@@ -245,6 +245,8 @@ export class TerminalView {
     #theme: TerminalTheme | undefined;
     /** The cursor's shape until the program asks for its own, as its place in `cursorShapes`. */
     #cursorShape = 0;
+    /** The CSS name the program last gave the pointer with OSC 22, and the cursor that shows for it. */
+    #pointerShape: [string, string] = ["", "text"];
     /** The canvas's size in device pixels, and the device pixels in a CSS pixel. */
     #pixels = { width: 0, height: 0, scale: 1 };
     #fits = { columns: 0, rows: 0 };
@@ -1310,10 +1312,15 @@ export class TerminalView {
             y,
         );
         if (result & 8) this.#requestFrame();
-        const cursor = result & 16 ? "pointer" : result & 32 ? "default" : "text";
-        if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
         this.#opens = (result & 7) === 4;
         this.#driver.input(result >> 6);
+        // The program's shape replaces the I-beam, unless the browser can't draw it.
+        const shape = decoder.decode(output(core, core.thrush_pointer_shape(this.#handle)));
+        if (shape !== this.#pointerShape[0]) {
+            this.#pointerShape = [shape, shape && CSS.supports("cursor", shape) ? shape : "text"];
+        }
+        const cursor = result & 16 ? "pointer" : result & 32 ? "default" : this.#pointerShape[1];
+        if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
         // A plain click's arrows walk the shell's cursor, as typed ones do.
         if ((result & 7) === 5 && result >> 6) this.#followInput();
         this.#cover(x, y);

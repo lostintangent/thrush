@@ -91,6 +91,7 @@ export interface ViewExports extends Exports {
         x: number,
         y: number,
     ): number;
+    thrush_pointer_shape(handle: number): number;
     thrush_wheel(handle: number, distance: number, modifiers: number, x: number, y: number): number;
     thrush_link(handle: number, x: number, y: number): number;
     thrush_selected_text(handle: number): number;
