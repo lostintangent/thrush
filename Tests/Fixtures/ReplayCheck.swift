@@ -108,9 +108,9 @@ extension ConformanceCase {
             resumed.links = resumed.links?.enumerated().map { index, link in
                 guard let anonymous = live.links?.dropFirst(index).first, anonymous.hasPrefix(";"),
                       link.hasSuffix(anonymous) else { return link }
-                let id = link.dropLast(anonymous.count)
-                return id.hasPrefix(Terminal.replayLinkIDPrefix)
-                    && id.dropFirst(Terminal.replayLinkIDPrefix.count).allSatisfy(\.isNumber) ? anonymous : link
+                let id = link.dropLast(anonymous.count), number = id.dropFirst(Terminal.replayLinkIDPrefix.count)
+                return id.hasPrefix(Terminal.replayLinkIDPrefix) && !number.isEmpty
+                    && number.allSatisfy(("0"..."9").contains) ? anonymous : link
             }
             return resumed.differences(from: live).map { difference in
                 let part = difference.checkpoint.hasPrefix("probe") ? "\(difference.checkpoint) " : ""
