@@ -50,7 +50,7 @@ Last, each browser checks the package's `TerminalClient` against a `TerminalServ
 
 ### Real shells
 
-The `pty` part starts `thrush-server`, which runs `TerminalServer`, on loopback with a private home and work directory, and removes its data when it finishes. It writes what it measured to `.build/benchmarks/pty-smoke.json`.
+The `pty` part starts `thrush-server`, which runs `TerminalServer`, on loopback with a private home and work directory, and removes its data when it finishes. It writes what it measured to `.build/benchmarks/pty-smoke.json`, as evidence when a check fails. The client and server are Debug builds, so its speeds aren't what an app gets.
 
 - **Numbered logs.** A real shell prints a fresh nonce, then a producer writes 64-byte numbered lines to an 80 × 24 PTY and waits for a second attachment to acknowledge its final screen. One client reads at 1 MiB/s and another takes an 8 MiB burst. A third is stopped while the shell finishes the burst and exits, and resumes a second later. The server must replay its final screen before exit, and the same ID must then start a fresh shell. An independent check reads the markers to locate any loss and compares all 24 rows, live and after reattach.
 - **Resizes.** A program paints every row of the alternate screen when asked and ignores SIGWINCH, as many simple programs do. Each resize goes out while the client still holds a frame written for the old grid. The grid shrinks from 80 × 24 to 40 × 12, grows to 60 × 30 and then 100 × 20 before the first answer, and shrinks to 80 × 10. The live terminal must keep its grid until the server's answer arrives, and after each step a fresh attachment's replay must equal the live screen.

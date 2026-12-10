@@ -14,22 +14,22 @@ for part in "${parts[@]}"; do
     [[ "$part" =~ ^(websocket|pty|sample)$ ]] || { echo "$usage" >&2; exit 2; }
 done
 
-# Builds the Swift client in a configuration and prints its path.
+# Builds the Swift client and prints its path.
 client() {
-    swift build -c "$1" --product ThrushIntegration >&2
-    echo "$(swift build -c "$1" --show-bin-path)/ThrushIntegration"
+    swift build --product ThrushIntegration >&2
+    echo "$(swift build --show-bin-path)/ThrushIntegration"
 }
 
 for part in "${parts[@]}"; do
     echo "== $part" >&2
     case "$part" in
         websocket)
-            bin=$(client debug)
+            bin=$(client)
             bun Tests/Integration/peers/first-bytes.ts "$bin"
             bun Tests/Integration/peers/lifecycle.ts "$bin" ;;
         pty)
-            swift build -c release --product thrush-server
-            python3 -B Tests/Integration/pty/run.py "$(client release)" ;;
+            swift build --product thrush-server
+            python3 -B Tests/Integration/pty/run.py "$(client)" ;;
         sample)
             # Each build has its own scratch path, so the three build side by side.
             scripts/build-app.sh sample mac & mac=$!
