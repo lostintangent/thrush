@@ -126,32 +126,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A phone that has booted once starts the tests about 3 minutes sooner than a new one. Its key names the runner
-      # image, Xcode and the iOS runtime, so a change to any of them boots a new phone, as a miss does.
-      - name: Name the phone's cache
-        id: phone
-        run: echo "key=$(scripts/first-boot-phone.sh key)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: restore-phone
-        with:
-          path: .build/phone
-          key: ${{ steps.phone.outputs.key }}
-      - name: Add the phone that has booted once
-        if: steps.restore-phone.outputs.cache-hit == 'true'
-        run: scripts/first-boot-phone.sh restore
-      - name: Run the UIKit, Metal and recorded workflow tests on an iPhone Duo
+      - name: Run the UIKit, Metal and recorded workflow tests on a fresh iPhone Duo
         run: scripts/test-ios.sh
-      # A phone left booted keeps the Mac busy, which held the job's cleanup up to 2 minutes.
-      - name: Shut the phone down
-        if: always()
-        timeout-minutes: 5
-        run: xcrun simctl shutdown all
-      # Without one, a push to main boots another new phone once the tests pass, and keeps it before any test runs on it.
-      - name: Boot a phone once for the next run
-        if: github.event_name == 'push' && steps.restore-phone.outputs.cache-hit != 'true'
-        run: scripts/first-boot-phone.sh save
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && steps.restore-phone.outputs.cache-hit != 'true'
-        with:
-          path: .build/phone
-          key: ${{ steps.phone.outputs.key }}
