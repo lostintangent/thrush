@@ -30,7 +30,7 @@ final class WorkflowDriver {
         let keyboard: Bool?
     }
     private struct Report: Encodable {
-        let workflow: String, sourceSHA256: String
+        let workflow: String, sourceSHA256: String?
         let completed: Bool
         let checkpoints: [Entry]
     }

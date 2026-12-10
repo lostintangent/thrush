@@ -70,7 +70,7 @@ struct HeadlessRecording: Encodable {
     static let displayIntervalNanoseconds: UInt64 = 1_000_000_000 / 120
 
     let name: String
-    let fixtureSHA256: String
+    let fixtureSHA256: String?
     let requestedGrid: BenchmarkGrid
     let initialGrid: BenchmarkGrid
     let measuredPasses: Int

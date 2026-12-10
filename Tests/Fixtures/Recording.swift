@@ -184,7 +184,7 @@ package struct Recording: Sendable {
     package let columns: Int
     package let rows: Int
     package let events: [Event]
-    package let sha256: String
+    package let sha256: String?
 
     package static func load(named name: String, subdirectory: String = "recordings") throws -> Self {
         guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: subdirectory) else {
@@ -214,13 +214,13 @@ package struct Recording: Sendable {
 }
 
 extension Data {
-    /// The SHA-256 in hex, which labels a report with the bytes it measured. Linux has no CryptoKit, so it's
-    /// empty there.
-    package var sha256: String {
+    /// The SHA-256 in hex, which labels a report with the bytes it measured. Linux has no CryptoKit, so a
+    /// report there leaves it out.
+    package var sha256: String? {
         #if canImport(CryptoKit)
         SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined()
         #else
-        ""
+        nil
         #endif
     }
 }

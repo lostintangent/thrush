@@ -13,7 +13,7 @@ struct ShellTransitions: Encodable {
 
     let grid: BenchmarkGrid
     let measuredPasses: Int
-    let promptFixtureSHA256: String
+    let promptFixtureSHA256: String?
     let startNewShell: Measurement
     let prepareForReplay: Measurement
 

@@ -20,7 +20,7 @@ struct BulkText: Encodable {
     let historyLimit: Int
     let fullHistory: Bool
     let readerCopy: Bool
-    let inputSHA256: String
+    let inputSHA256: String?
     let bytesPerPass: Int
     let chunkBytes: Int
     let measuredPasses: Int

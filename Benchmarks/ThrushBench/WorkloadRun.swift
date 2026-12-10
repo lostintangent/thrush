@@ -23,7 +23,7 @@ struct WorkloadRun: Encodable {
 
     let passes: [Pass]
     let state: State
-    let replay: String
+    let replay: String?
 
     static let usage = "ThrushBench --workload PATH COLUMNS ROWS CHUNK WARMUPS PASSES HISTORY"
 
