@@ -1,17 +1,17 @@
 #!/bin/bash
 # Runs the integration tests. The Swift client meets Bun peers for its first bytes and its connection
-# lifecycle, plays the recorded shell, Vim and Codex workflows, and drives the standalone server's real
-# shells. The sample, a separate package that depends only on the public Thrush product, builds for Mac,
-# iPhone Simulator and iPhone. Name parts to run only those.
-#   scripts/test-integration.sh [websocket] [workflows] [pty] [sample]
+# lifecycle, and drives the standalone server's real shells. The sample, a separate package that
+# depends only on the public Thrush product, builds for Mac, iPhone Simulator and iPhone. Name parts
+# to run only those.
+#   scripts/test-integration.sh [websocket] [pty] [sample]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-usage="Usage: scripts/test-integration.sh [websocket] [workflows] [pty] [sample]"
+usage="Usage: scripts/test-integration.sh [websocket] [pty] [sample]"
 parts=("$@")
-if [[ ${#parts[@]} == 0 ]]; then parts=(websocket workflows pty sample); fi
+if [[ ${#parts[@]} == 0 ]]; then parts=(websocket pty sample); fi
 for part in "${parts[@]}"; do
-    [[ "$part" =~ ^(websocket|workflows|pty|sample)$ ]] || { echo "$usage" >&2; exit 2; }
+    [[ "$part" =~ ^(websocket|pty|sample)$ ]] || { echo "$usage" >&2; exit 2; }
 done
 
 # Builds the Swift client in a configuration and prints its path.
@@ -27,8 +27,6 @@ for part in "${parts[@]}"; do
             bin=$(client debug)
             bun Tests/Integration/peers/first-bytes.ts "$bin"
             bun Tests/Integration/peers/lifecycle.ts "$bin" ;;
-        workflows)
-            bun Tests/Integration/peers/workflow.ts "$(client debug)" ;;
         pty)
             swift build -c release --product thrush-server
             python3 -B Tests/Integration/pty/run.py "$(client release)" ;;

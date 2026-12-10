@@ -1,6 +1,6 @@
 # Recorded shell, Vim and Codex workflows
 
-The three recordings drive the standalone peer through the same WebSocket protocol as the native app. Each PTY read keeps its original byte boundary. Checkpoints carry the pinned xterm viewport, attributes, cursor, modes and scrollback. Playing the committed files is offline. [Reference setup](../shell-and-vim/README.md)
+Each PTY read in the three recordings keeps its original byte boundary. Checkpoints carry the pinned xterm viewport, attributes, cursor, modes and scrollback. [ThrushCore's recording tests](../../../ThrushCoreTests/RecordingTests.swift) play the committed files offline, read by read, whole and a byte at a time. [Reference setup](../shell-and-vim/README.md)
 
 The [live workflow tests](../../../../docs/testing.md#live-workflows) check the bytes the native view received against the reference with `live.mjs`, which reads the reference's screen and builds each expected checkpoint.
 
@@ -45,7 +45,7 @@ Regenerate the reference checkpoints from the committed source recordings. A sin
 
 ```sh
 bun Tests/Fixtures/reference/generate.mjs
-scripts/test-integration.sh workflows
+swift test --filter recordingPlaysBack
 ```
 
 To record new shell bytes, run the first command with the captured Bash version, or the second with the captured fish version. The third rebuilds the Vim resume recording from the `vim-edit` capture and its recorded replay. Add `--check` to verify the checked-in recording instead.

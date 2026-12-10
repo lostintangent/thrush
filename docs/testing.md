@@ -34,10 +34,9 @@ CI and the WebAssembly package workflow also run when dispatched, such as `gh wo
 
 ## Integration tests
 
-`scripts/test-integration.sh` runs four parts. Name one or more to run only those.
+`scripts/test-integration.sh` runs three parts. Name one or more to run only those.
 
 - `websocket` serves the integration client from Bun. The client uses the URLSession WebSocket an app does. One peer plays the first-bytes recording and checks the whole exchange on the wire. Another takes it through ten attachments: fresh shells, detach and return, takeover, reclaim, the idle timeout, in-band replay, recovery, explicit close and exit. Along the way it checks what only the native driver does: a write URLSession can't confirm, keys held through retries and encoded under the modes the replay restores, and a retry the app hides.
-- `workflows` plays the recorded [shell, Vim and Codex workflows](../Tests/Fixtures/reference/workflows/README.md) to the client, which must match the reference at every checkpoint.
 - `pty` drives the standalone server's [real shells](#real-shells).
 - `sample` builds the [sample app](../examples/swiftui/README.md), a separate package that depends only on the `Thrush` product, for Mac and iPhone Simulator, and links it for iPhone. `scripts/build-app.sh` fails the build if the sample reaches Thrush any other way: by importing a module no product holds, through `@testable` or `@_spi`, or with a file linked in from outside. CI also builds it for Mac with only Command Line Tools, which have neither a Metal compiler nor the SwiftUI macros, as some apps do.
 

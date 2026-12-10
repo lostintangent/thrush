@@ -49,10 +49,6 @@ private func printable(_ value: Any) -> String {
 struct Integration {
     static func main() async throws {
         let arguments = CommandLine.arguments
-        if arguments.count == 4, arguments[1] == "--workflow", let endpoint = URL(string: arguments[3]) {
-            try await runWorkflow(named: arguments[2], at: endpoint)
-            return
-        }
         if arguments.count == 3, arguments[1] == "--lifecycle", let endpoint = URL(string: arguments[2]) {
             try await Lifecycle(endpoint: endpoint).run()
             try await Reconnect(endpoint: endpoint).run()
@@ -64,7 +60,7 @@ struct Integration {
             return
         }
         guard arguments.count == 2, let endpoint = URL(string: arguments[1]) else {
-            throw Failure("Usage: ThrushIntegration [--lifecycle | --workflow NAME] URL or ThrushIntegration --pty URL TOKEN SCENARIO DIRECTORY")
+            throw Failure("Usage: ThrushIntegration [--lifecycle] URL or ThrushIntegration --pty URL TOKEN SCENARIO DIRECTORY")
         }
 
         let fixture = try Recording.load(named: "first-bytes")
