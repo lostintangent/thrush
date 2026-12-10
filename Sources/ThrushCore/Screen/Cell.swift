@@ -247,7 +247,7 @@ extension Terminal {
 
         // Out of line, so the readers of a row's text share one copy.
         @inline(never)
-        package var trimmedLength: Int {
+        var trimmedLength: Int {
             var end = length
             while end > 0 {
                 let cell = cells[end - 1]

@@ -2,7 +2,7 @@
 /// oldest row in history.
 extension Terminal {
     /// The rows of the logical line that holds row `index`.
-    package func logicalRows(containing index: Int) -> ClosedRange<Int> {
+    func logicalRows(containing index: Int) -> ClosedRange<Int> {
         var first = index, last = index
         while first > 0 && row(atAbsoluteIndex: first).isWrapped { first -= 1 }
         while last + 1 < rowCount && row(atAbsoluteIndex: last + 1).isWrapped { last += 1 }
@@ -13,7 +13,7 @@ extension Terminal {
     /// character that couldn't fit in the last column left that cell unused. Out of line, so its callers share one
     /// copy of its row lookups.
     @inline(never)
-    package func textEnd(in index: Int) -> Int {
+    func textEnd(in index: Int) -> Int {
         let line = row(atAbsoluteIndex: index)
         guard index + 1 < rowCount, row(atAbsoluteIndex: index + 1).isWrapped else { return line.trimmedLength }
         if line.trimmedLength < size.columns && row(atAbsoluteIndex: index + 1)[0].width == 2 { return size.columns - 1 }

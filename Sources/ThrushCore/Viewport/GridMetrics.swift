@@ -49,7 +49,7 @@ package struct GridMetrics: Equatable {
         package let thickness: Float
         package let underline: Float
         package let band: Float
-        package let doubleThickness: Float
+        let doubleThickness: Float
         package let strikethrough: Float
         package let overline: Float
 

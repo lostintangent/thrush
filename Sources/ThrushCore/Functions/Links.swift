@@ -52,7 +52,7 @@ extension Terminal {
     /// opens, so two runs of the same URI stay separate links.
     package struct Links: Sendable {
         /// The URI and id lengths VTE and iTerm2 accept. A longer one opens no link.
-        package static let uriLimit = 2083
+        static let uriLimit = 2083
         static let idLimit = 250
         /// A link that would pass either limit, even after a sweep, prints as plain text.
         static let countLimit = 65_536

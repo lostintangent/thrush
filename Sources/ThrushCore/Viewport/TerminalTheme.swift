@@ -94,7 +94,7 @@ package enum Paint {
     /// Which colors are still the theme's under the program's: bit `i` for ANSI color `i`, then bits 16 and 17 for
     /// the default text and background, each set unless the program set that color. The 240 indexed colors past the
     /// ANSI ones are a standard set, so, like RGB, they're always the program's own.
-    package static func themeColors(under program: Terminal.ProgramColors) -> UInt32 {
+    static func themeColors(under program: Terminal.ProgramColors) -> UInt32 {
         var colors: UInt32 = 0
         for index in 0..<16 where program[.indexed(UInt8(index))] == nil { colors |= 1 << index }
         if program[.foreground] == nil { colors |= 1 << 16 }
@@ -103,7 +103,7 @@ package enum Paint {
     }
 
     /// Whether `token` names one of `themeColors`.
-    package static func isTheme(_ token: UInt32, _ themeColors: UInt32) -> Bool {
+    static func isTheme(_ token: UInt32, _ themeColors: UInt32) -> Bool {
         let bit = token < 16 ? token : token == foreground ? 16 : token == background ? 17 : 32
         return bit < 32 && themeColors >> bit & 1 != 0
     }

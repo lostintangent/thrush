@@ -118,7 +118,7 @@ package enum Effect {
     /// The quad takes the frame's blink opacity, so blinking text fades without building its row again.
     package static let blink: UInt32 = 2
     /// A link's resting mark, at half the strength of the text it marks.
-    package static let linkMark: UInt32 = 4
+    static let linkMark: UInt32 = 4
     /// The wash a pressed link lays over its cells, at 16%.
     package static let press: UInt32 = 8
 }
