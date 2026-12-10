@@ -43,10 +43,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Name the Xcode build
+        id: xcode
+        run: echo "build=$(plutil -extract ProductBuildVersion raw "$DEVELOPER_DIR/../version.plist")" >> "$GITHUB_OUTPUT"
+      # The job builds from the .build folder the latest push to main left with the same Xcode, and the files that
+      # haven't changed since get back the times they had then, so it compiles only what changed. Without a folder it
+      # builds everything, as it would anyway.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: build
+        with:
+          path: .build
+          key: test-${{ steps.xcode.outputs.build }}-${{ github.sha }}
+          restore-keys: test-${{ steps.xcode.outputs.build }}-
+      - name: Give unchanged files their earlier times
+        run: scripts/build-times.py restore
       - name: Build and test
-        run: |
-          swift build
-          swift test
+        run: swift test
       - name: Check the end-to-end runners' retries with stubs
         run: python3 -B Tests/E2E/retries_test.py
       - name: Build the end-to-end test apps and compile the Mac UI tests
@@ -62,6 +74,14 @@ jobs:
           bun-version: canary
       - name: Run the integration tests
         run: scripts/test-integration.sh
+      - name: Note the files' times for the next run
+        if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
+        run: scripts/build-times.py record
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push' && steps.build.outputs.cache-hit != 'true'
+        with:
+          path: .build
+          key: ${{ steps.build.outputs.cache-primary-key }}
 
   # The conformance check and ThrushBench build only ThrushCore and the fixtures, which use only the standard library,
   # so they run on Linux, outside the five macOS runners the account's repos share. Every check ThrushBench makes on
