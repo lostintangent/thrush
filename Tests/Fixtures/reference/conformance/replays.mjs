@@ -234,7 +234,7 @@ function unexplained(thrush, reference, resumed, carried = new Map()) {
 }
 
 /**
- * A checkpoint as what it shows at each place: each field, each row's wrap and cell, and each reply by the
+ * A checkpoint as what it shows at each place: each field, each row's wrap, mark and cell, and each reply by the
  * query it answers, leaving out a place that holds its default. A cell names its link by target, and the id
  * a replay gives a link without one reads as none, so neither link numbers nor replay ids differ. An empty
  * cell holds no link, as in ThrushCore, since it has no text to show one.
@@ -257,10 +257,11 @@ function places({ name, cursor, modes, replies = '', active, normal, links = [],
   for (const [screen, parts] of Object.entries({ active, normal })) {
     for (const [part, lines] of Object.entries(parts ?? {})) {
       if (part === 'history') result.set(`${screen}.history.count`, String(lines.length));
-      lines.forEach(({ wrapped, cells }, index) => {
+      lines.forEach(({ wrapped, mark, cells }, index) => {
         // History lines count back from the newest, so one missing line doesn't shift every other.
         const row = `${screen}.${part}[${part === 'history' ? index - lines.length : index}]`;
         if (wrapped) result.set(`${row}.wrapped`, 'true');
+        if (mark) result.set(`${row}.mark`, mark);
         cells.forEach(([text, width, style], column) => {
           const shown = text ? style : style.replace(/ ?link=\d+/, '');
           if (!text && width === 1 && !shown) return;
@@ -280,10 +281,17 @@ function places({ name, cursor, modes, replies = '', active, normal, links = [],
  * can keep it.
  */
 function carriedFrom(thrush, reference) {
-  const [t, x] = [thrush, reference].map(places);
+  const [t, x] = [cutTo(thrush, reference), reference].map(places);
   return new Map([...new Set([...t.keys(), ...x.keys()])]
-    .filter(place => shows(reference, place) && t.get(place) !== x.get(place))
+    .filter(place => t.get(place) !== x.get(place))
     .map(place => [place, { resumed: t.get(place), live: x.get(place) }]));
+}
+
+/** `checkpoint` with only the parts of each screen `other` shows, so it indexes no history `other` leaves out. */
+function cutTo(checkpoint, other) {
+  const parts = screen => checkpoint[screen]
+    && Object.fromEntries(Object.entries(checkpoint[screen]).filter(([part]) => other[screen]?.[part] !== undefined));
+  return { ...checkpoint, active: parts('active'), normal: parts('normal') };
 }
 
 /**
@@ -291,6 +299,7 @@ function carriedFrom(thrush, reference) {
  * so a later value that only matches by chance is never taken for one the replay carried.
  */
 function keepCarried(carried, resumed, live) {
+  if (!carried.size) return;
   const [r, x] = [resumed, live].map(places);
   for (const [place, { resumed: value, live: before }] of carried) {
     if ((shows(resumed, place) && r.get(place) !== value) || (shows(live, place) && x.get(place) !== before)) carried.delete(place);
