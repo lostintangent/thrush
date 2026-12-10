@@ -417,8 +417,12 @@ private struct MacInputFixture {
 @Test func appKitMenuEndsWithTheAppsOwnItems() throws {
     let host = try MacInputFixture()
     host.view.display(Terminal(size: .init(columns: 20, rows: 4)))
-    host.view.menuItems = { [NSMenuItem(title: "Split Right", action: nil, keyEquivalent: ""),
-                             NSMenuItem(title: "Maximize Split", action: nil, keyEquivalent: "")] }
+    var opens = 0
+    host.view.menuItems = {
+        opens += 1
+        return [NSMenuItem(title: "Split Right", action: nil, keyEquivalent: ""),
+                NSMenuItem(title: opens == 1 ? "Maximize Split" : "Restore Split", action: nil, keyEquivalent: "")]
+    }
     func menu() throws -> NSMenu {
         let cell = host.view.cellRect(row: 0, column: 2)
         let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown,
@@ -428,7 +432,6 @@ private struct MacInputFixture {
         return try #require(host.input.menu(for: event))
     }
     #expect(try menu().items.map(\.title) == ["Copy", "Paste", "Select All", "", "Split Right", "Maximize Split"])
-    host.view.menuItems = { [NSMenuItem(title: "Restore Split", action: nil, keyEquivalent: "")] }
     #expect(try menu().items.last?.title == "Restore Split")
     // VoiceOver offers the same items as custom actions, and only those that act.
     var split = 0
