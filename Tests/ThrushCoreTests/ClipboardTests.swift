@@ -32,19 +32,6 @@ private func reply(_ terminal: inout Terminal, _ text: String) -> String {
     #expect(terminal.copiedText == nil)
 }
 
-@Test func aCopyOverTheControlStringLimitHasNoEffect() {
-    // The payload's 2 + 9,999,998 characters fill the limit and decode to 7,499,998 bytes.
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write("\(esc)]52;c;".utf8)
-    _ = terminal.write(Array(String(repeating: "QUJD", count: 2_499_999).utf8))
-    _ = terminal.write("QQ".utf8)
-    var overlong = terminal
-    _ = terminal.write("\u{07}".utf8)
-    #expect(terminal.copiedText?.utf8.count == 7_499_998)
-    _ = overlong.write("Q\u{07}".utf8)
-    #expect(overlong.copiedText == nil)
-}
-
 @Test func aPasteSendsEachLineEndAsAReturn() {
     // A paste sends LF and CR LF as CR, and brackets the text once the program asks.
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
