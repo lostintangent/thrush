@@ -132,10 +132,10 @@ import UIKit
 
 @MainActor
 @Test func theModifierKeyRaisesAChooserThatArmsOneModifier() throws {
-    let window = UIWindow(frame: .init(x: 0, y: 0, width: 402, height: 874))
+    let window = testWindow(.init(x: 0, y: 0, width: 402, height: 874))
     let host = UIView(frame: window.bounds)
     // The row floats in the keyboard's own window, here lower on the screen than the terminal's.
-    let keyboard = UIWindow(frame: .init(x: 0, y: 100, width: 402, height: 874))
+    let keyboard = testWindow(.init(x: 0, y: 100, width: 402, height: 874))
     let keyRow = KeyRow(host: host, onKey: { _ in }, onHide: {}, onMove: {})
     window.addSubview(host)
     keyboard.addSubview(keyRow)
@@ -220,8 +220,7 @@ import UIKit
 @MainActor
 @Test func aDisplacedPhoneShellKeepsSelectionAndRejectsNewInput() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
-    let window = UIWindow(frame: view.bounds)
-    window.addSubview(view)
+    let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
     var term = Terminal(size: .init(columns: 40, rows: 20))
     _ = term.write("Final output.".utf8)

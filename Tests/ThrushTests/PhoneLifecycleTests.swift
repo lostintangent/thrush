@@ -21,12 +21,7 @@ import UIKit
 
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
     let host = UIHostingController(rootView: TerminalView(client).environment(\.terminalProbe, .init(metalView: metalView)))
-    let window: UIWindow
-    if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
-        window = UIWindow(windowScene: scene)
-    } else {
-        window = UIWindow(frame: metalView.bounds)
-    }
+    let window = testWindow(metalView.bounds)
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
@@ -107,12 +102,7 @@ import UIKit
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
     metalView.prefersNonBlinkingCursor = false
     let host = UIHostingController(rootView: TerminalView(client).environment(\.terminalProbe, .init(metalView: metalView)))
-    let window: UIWindow
-    if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
-        window = UIWindow(windowScene: scene)
-    } else {
-        window = UIWindow(frame: metalView.bounds)
-    }
+    let window = testWindow(metalView.bounds)
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }

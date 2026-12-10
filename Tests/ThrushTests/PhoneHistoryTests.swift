@@ -178,7 +178,7 @@ private final class PannedScrollView: UIScrollView {
 @Test func phoneLinksExplainThemselvesInMenus() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     // UIKit presents an alert or a menu only from a view a view controller holds.
-    let window = UIWindow(frame: view.frame)
+    let window = testWindow(view.frame)
     window.rootViewController = UIViewController()
     window.rootViewController?.view.addSubview(view)
     window.isHidden = false

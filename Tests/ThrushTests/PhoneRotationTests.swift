@@ -20,7 +20,7 @@ private extension CanvasView {
 /// a test shows one.
 @MainActor private struct RotationHost {
     let portrait = CGSize(width: 402, height: 467)
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 860, height: 640))
+    let window = testWindow(CGRect(x: 0, y: 0, width: 860, height: 640))
     let metalView = TerminalMetalView(frame: .zero)
     let canvas: CanvasView
 
@@ -152,7 +152,7 @@ private extension CanvasView {
 
 /// With the keyboard down, rows run on into the home indicator's strip, while Latest stays inside the safe area.
 @MainActor @Test func keyboardDownRowsRunUnderTheHomeIndicator() throws {
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 600))
+    let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 600))
     let root = UIViewController()
     root.additionalSafeAreaInsets.bottom = 34
     window.rootViewController = root
@@ -240,7 +240,7 @@ private extension CanvasView {
     let controller: PhoneCanvasController
 
     init(size: CGSize) {
-        window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        window = testWindow(CGRect(origin: .zero, size: size))
         canvas = CanvasView(metalView: metalView)
         controller = PhoneCanvasController(canvas)
         window.rootViewController = controller

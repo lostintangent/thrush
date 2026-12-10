@@ -14,11 +14,17 @@ import UIKit
     let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
     window.contentView = view
     #else
-    let window = UIWindow(frame: view.frame)
+    let window = testWindow(view.frame)
     window.addSubview(view)
     #endif
     return window
 }
+
+#if os(iOS)
+/// A window for a test's views. The test process isn't an app, so it has no scene to make a window in, and makes one
+/// from a frame, as UIKit deprecates for apps.
+@MainActor func testWindow(_ frame: CGRect) -> UIWindow { UIWindow(frame: frame) }
+#endif
 
 #if os(macOS)
 /// A window that stays uncovered, as a window the window server hasn't yet reported covered does.

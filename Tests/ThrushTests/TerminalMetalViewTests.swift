@@ -199,7 +199,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 /// asking the view to draw.
 @MainActor @Test func aSelectionDrawsInTheNextDisplayPass() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
-    let window = UIWindow(frame: view.frame)
+    let window = testWindow(view.frame)
     window.addSubview(view)
     window.isHidden = false
     defer { window.isHidden = true }
@@ -230,7 +230,7 @@ func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     defer { window.close() }
     view.layoutSubtreeIfNeeded()
     #else
-    let window = UIWindow(frame: view.frame)
+    let window = testWindow(view.frame)
     window.addSubview(view)
     window.isHidden = false
     defer { window.isHidden = true }

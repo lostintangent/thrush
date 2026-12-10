@@ -75,12 +75,7 @@ func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Boo
 }
 
 @MainActor private func mount(_ host: UIViewController) -> UIWindow {
-    let window: UIWindow
-    if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
-        window = UIWindow(windowScene: scene)
-    } else {
-        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-    }
+    let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 874))
     window.rootViewController = host
     window.makeKeyAndVisible()
     return window

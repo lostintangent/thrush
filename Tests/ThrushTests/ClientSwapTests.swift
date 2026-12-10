@@ -51,8 +51,7 @@ import ThrushFixtures
     let root = host
     #else
     let host = UIHostingController(rootView: tab)
-    let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first.map(UIWindow.init(windowScene:))
-        ?? UIWindow(frame: rect)
+    let window = testWindow(rect)
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer { window.isHidden = true }

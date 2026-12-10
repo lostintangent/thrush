@@ -9,14 +9,8 @@ import ThrushCore
 
 @MainActor @Test func outputArrivingDuringDrawSupersedesTheFirstInvalidation() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 320, height: 140))
-    #if os(macOS)
-    let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = view
-    #else
-    let window = UIWindow(frame: view.frame)
-    window.addSubview(view)
-    #endif
-    defer { view.removeFromSuperview() }
+    let window = mountTestView(view)
+    defer { withExtendedLifetime(window) { view.removeFromSuperview() } }
     view.setDrawingVisible(false)
     view.setDrawingVisible(true)
     let mailbox = OutputMailbox()

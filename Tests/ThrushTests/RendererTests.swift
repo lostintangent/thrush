@@ -423,7 +423,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     #else
     let controller = UIViewController()
     controller.additionalSafeAreaInsets.top = 54
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
+    let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 550))
     window.rootViewController = controller
     canvas.frame = controller.view.bounds
     controller.view.addSubview(canvas)
@@ -549,7 +549,7 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
                           backing: .buffered, defer: false)
     window.contentView = canvas
     #else
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
+    let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 550))
     window.addSubview(canvas)
     window.isHidden = false
     defer { window.isHidden = true }
@@ -623,7 +623,7 @@ func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
     let root: PlatformView = host
     #else
     let host = UIHostingController(rootView: terminal)
-    let window = UIWindow(frame: rect)
+    let window = testWindow(rect)
     window.rootViewController = host
     window.isHidden = false
     defer { window.isHidden = true }
