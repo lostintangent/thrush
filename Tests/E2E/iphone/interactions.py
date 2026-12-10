@@ -111,10 +111,12 @@ def main():
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 print(f"Left UIKit's keyboard render log on: {harness.first_line(error)}", file=sys.stderr, flush=True)
             attempt("pinned status bar", phone.pin_status_bar)
-            attempt("keyboard warm-up", phone.warm_keyboard, "dark", "prompt")
             if options.links_only:
+                # The links test hides the keyboard, so it needs only the links screen's first frame.
+                attempt("warm-up", phone.warm_up, "dark", "links", False)
                 attempt("link capture", collect_links, phone, device, endpoint, plan, out, work, attempt)
             else:
+                attempt("keyboard warm-up", phone.warm_up, "dark", "prompt")
                 attempt("gesture capture", collect, phone, device, endpoint, plan, out, work, attempt)
                 attempt("interaction screenshots", check_images, out)
             harness.save_checks(failures=failures)

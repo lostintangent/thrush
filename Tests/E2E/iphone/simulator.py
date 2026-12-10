@@ -305,20 +305,24 @@ class Phone:
             raise RuntimeError("Missing simulator application PID: " + result.stdout)
         return int(match.group(1))
 
-    def warm_keyboard(self, appearance, test="prompt"):
-        # Give the first keyboard attachment its own process before recording, and wait
-        # for a drawn frame. A fresh simulator can take seconds to compile Thrush's
-        # shaders, and a warm-up that quits first can leave the next launch showing
-        # only the canvas until they compile.
-        pid = self.launch(test, appearance, "portrait", "visible")
+    def warm_up(self, appearance, test="prompt", keyboard=True):
+        # Wait for a drawn frame in a process of its own before recording, and with
+        # `keyboard`, for the first keyboard attachment too. A fresh simulator can take
+        # seconds to compile Thrush's shaders, and a warm-up that quits first can leave
+        # the next launch showing only the canvas until they compile.
+        pid = self.launch(test, appearance, "portrait", "visible" if keyboard else "hidden")
         observed = None
         since = time.monotonic()
 
         def ready():
             nonlocal observed, since
             state = self.state()
-            if (state.get("pid") != pid or not state.get("gpuCompleted") or state.get("keyboardHeight", 0) <= 90
-                    or state.get("accessoryHeight", 0) < 44):
+            if state.get("pid") != pid or not state.get("gpuCompleted"):
+                observed = None
+                return False
+            if not keyboard:
+                return state
+            if state.get("keyboardHeight", 0) <= 90 or state.get("accessoryHeight", 0) < 44:
                 observed = None
                 return False
             geometry = (state["keyboardHeight"], state["accessoryHeight"], state["gridFrame"])
@@ -326,10 +330,11 @@ class Phone:
                 observed, since = geometry, time.monotonic()
             return state if time.monotonic() - since >= 0.7 else False
 
-        print("Waiting for the first native keyboard attachment", flush=True)
+        awaited = "the warm-up keyboard, accessory and first frame" if keyboard else "the warm-up's first frame"
+        print(f"Waiting for {awaited}", flush=True)
         try:
-            state = harness.wait("the warm-up keyboard, accessory and first frame", ready, 100)
-            save(self.out / "keyboard-warmup.json", state)
+            state = harness.wait(awaited, ready, 100)
+            save(self.out / "warmup.json", state)
         finally:
             try:
                 sim("terminate", self.device, APP_ID, timeout=45, check=False)
@@ -480,7 +485,7 @@ def prepare_workflow_phone(device, app, output):
     warmup.mkdir()
     with mock_server(warmup) as endpoint, tempfile.TemporaryDirectory(dir=warmup) as scratch:
         phone = Phone(device, endpoint, app, warmup, Path(scratch))
-        phone.warm_keyboard(None)
+        phone.warm_up(None)
         return phone.state_path.parent
 
 
@@ -513,7 +518,7 @@ def main():
             phone = Phone(device, endpoint, app, out, Path(work))
             phone.pin_status_bar()
             if not args.layout_only and args.keyboard == "visible":
-                phone.warm_keyboard(args.appearance)
+                phone.warm_up(args.appearance)
             phone.capture_named(args.test, args)
         except Exception:
             if phone:
