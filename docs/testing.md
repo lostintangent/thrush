@@ -28,7 +28,7 @@ CI and the WebAssembly package workflow also run when dispatched, such as `gh wo
 - `ThrushTests` covers how the native client carries out those actions over real sockets and an app's own PTY, the Metal renderer and the AppKit view.
 - `ThrushServerTests` covers what `TerminalServer` decides without a shell, such as the environment a login shell starts from. The pty integration proves the rest against real shells.
 
-`scripts/test-ios.sh` runs the UIKit and Metal tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. It builds the package sources, shader and recordings in an isolated test scheme and keeps the Xcode result under `.build/ios/$udid/Logs/Test`.
+`scripts/test-ios.sh` runs the UIKit and Metal tests on an iOS 27.2 simulator, the one whose UDID you pass or an iPhone Duo named "Thrush tests" that it creates when needed. SwiftPM builds the package sources, shader and recordings into a test bundle under `.build/ios`, the phone boots, and the simulator's own `xctest` runs the bundle. There's no xcodebuild, which waits minutes to start on a fresh hosted Mac.
 
 `scripts/sync-conformance.sh` checks that the conformance cases still match what the reference produces and that a terminal resumed from Thrush's replay, in ThrushCore and in the reference, shows what the live terminal shows. `swift test` runs the conformance tests. After a change to the reference or the recordings, `--write` regenerates them. It needs the reference installed once with `bun install --cwd Tests/Fixtures/reference --frozen-lockfile`.
 

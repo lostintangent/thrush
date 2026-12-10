@@ -1,6 +1,8 @@
 #!/bin/bash
 # Runs the UIKit and Metal tests on an iPhone simulator. Without a UDID, it uses the
 # iPhone Duo named "Thrush tests" on the newest iOS 27 runtime, and creates and boots it when needed.
+# SwiftPM builds the tests and the simulator's own xctest runs them. On a fresh hosted Mac, xcodebuild and
+# xcrun's lookup of the simulator's SDK both wait minutes while a phone boots, so the phone boots last.
 #   scripts/test-ios.sh [SIMULATOR-UDID]
 set -euo pipefail
 source "$(dirname "$0")/heavy-lock.sh"
@@ -18,7 +20,6 @@ runtime = max(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))))[
 devices = [d["udid"] for d in listing["devices"].get(runtime, []) if d["name"] == "Thrush tests" and d["isAvailable"]]
 print(runtime, devices[0] if devices else "")')
         if [[ -z "$udid" ]]; then udid=$(xcrun simctl create "Thrush tests" "iPhone Duo" "$runtime"); fi
-        xcrun simctl bootstatus "$udid" -b >/dev/null
         ;;
     1)
         [[ $1 =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || { echo "$usage" >&2; exit 2; }
@@ -27,13 +28,14 @@ print(runtime, devices[0] if devices else "")')
     *) echo "$usage" >&2; exit 2 ;;
 esac
 
-package=$(mktemp -d "${TMPDIR:-/tmp}/thrush-test-ios.XXXXXX")
-trap 'rm -rf "$package"' EXIT
+# The package's Mac-only executables don't build for iPhone, so these tests build in a package of
+# the same sources and fixtures with only the targets they need, kept in one place so a run builds
+# only what changed since the last.
+package="$root/.build/ios/package"
+rm -rf "$package"
+mkdir -p "$package"
 ln -s "$root/Sources" "$package/Sources"
 ln -s "$root/Tests" "$package/Tests"
-
-# Xcode's package-wide scheme includes the Mac-only benchmark executable. Use the
-# same sources and fixtures with only the targets needed by these tests.
 cat > "$package/Package.swift" <<'SWIFT'
 // swift-tools-version: 6.4
 import PackageDescription
@@ -54,8 +56,14 @@ let package = Package(
 )
 SWIFT
 
-cd "$package"
-xcodebuild -scheme ThrushVerification \
-    -destination "platform=iOS Simulator,id=$udid" \
-    -derivedDataPath "$root/.build/ios/$udid" \
-    -parallel-testing-enabled NO test
+platform=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
+frameworks="$platform/Developer/Library/Frameworks" libraries="$platform/Developer/usr/lib"
+build=(swift build --package-path "$package" --scratch-path "$root/.build/ios/build"
+    --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" --triple "$(uname -m)-apple-ios27.2-simulator"
+    -Xswiftc -F -Xswiftc "$frameworks" -Xswiftc -I -Xswiftc "$libraries"
+    -Xlinker -F -Xlinker "$frameworks" -Xlinker -L -Xlinker "$libraries")
+"${build[@]}" --build-tests
+tests="$("${build[@]}" --show-bin-path)/ThrushTests.xctest"
+xcrun simctl bootstatus "$udid" -b >/dev/null
+SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$frameworks" SIMCTL_CHILD_DYLD_LIBRARY_PATH="$libraries" \
+    xcrun simctl spawn "$udid" "$platform/Developer/Library/Xcode/Agents/xctest" "$tests"
