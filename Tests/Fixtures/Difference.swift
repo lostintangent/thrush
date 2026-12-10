@@ -29,8 +29,13 @@ extension Checkpoint {
         if let error = reference.error { compare("error", error, "none") }
         compare("size", "\(reference.size[0])×\(reference.size[1])", "\(size[0])×\(size[1])")
         compare("buffer", reference.buffer, buffer)
-        for (name, expected, actual) in fields(reference.cursor, cursor) { compare("cursor.\(name)", expected, actual) }
-        for (name, expected, actual) in fields(reference.modes, modes) { compare("modes.\(name)", expected, actual) }
+        // Reflecting each field is slow, so only a difference is formatted.
+        if reference.cursor != cursor {
+            for (name, expected, actual) in fields(reference.cursor, cursor) { compare("cursor.\(name)", expected, actual) }
+        }
+        if reference.modes != modes {
+            for (name, expected, actual) in fields(reference.modes, modes) { compare("modes.\(name)", expected, actual) }
+        }
         compare("title", reference.title.debugDescription, title.debugDescription)
         let expectedReplies = reference.replies ?? "", actualReplies = replies ?? ""
         if !expectedReplies.unicodeScalars.elementsEqual(actualReplies.unicodeScalars) {
