@@ -164,9 +164,10 @@ extension Viewport {
 
     /// What each row of `drawn`, which starts at row `first` of the content, shows of the links its cells' styles
     /// don't name: the URLs found in its text, and the engaged link's columns. Unless `marked`, its other links
-    /// show nothing.
+    /// show nothing, so it holds only the engaged link's columns and looks for URLs only while one is engaged.
     private mutating func links(in drawn: [Terminal.Row], from first: Int, marked: Bool) -> [RowLinks] {
         var links = Array(repeating: RowLinks(restingMark: marked ? .resting : .none), count: drawn.count)
+        guard marked || engagedLink != nil else { return links }
         let found: [LinkFinder.Found]
         // The rows held around the shown ones read on from the same lines, so the shown rows' links keep
         // their numbers.
@@ -180,7 +181,7 @@ extension Viewport {
             for run in link.runs {
                 let row = run.row + start - first
                 guard links.indices.contains(row) else { continue }
-                links[row].found.append(run.columns)
+                if marked { links[row].found.append(run.columns) }
                 if link.number == engagedLink?.number { links[row].engaged.append(run.columns) }
             }
         }

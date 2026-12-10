@@ -23,7 +23,7 @@ package struct LocalAddresses {
         guard terminal.generation != generation else { return }
         generation = terminal.generation
         let top = terminal.rowCount - terminal.size.rows
-        let rows = (0..<terminal.size.rows).map { terminal.row(atAbsoluteIndex: top + $0) }
+        let rows = terminal.rows
         let read = newestRow
         newestRow = max(read, rows.lazy.map { $0.generation }.max() ?? 0)
         guard newestRow > read else { return }

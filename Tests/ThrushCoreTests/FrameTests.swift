@@ -554,10 +554,15 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     let canvas = metrics.canvas(for: snapshot.size)
     viewport.layout(height: canvas.height, metrics: metrics, inset: 0)
     viewport.display(snapshot)
-    func draw() -> [String] {
+    func draw(marksLinks: Bool = true) -> [String] {
         viewport.rows.reset()
-        return pictured(viewport.frame(width: canvas.width, height: canvas.height, theme: .dark))
+        let frame = viewport.frame(width: canvas.width, height: canvas.height, theme: .dark, marksLinks: marksLinks)
+        return pictured(frame)
     }
+    // Where a pointer finds links, none shows until the reader engages one, so the frame doesn't look for URLs.
+    let unmarked = RowLinks(restingMark: .none)
+    #expect(draw(marksLinks: false) == expected(snapshot, links: [unmarked, unmarked]))
+    #expect(viewport.found == nil)
     let found = viewport.foundLinks
     #expect(found.map(\.link.uri) == ["https://a.io/x"])
     #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18]), RowLinks()]))
@@ -569,6 +574,9 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     viewport.engagedLink = .init(number: snapshot.rows[1][0].style.link, pressed: false, lifted: true)
     #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18]),
                                                  RowLinks(engaged: [0..<4], engagedMark: .lifted)]))
+    viewport.engagedLink = .init(number: found[0].number, pressed: false)
+    #expect(draw(marksLinks: false) == expected(snapshot, links: [RowLinks(engaged: [4..<18], restingMark: .none),
+                                                                 unmarked]))
 }
 
 @Test func rowsHeldAroundTheViewportShowTheirURLsAndKeepTheSelectionOnItsText() throws {
