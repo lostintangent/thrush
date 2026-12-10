@@ -34,11 +34,11 @@ on:
   # Checks a branch again without a push, as when counting whether its checks pass run after run.
   workflow_dispatch:
 
-# Every push to main runs to completion, and a newer push waits rather than cancelling it. A newer pull request push
-# supersedes the running check, and a newer dispatch on the same ref the running dispatch.
+# A newer push to main cancels the run still checking an older one, since the newer run checks every commit the older
+# would, and a newer pull request push or dispatch on the same ref does the same. A release's run always finishes.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 permissions:
   contents: read
