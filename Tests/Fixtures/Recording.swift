@@ -100,7 +100,6 @@ package struct Recording: Sendable {
     package struct Lifecycle: Decodable, Sendable {
         package enum Kind: String, Decodable, Sendable { case detach, ready }
         package let type: Kind
-        package let id: String
         package let resumed: Bool?
     }
 
