@@ -146,7 +146,7 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
                 onCommandEnd: (status) => window.commands.push(status ?? "none"),
             });
             const element = document.getElementById("first")!;
-            window.view = new window.TerminalView({ element, client: window.client, blinksCursor: false });
+            window.view = new window.TerminalView({ element, client: window.client, cursorBlinks: false });
         }, id);
         await tab.click("#first");
         return tab;

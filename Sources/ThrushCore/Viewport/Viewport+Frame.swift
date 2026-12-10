@@ -131,7 +131,7 @@ extension Viewport {
     /// its blinks over.
     package mutating func frame(width: Int, height: Int, theme: TerminalTheme, accent: Terminal.RGB? = nil,
                                 marksLinks: Bool = true, showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
-                                blinksCursor: Bool = false, cursorShape: Terminal.CursorShape = .block,
+                                cursorBlinks: Bool = false, cursorShape: Terminal.CursorShape = .block,
                                 reducesMotion: Bool = false) -> Frame? {
         guard let box, let metrics else {
             rows.stopBlinking()
@@ -144,7 +144,7 @@ extension Viewport {
                                links: links(in: drawn, from: first, marked: marksLinks), matches: matches,
                                currentMatch: currentMatch.map { matches[$0] }, hovered: hoveredCommand,
                                landed: landedCommand, accent: accent,
-                               showsCursor: showsCursor, focused: focused, at: time, blinksCursor: blinksCursor,
+                               showsCursor: showsCursor, focused: focused, at: time, cursorBlinks: cursorBlinks,
                                cursorShape: cursorShape, reducesMotion: reducesMotion)
         // A bar that has faded out is gone.
         if !rows.isLanding { landedCommand = nil }

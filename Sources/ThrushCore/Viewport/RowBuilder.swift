@@ -201,7 +201,7 @@ package struct RowBuilder {
     ///
     /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
     /// how far a copy's glow, find's pop, erased text's fade and the command bars' fades have played. When the view
-    /// `reducesMotion`, blinking text holds still and the pop doesn't play. With `blinksCursor`, a focused cursor
+    /// `reducesMotion`, blinking text holds still and the pop doesn't play. With `cursorBlinks`, a focused cursor
     /// blinks unless the program chose a steady one. The cursor takes `cursorShape` until the program chooses its own.
     ///
     /// Out of line, so the viewport's frame, which only gathers what this takes, folds into the view that asks for it,
@@ -213,7 +213,7 @@ package struct RowBuilder {
                                 links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
                                 hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
                                 accent: Terminal.RGB? = nil, showsCursor: Bool = true, focused: Bool = true,
-                                at time: Double = 0, blinksCursor: Bool = false,
+                                at time: Double = 0, cursorBlinks: Bool = false,
                                 cursorShape: Terminal.CursorShape = .block,
                                 reducesMotion: Bool = false) -> Viewport.Frame {
         if self.metrics != metrics {
@@ -329,7 +329,7 @@ package struct RowBuilder {
         var x = min(terminal.cursorColumn, columns - 1)
         let drawsCursor = showsCursor && terminal.modes.cursorVisible && drawn.contains(cursorRow)
             && x >= 0 && x < count
-        let blinking = drawsCursor && blinksCursor && focused && terminal.modes.cursorBlinkOverride != false
+        let blinking = drawsCursor && cursorBlinks && focused && terminal.modes.cursorBlinkOverride != false
         let shape = terminal.modes.cursorShape ?? cursorShape
         // The cursor has its own quads, so its blink builds no row.
         let hidden = cursorBlink.hides(blinking ? SIMD2(terminal.cursorColumn, cursorRow) : nil, at: time)

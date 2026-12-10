@@ -72,8 +72,8 @@ package final class TerminalMetalView: PlatformView {
     /// Increase Contrast. The view follows those settings, and a test sets it so the machine's don't reach it.
     package var drawsOpaque = false { didSet { if drawsOpaque != oldValue { resolveTheme() } } }
     /// Whether the cursor blinks while the view takes typing. ``TerminalView`` turns it on unless the app turns it off.
-    var blinksCursor = false {
-        didSet { if blinksCursor != oldValue { invalidateFrame() } }
+    var cursorBlinks = false {
+        didSet { if cursorBlinks != oldValue { invalidateFrame() } }
     }
     /// The cursor's shape until the program asks for its own. ``TerminalView`` sets the app's.
     var cursorShape = Terminal.CursorShape.block {
@@ -1258,7 +1258,7 @@ package final class TerminalMetalView: PlatformView {
                                            marksLinks: Self.marksLinks,
                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                            focused: drawsFocused, at: framePacer.frameTime,
-                                           blinksCursor: blinksCursor && !prefersNonBlinkingCursor,
+                                           cursorBlinks: cursorBlinks && !prefersNonBlinkingCursor,
                                            cursorShape: cursorShape, reducesMotion: reducesMotion)
         do {
             let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics,

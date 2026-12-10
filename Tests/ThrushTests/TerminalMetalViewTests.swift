@@ -97,7 +97,7 @@ func aReopenedWindowDrawsScrollsAndBlinks() async throws {
     var terminal = Terminal(size: grid)
     for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i)\r\n".utf8) }
     view.display(terminal)
-    view.blinksCursor = true
+    view.cursorBlinks = true
     try await waitForFrame(of: view, "The first output")
 
     window.close()

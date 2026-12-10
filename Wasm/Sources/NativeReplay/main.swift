@@ -57,7 +57,7 @@ nonisolated(unsafe) var clock = 0.0
 func draw(_ terminal: Int, focused: Bool = true) -> [UInt32] {
     clock += 0.1
     return record(frame(handle: terminal, marksLinks: true, showsCursor: true, focused: focused, time: clock,
-                       blinksCursor: true, cursorShape: 0, reducesMotion: false, accent: -1), words: true)
+                       cursorBlinks: true, cursorShape: 0, reducesMotion: false, accent: -1), words: true)
 }
 
 /// Keys that type no character, as `thrush_key` counts them, and the keys of chords by what they type alone and with

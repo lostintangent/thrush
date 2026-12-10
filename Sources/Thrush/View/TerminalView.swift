@@ -15,7 +15,7 @@ import ThrushCore
     private let theme: TerminalTheme?
     private let fontFamily: String?
     private let fontSize: CGFloat?
-    private let blinksCursor: Bool
+    private let cursorBlinks: Bool
     private let cursorShape: Terminal.CursorShape
     private let confirmPaste: (@MainActor (String) async -> Bool)?
     #if os(iOS)
@@ -37,7 +37,7 @@ import ThrushCore
     ///     monospaced font, which a family that isn't installed falls back to as well.
     ///   - fontSize: A size in points, from 6 through 96. The default is 13, and on iPhone it follows Dynamic Type
     ///     up to the largest standard size.
-    ///   - blinksCursor: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
+    ///   - cursorBlinks: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
     ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
     ///     or the system's Prefer Non-Blinking Cursor setting is on.
     ///   - cursorShape: The cursor's shape until the program asks for its own, such as a bar while an editor inserts.
@@ -47,7 +47,7 @@ import ThrushCore
     ///     whether to paste it. An answer that comes back after the view shows another client, or its shell is
     ///     replaced, is discarded. The default pastes everything straight away.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, cursorBlinks: Bool = true,
                 cursorShape: Terminal.CursorShape = .block,
                 confirmPaste: (@MainActor (String) async -> Bool)? = nil) {
         self.client = client
@@ -55,7 +55,7 @@ import ThrushCore
         self.theme = theme
         self.fontFamily = fontFamily
         self.fontSize = fontSize
-        self.blinksCursor = blinksCursor
+        self.cursorBlinks = cursorBlinks
         self.cursorShape = cursorShape
         self.confirmPaste = confirmPaste
     }
@@ -64,11 +64,11 @@ import ThrushCore
     /// Creates a terminal view that shows or hides the key row of Esc, Ctrl, Tab and arrow keys
     /// above the iPhone software keyboard. The row is shown by default.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, cursorBlinks: Bool = true,
                 cursorShape: Terminal.CursorShape = .block,
                 confirmPaste: (@MainActor (String) async -> Bool)? = nil, showsKeyRow: Bool) {
         self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
-                  blinksCursor: blinksCursor, cursorShape: cursorShape, confirmPaste: confirmPaste)
+                  cursorBlinks: cursorBlinks, cursorShape: cursorShape, confirmPaste: confirmPaste)
         self.showsKeyRow = showsKeyRow
     }
     #else
@@ -81,12 +81,12 @@ import ThrushCore
     ///   - menuItems: Items for the terminal's menu, which it adds after a separator below Select All, and offers to
     ///     VoiceOver as custom actions. The view asks each time, so a title can follow the app's state.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontFamily: String? = nil, fontSize: CGFloat? = nil, blinksCursor: Bool = true,
+                fontFamily: String? = nil, fontSize: CGFloat? = nil, cursorBlinks: Bool = true,
                 cursorShape: Terminal.CursorShape = .block,
                 confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys,
                 menuItems: (@MainActor () -> [NSMenuItem])? = nil) {
         self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
-                  blinksCursor: blinksCursor, cursorShape: cursorShape, confirmPaste: confirmPaste)
+                  cursorBlinks: cursorBlinks, cursorShape: cursorShape, confirmPaste: confirmPaste)
         self.optionAsMeta = optionAsMeta
         self.menuItems = menuItems
     }
@@ -259,7 +259,7 @@ import ThrushCore
             if metalView.theme != next.theme { canvas.changeTheme(fading: fades) { metalView.theme = next.theme } }
             if metalView.fontFamily != next.fontFamily { metalView.fontFamily = next.fontFamily }
             if metalView.fontSize != next.fontSize { metalView.fontSize = next.fontSize }
-            metalView.blinksCursor = next.blinksCursor
+            metalView.cursorBlinks = next.cursorBlinks
             metalView.cursorShape = next.cursorShape
             #if os(iOS)
             metalView.showsKeyRow = next.showsKeyRow

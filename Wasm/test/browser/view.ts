@@ -99,7 +99,7 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
                 client,
                 onLink: (url, event) => window.opens.push(`${event.metaKey ? "⌘" : "middle"} ${url}`),
                 onMatches: (count, current) => record.told.push(["matches", count, current]),
-                blinksCursor: false,
+                cursorBlinks: false,
             });
             window.views.main = { view, ...record };
         });

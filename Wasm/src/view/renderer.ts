@@ -269,7 +269,7 @@ export class Renderer {
 
     /**
      * Takes the terminal's latest output and draws it at `time`, in seconds on the clock the page draws by. Unless
-     * `focused`, a block cursor outlines its cell. With `blinksCursor`, a focused cursor blinks unless the program
+     * `focused`, a block cursor outlines its cell. With `cursorBlinks`, a focused cursor blinks unless the program
      * chose a steady one, and unless the page `reducesMotion`, blinking text fades and find's current match grows as
      * it becomes current. Unless `showsCursor`, as while a spinner covers it, the cursor doesn't draw. Unless
      * `marksLinks`, as where a pointer finds them, a link shows nothing until it's engaged. The bar where a jump lands
@@ -280,7 +280,7 @@ export class Renderer {
     draw(
         focused = true,
         time = 0,
-        blinksCursor = false,
+        cursorBlinks = false,
         reducesMotion = false,
         showsCursor = true,
         marksLinks = true,
@@ -308,7 +308,7 @@ export class Renderer {
             showsCursor ? 1 : 0,
             focused ? 1 : 0,
             time,
-            blinksCursor ? 1 : 0,
+            cursorBlinks ? 1 : 0,
             cursorShape,
             reducesMotion ? 1 : 0,
             accent,
@@ -421,7 +421,7 @@ export class Renderer {
             // over can't hold one frame's glyphs. A page that can't grow draws what fits, so this tries a few times
             // at most.
             atlas.clear(fresh || atlas.dimension < 2048);
-            return this.draw(focused, time, blinksCursor, reducesMotion, showsCursor, marksLinks, accent, cursorShape);
+            return this.draw(focused, time, cursorBlinks, reducesMotion, showsCursor, marksLinks, accent, cursorShape);
         }
 
         const { width, height } = this.canvas;

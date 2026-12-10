@@ -54,7 +54,7 @@ TerminalView(
     theme: .dark,                   // nil follows the system appearance
     fontFamily: "Menlo",            // the system's monospaced font by default
     fontSize: 15,                   // nil is 13 pt, following Dynamic Type on iPhone
-    blinksCursor: false,            // keeps the cursor solid while it takes typing
+    cursorBlinks: false,            // keeps the cursor solid while it takes typing
     cursorShape: .bar,              // until the program asks for its own. A block by default
     confirmPaste: askBeforePasting, // nil pastes without asking
     showsKeyRow: false              // iPhone only. The row is shown by default
@@ -163,7 +163,7 @@ const view = new TerminalView({
     fontFamily: "Menlo",            // the system's monospaced font by default
     fontSize: 15,                   // 13 px by default
     lineHeight: 1,                  // rows as tight as the font allows. 18/14 of the size by default
-    blinksCursor: false,            // keeps the cursor solid while it takes typing
+    cursorBlinks: false,            // keeps the cursor solid while it takes typing
     cursorShape: "bar",             // until the program asks for its own. A block by default
     showsKeyRow: false,             // touch screens only. The row is shown by default
 });

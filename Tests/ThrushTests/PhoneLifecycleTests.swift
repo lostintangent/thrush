@@ -121,7 +121,7 @@ import UIKit
     let canvas = try #require(metalView.superview?.superview as? CanvasView)
     canvas.sceneLifecycleChanged(UIScene.didActivateNotification)
     try await waitFor("the live shell") { metalView.acceptsTerminalInput }
-    #expect(metalView.blinksCursor && !metalView.drawsFocused)
+    #expect(metalView.cursorBlinks && !metalView.drawsFocused)
 
     try #require(metalView.focusInput())
     try await waitFor("the focused cursor") { metalView.drawsFocused }

@@ -68,7 +68,7 @@ private final class OffscreenTerminal {
               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
               hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
               accent: Terminal.RGB? = nil,
-              showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, blinksCursor: Bool = false,
+              showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, cursorBlinks: Bool = false,
               reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil,
               drawable: (width: Int, height: Int)? = nil) throws -> Pixels {
         view.theme = theme
@@ -84,7 +84,7 @@ private final class OffscreenTerminal {
                       selection: selection, links: links, matches: matches, currentMatch: currentMatch,
                       hovered: hovered, landed: landed, accent: accent,
                       showsCursor: showsCursor, focused: focused, at: time,
-                      blinksCursor: blinksCursor, reducesMotion: reducesMotion)
+                      cursorBlinks: cursorBlinks, reducesMotion: reducesMotion)
         }
         let (width, height) = drawable ?? (width, height)
         return try render(frame, metrics: metrics, width: width, height: height, background: background)
@@ -1051,18 +1051,18 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     _ = terminal.write(("HH" + escape + "1;1H").utf8)
     let snapshot = terminal.snapshot()
     let bare = try host.draw(snapshot, theme: .dark, showsCursor: false)
-    let shown = try host.draw(snapshot, theme: .dark, at: 0, blinksCursor: true)
+    let shown = try host.draw(snapshot, theme: .dark, at: 0, cursorBlinks: true)
     #expect(shown.colors(in: 0..<1).contains(0xfd9a01))
 
-    let hidden = try host.draw(snapshot, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
+    let hidden = try host.draw(snapshot, theme: .dark, at: CursorBlink.interval, cursorBlinks: true)
     #expect(hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<2) == bare.colors(in: 0..<2))
     // A blank frame, as after a reset, starts the blink over.
-    _ = try host.draw(nil, theme: .dark, at: CursorBlink.interval, blinksCursor: true)
-    #expect(try host.draw(snapshot, theme: .dark, at: CursorBlink.interval + 0.1, blinksCursor: true)
+    _ = try host.draw(nil, theme: .dark, at: CursorBlink.interval, cursorBlinks: true)
+    #expect(try host.draw(snapshot, theme: .dark, at: CursorBlink.interval + 0.1, cursorBlinks: true)
         .colors(in: 0..<1).contains(0xfd9a01))
     // An unfocused view holds its outline steady.
-    let outline = try host.draw(snapshot, theme: .dark, focused: false, at: CursorBlink.interval, blinksCursor: true)
+    let outline = try host.draw(snapshot, theme: .dark, focused: false, at: CursorBlink.interval, cursorBlinks: true)
     #expect(outline.colors(in: 0..<1).contains(0xfd9a01))
 
     _ = terminal.write((escape + "?25l").utf8)

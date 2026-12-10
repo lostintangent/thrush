@@ -7,11 +7,11 @@ private let escape = "\u{1b}["
 
 private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: GridMetrics = metrics,
                   theme: TerminalTheme = .dark, selection: Selection? = nil, focused: Bool = true, at time: Double = 0,
-                  blinksCursor: Bool = false, cursorShape: Terminal.CursorShape = .block,
+                  cursorBlinks: Bool = false, cursorShape: Terminal.CursorShape = .block,
                   reducesMotion: Bool = false) -> Viewport.Frame {
     let canvas = metrics.canvas(for: terminal.size)
     return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
-                        selection: selection, focused: focused, at: time, blinksCursor: blinksCursor,
+                        selection: selection, focused: focused, at: time, cursorBlinks: cursorBlinks,
                         cursorShape: cursorShape, reducesMotion: reducesMotion)
 }
 
@@ -369,7 +369,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 @Test func aFocusedCursorBlinksEachHalfSecondAndShowsWhenItMovesOrAKeyGoesToTheProgram() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     var builder = RowBuilder()
-    func frame(at time: Double) -> Viewport.Frame { draw(&builder, terminal, at: time, blinksCursor: true) }
+    func frame(at time: Double) -> Viewport.Frame { draw(&builder, terminal, at: time, cursorBlinks: true) }
     let start = 1_000.25, interval = CursorBlink.interval
     let first = frame(at: start)
     #expect(first.cursor != nil && first.nextFrame == start + interval)
@@ -418,15 +418,15 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
 
 @Test func onlyAFocusedCursorThatTheProgramLeftBlinkingBlinks() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    func blinks(focused: Bool = true, blinksCursor: Bool = true) -> Bool {
+    func blinks(focused: Bool = true, cursorBlinks: Bool = true) -> Bool {
         var builder = RowBuilder()
-        let first = draw(&builder, terminal, focused: focused, at: 0, blinksCursor: blinksCursor)
-        let later = draw(&builder, terminal, focused: focused, at: CursorBlink.interval, blinksCursor: blinksCursor)
+        let first = draw(&builder, terminal, focused: focused, at: 0, cursorBlinks: cursorBlinks)
+        let later = draw(&builder, terminal, focused: focused, at: CursorBlink.interval, cursorBlinks: cursorBlinks)
         #expect(first.cursor != nil)
         #expect((first.nextFrame != nil) == (later.cursor == nil))
         return later.cursor == nil
     }
-    #expect(blinks() && !blinks(blinksCursor: false))
+    #expect(blinks() && !blinks(cursorBlinks: false))
     // An unfocused view outlines the cursor and holds it steady.
     #expect(!blinks(focused: false))
     // Only a steady DECSCUSR style holds it, and turning off DECSET 12 leaves the view's choice.
@@ -437,7 +437,7 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     // A cursor the program hides doesn't blink either.
     _ = terminal.write((escape + "?25l").utf8)
     var builder = RowBuilder()
-    _ = draw(&builder, terminal, at: 0, blinksCursor: true)
+    _ = draw(&builder, terminal, at: 0, cursorBlinks: true)
     #expect(builder.nextFrame(after: 0) == nil)
 }
 

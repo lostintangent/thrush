@@ -26,7 +26,7 @@ start((echo) => {
             for (const write of waiting.splice(0)) write();
         },
     });
-    const view = new TerminalView({ element, client, fontFamily: "Menlo", fontSize: 13, blinksCursor: false });
+    const view = new TerminalView({ element, client, fontFamily: "Menlo", fontSize: 13, cursorBlinks: false });
     // Half a cell to spare: 200.5 of the font's digits across and 60.5 rows down, each row a whole number of device
     // pixels, inside the view's padding of 12 px at the sides and 10 at the top and bottom.
     const row = Math.round(view.fontSize * view.lineHeight * devicePixelRatio) / devicePixelRatio;

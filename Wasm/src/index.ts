@@ -181,7 +181,7 @@ export interface TerminalViewOptions {
      */
     lineHeight?: number;
     /** Whether the cursor blinks while the view has focus, unless the program asks for a steady one. It does by default. */
-    blinksCursor?: boolean;
+    cursorBlinks?: boolean;
     /**
      * The cursor's shape until the program asks for its own, such as a bar while an editor inserts, and a block by
      * default. A program that asks for the default, as many do as they exit, gets this one back.
@@ -862,7 +862,7 @@ export class TerminalView {
         const place = this.#renderer.draw(
             this.#focused,
             time,
-            this.#options.blinksCursor ?? true,
+            this.#options.cursorBlinks ?? true,
             reducedMotion.matches,
             !this.#spinner,
             !this.#mouse,
