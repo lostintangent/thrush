@@ -579,6 +579,23 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
                                                                  unmarked]))
 }
 
+@Test func engagingAndReleasingAURLWhereAPointerFindsItRebuildsOnlyItsRow() {
+    var terminal = Terminal(size: .init(columns: 16, rows: 2))
+    _ = terminal.write("https://a.io/0\r\nhttps://b.io/1".utf8)
+    var viewport = Viewport()
+    let canvas = metrics.canvas(for: terminal.size)
+    viewport.layout(height: canvas.height, metrics: metrics, inset: 0)
+    viewport.display(terminal.snapshot())
+    func built() -> Int? {
+        viewport.frame(width: canvas.width, height: canvas.height, theme: .dark, marksLinks: false)?.rowsBuilt
+    }
+    #expect(built() == 2)
+    viewport.engagedLink = .init(number: viewport.foundLinks[0].number, pressed: false)
+    #expect(built() == 1)
+    viewport.engagedLink = nil
+    #expect(built() == 1)
+}
+
 @Test func rowsHeldAroundTheViewportShowTheirURLsAndKeepTheSelectionOnItsText() throws {
     var terminal = Terminal(size: .init(columns: 16, rows: 2))
     _ = terminal.write("zero\r\nhttps://a.io/0\r\nplain\r\nhttps://b.io/2\r\nlast\r\n$ ".utf8)
