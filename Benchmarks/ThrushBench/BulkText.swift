@@ -1,4 +1,3 @@
-import CryptoKit
 import Dispatch
 import Foundation
 import ThrushCore
@@ -37,7 +36,7 @@ struct BulkText: Encodable {
         let chunks = stride(from: 0, to: bytes.count, by: chunkSize).map {
             Array(bytes[$0..<min(bytes.count, $0 + chunkSize)])
         }
-        let digest = SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined()
+        let digest = Data(bytes).sha256
         let measured = 5
         // Each pass on the first three grids starts a new terminal, which fills its history as it goes. The wide pair
         // keeps one terminal whose warmup fills its history, so every measured pass writes over a full one, and the

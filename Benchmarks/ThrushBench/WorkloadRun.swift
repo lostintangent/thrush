@@ -1,7 +1,6 @@
-import CryptoKit
-import Darwin
 import Foundation
 import ThrushCore
+import ThrushFixtures
 
 /// Feeds one comparison workload to ThrushCore and prints pass times, the final screen and its replay's SHA-256
 /// as one JSON line.
@@ -56,22 +55,26 @@ struct WorkloadRun: Encodable {
         for _ in 0..<passes {
             terminal = Terminal(size: size, historyLimit: history)
             let allocated = allocations?()
-            let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+            let start = DispatchTime.now().uptimeNanoseconds
             feed(&terminal)
-            let wall = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start
+            let wall = DispatchTime.now().uptimeNanoseconds - start
             let made = allocations.map { $0() - allocated! }
             measured.append(Pass(wall: wall, allocations: made))
         }
         let state = State(cursor: [terminal.cursorRow, terminal.cursorColumn], history: terminal.history.count,
                           alternate: terminal.isAlternate, rows: terminal.rows.map(\.text))
-        let replay = SHA256.hash(data: Data(terminal.replay())).map { String(format: "%02x", $0) }.joined()
+        let replay = Data(terminal.replay()).sha256
         let json = try JSONEncoder().encode(WorkloadRun(passes: measured, state: state, replay: replay))
         FileHandle.standardOutput.write(json + Data([0x0A]))
     }
 
-    /// Finds the counter exported by the comparison's allocation library, when it is inserted.
+    /// Finds the counter exported by the comparison's allocation library, when it is inserted on the Mac.
     private static func allocationCounter() -> (@convention(c) () -> UInt64)? {
+        #if canImport(Darwin)
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "comparison_allocations") else { return nil }
         return unsafeBitCast(symbol, to: (@convention(c) () -> UInt64).self)
+        #else
+        return nil
+        #endif
     }
 }

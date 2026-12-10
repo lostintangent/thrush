@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 
 struct BenchmarkError: Error, CustomStringConvertible {
@@ -41,20 +40,22 @@ struct Environment: Encodable {
 
     static func read() throws -> Environment {
         let info = ProcessInfo.processInfo
-        let battery = try command("/usr/bin/pmset", ["-g", "batt"])
-        let source = battery.split(separator: "'").dropFirst().first.map(String.init) ?? "unknown"
         // Identify the checkout that supplied this build even when the caller uses --package-path.
         let packageRoot = URL(filePath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let git = ["-C", packageRoot.path]
         let commit = try command("/usr/bin/git", git + ["rev-parse", "HEAD"])
         let dirty = try !command("/usr/bin/git", git + ["status", "--porcelain"]).isEmpty
-        let model = try command("/usr/sbin/sysctl", ["-n", "hw.model"])
-        let processor = try command("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"])
         let toolchain = try command("/usr/bin/env", ["swift", "--version"])
 
         let cores = info.activeProcessorCount
         let load = try LoadAverage()
+        #if os(macOS)
+        let model = try command("/usr/sbin/sysctl", ["-n", "hw.model"])
+        let processor = try command("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"])
+        let battery = try command("/usr/bin/pmset", ["-g", "batt"])
+        let source = battery.split(separator: "'").dropFirst().first.map(String.init) ?? "unknown"
+        let lowPower = info.isLowPowerModeEnabled
         let thermal: String = switch info.thermalState {
         case .nominal: "nominal"
         case .fair: "fair"
@@ -62,11 +63,19 @@ struct Environment: Encodable {
         case .critical: "critical"
         @unknown default: "unknown"
         }
+        #else
+        // Linux names its processor in cpuinfo, and has no battery or thermal state to read.
+        let model = try command("/usr/bin/uname", ["-m"])
+        let cpuinfo = try String(contentsOfFile: "/proc/cpuinfo", encoding: .utf8).split(separator: "\n")
+        let processor = cpuinfo.first { $0.hasPrefix("model name") }?.split(separator: ":").last
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? "unknown"
+        let (source, lowPower, thermal) = ("unknown", false, "unknown")
+        #endif
         return Environment(
             commit: commit, worktreeDirty: dirty, hardwareModel: model, processor: processor,
             operatingSystem: info.operatingSystemVersionString, swiftToolchain: toolchain,
             coreCount: cores, loadAverage: load, contended: load.oneMinute > Double(cores),
-            thermalState: thermal, powerSource: source, lowPowerMode: info.isLowPowerModeEnabled
+            thermalState: thermal, powerSource: source, lowPowerMode: lowPower
         )
     }
 

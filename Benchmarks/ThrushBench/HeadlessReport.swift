@@ -12,13 +12,18 @@ struct Timing: Encodable {
     }
 }
 
-/// The instructions this process has retired, or nil where the processor doesn't count them.
+/// The instructions this process has retired, or nil where the processor doesn't count them or, as on Linux, the
+/// system doesn't report them.
 func instructionsRetired() -> UInt64? {
+    #if os(macOS)
     var usage = rusage_info_v4()
     let result = withUnsafeMutablePointer(to: &usage) {
         $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
     }
     return result == 0 && usage.ri_instructions > 0 ? usage.ri_instructions : nil
+    #else
+    return nil
+    #endif
 }
 
 struct HeadlessReport: Encodable {

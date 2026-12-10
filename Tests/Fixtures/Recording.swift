@@ -1,4 +1,6 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
 import Foundation
 import ThrushCore
 
@@ -207,6 +209,18 @@ package struct Recording: Sendable {
                   semanticInput: try event.action?.terminalInput())
         }
         return Self(name: recording.name, columns: recording.columns, rows: recording.rows, events: events,
-                    sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+                    sha256: data.sha256)
+    }
+}
+
+extension Data {
+    /// The SHA-256 in hex, which labels a report with the bytes it measured. Linux has no CryptoKit, so it's
+    /// empty there.
+    package var sha256: String {
+        #if canImport(CryptoKit)
+        SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined()
+        #else
+        ""
+        #endif
     }
 }
