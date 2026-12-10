@@ -106,12 +106,13 @@ jobs:
       - name: Run the tests
         timeout-minutes: ${{ matrix.minutes }}
         run: |
-          mapfile -t tests <<< "$TEST"
+          # The hosted Mac's /bin/bash is 3.2, so no mapfile, and the lines come on their own descriptor, so a test that
+          # reads its input can't take the next one's.
           failed=0
-          for line in "${tests[@]}"; do
+          while IFS= read -r line <&3; do
             read -ra test <<< "$line"
             scripts/test-e2e.sh "${test[@]}" || failed=1
-          done
+          done 3<<< "$TEST"
           exit $failed
       # A test that runs out of time leaves its phone booted, which slows the upload and can hold the runner
       # long after the job ends.
