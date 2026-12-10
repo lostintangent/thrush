@@ -2,7 +2,9 @@ name: WebAssembly package
 
 # Builds the thrush package whenever the core or the package changes, and checks it against native
 # ThrushCore and under Bun and Node. Then Chromium and WebKit, for Chrome and Safari, draw every program capture
-# with the browser view, which must match the Mac view. A published release gets the package as thrush-wasm.tgz.
+# with the browser view, which must match the Mac view. A published release gets the package as thrush-wasm.tgz,
+# built again with the release's version and checked against native, but not drawn again: the push that last changed
+# the drawing code drew it, and a release is cut only from a green main.
 on:
   push:
     branches: [main]
@@ -89,6 +91,7 @@ jobs:
   browsers:
     name: Browser view
     needs: package
+    if: github.event_name != 'release'
     runs-on: xcode-27
     timeout-minutes: 30
     env:
