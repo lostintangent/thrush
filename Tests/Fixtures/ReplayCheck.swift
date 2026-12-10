@@ -101,15 +101,16 @@ extension ConformanceCase {
     /// Each difference as `path: live …, resumed …`, after the name of the probe part that shows it.
     ///
     /// A replay gives a link without an id an id of its own, so its pieces stay one link, and a resumed link
-    /// can carry that id where the live one has none.
+    /// can carry that id only where the live one has none.
     package static func differences(_ resumed: [Checkpoint], from live: [Checkpoint]) -> [String] {
         zip(live, resumed).flatMap { live, resumed in
             var resumed = resumed
-            resumed.links = resumed.links?.map { link in
-                guard link.hasPrefix(Terminal.replayLinkIDPrefix), let end = link.firstIndex(of: ";"),
-                      link[link.index(link.startIndex, offsetBy: Terminal.replayLinkIDPrefix.count)..<end]
-                        .allSatisfy(\.isNumber) else { return link }
-                return String(link[end...])
+            resumed.links = resumed.links?.enumerated().map { index, link in
+                guard let anonymous = live.links?.dropFirst(index).first, anonymous.hasPrefix(";"),
+                      link.hasSuffix(anonymous) else { return link }
+                let id = link.dropLast(anonymous.count)
+                return id.hasPrefix(Terminal.replayLinkIDPrefix)
+                    && id.dropFirst(Terminal.replayLinkIDPrefix.count).allSatisfy(\.isNumber) ? anonymous : link
             }
             return resumed.differences(from: live).map { difference in
                 let part = difference.checkpoint.hasPrefix("probe") ? "\(difference.checkpoint) " : ""

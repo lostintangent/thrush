@@ -2,7 +2,8 @@
 // starts with a blank terminal of the same size. This path runs only when a reader resumes.
 extension Terminal {
     /// A replay names a link without an id `thrush-replay-` and its number, so text that one opening spread
-    /// across the screen stays one link on the client.
+    /// across the screen stays one link on the client. Programs leave these ids to Thrush, since a client can't
+    /// tell them from a program's own.
     package static let replayLinkIDPrefix = "thrush-replay-"
 
     package func replay() -> [UInt8] {
