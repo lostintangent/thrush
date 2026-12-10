@@ -4,9 +4,10 @@ import ThrushCore
 /// A full screen drawn as a renderer asks for it. Cold, every row builds its quads and every glyph takes a number,
 /// as after a resize or a new font. Warm, nothing changed, as when the cursor blinks, so the frame only lists the
 /// rows a renderer kept. The styled screen and the shell output draw their rows as they are. The linked log draws
-/// through a viewport, which first finds the URLs in its plain text, as every view does. Resized ahead, a canvas a
-/// column narrower draws the log with 10,000 rows of history before the program answers, so its cold frame first
-/// resizes a copy, and it must fit one 120 Hz frame. The report also gives the fewest instructions a cold frame
+/// through a viewport, which first finds the URLs in its plain text to mark them, as a touch screen does. For a
+/// pointer, as on a Mac, it draws with its links unmarked, so they show nothing until one is engaged. Resized ahead,
+/// a canvas a column narrower draws the log with 10,000 rows of history before the program answers, so its cold frame
+/// first resizes a copy, and it must fit one 120 Hz frame. The report also gives the fewest instructions a cold frame
 /// retired.
 struct DrawingTiming: Encodable {
     let screen: String
@@ -35,7 +36,7 @@ struct DrawingTiming: Encodable {
             return {
                 let frame = builder.frame(styledRows, of: styled, cursorRow: styled.cursorRow, width: width,
                                           height: height, metrics: metrics, theme: .dark)
-                return (frame, 0)
+                return frame
             }
         }
         // Every row ends in a box character, so a canvas that cut the last column would leave it out.
@@ -50,22 +51,25 @@ struct DrawingTiming: Encodable {
             return {
                 let frame = builder.frame(shellRows, of: shell, cursorRow: shell.cursorRow, width: width,
                                           height: height, metrics: metrics, theme: .dark)
-                return (frame, 0)
+                return frame
             }
         }
 
         let (log, urls) = linkedLog(grid)
-        let logDrawing = try measure("Linked log", grid) {
+        var logDrawings: [DrawingTiming] = []
+        for (screen, marksLinks) in [("Linked log", true), ("Linked log for a pointer", false)] {
             var viewport = Viewport()
-            viewport.layout(height: height, metrics: metrics, inset: 0)
-            viewport.display(log.snapshot())
-            return {
-                let frame = viewport.frame(width: width, height: height, theme: .dark)!
-                return (frame, viewport.foundLinks.count)
+            let drawing = try measure(screen, grid, links: { viewport.foundLinks.count }) {
+                viewport = Viewport()
+                viewport.layout(height: height, metrics: metrics, inset: 0)
+                viewport.display(log.snapshot())
+                return { viewport.frame(width: width, height: height, theme: .dark, marksLinks: marksLinks)! }
             }
-        }
-        guard logDrawing.timing.foundLinks == urls else {
-            throw BenchmarkError("The linked \(grid) log must find its \(urls) URLs, not \(logDrawing.timing.foundLinks).")
+            guard drawing.timing.foundLinks == urls else {
+                throw BenchmarkError("The \(screen) at \(grid) must find its \(urls) URLs, "
+                                     + "not \(drawing.timing.foundLinks).")
+            }
+            logDrawings.append(drawing.timing)
         }
 
         // The canvas narrows by a column and draws before the program answers, from a copy of the long log resized
@@ -73,15 +77,16 @@ struct DrawingTiming: Encodable {
         let (long, _) = longLinkedLog(grid)
         let narrower = BenchmarkGrid(columns: grid.columns - 1, rows: grid.rows)
         let narrowerWidth = metrics.canvas(for: narrower.size).width
-        let aheadDrawing = try measure("Resized ahead", narrower) {
-            var viewport = Viewport()
-            viewport.layout(height: height, metrics: metrics, inset: 0)
-            viewport.display(long.snapshot())
+        var aheadViewport = Viewport()
+        let aheadDrawing = try measure("Resized ahead", narrower, links: { aheadViewport.foundLinks.count }) {
+            aheadViewport = Viewport()
+            aheadViewport.layout(height: height, metrics: metrics, inset: 0)
+            aheadViewport.display(long.snapshot())
             var resized = false
             return {
-                if !resized { viewport.resizeAhead(to: narrower.size) }
+                if !resized { aheadViewport.resizeAhead(to: narrower.size) }
                 resized = true
-                return (viewport.frame(width: narrowerWidth, height: height, theme: .dark)!, viewport.foundLinks.count)
+                return aheadViewport.frame(width: narrowerWidth, height: height, theme: .dark)!
             }
         }
         let frame = HeadlessRecording.displayIntervalNanoseconds
@@ -105,7 +110,7 @@ struct DrawingTiming: Encodable {
                 return {
                     let frame = builder.frame(rows, of: session, cursorRow: session.cursorRow, width: paddedWidth,
                                               height: height, metrics: padded, theme: .dark)
-                    return (frame, 0)
+                    return frame
                 }
             }
             let bars = drawing.first.rows.filter { $0.quads?.contains { $0.material == Material.capsule } == true }
@@ -122,24 +127,26 @@ struct DrawingTiming: Encodable {
             return {
                 let frame = builder.frame(conversationRows, of: conversation, cursorRow: conversation.cursorRow,
                                           width: width, height: height, metrics: metrics, theme: .dark)
-                return (frame, 0)
+                return frame
             }
         }
         guard imageDrawing.first.images.count == 5, imageDrawing.first.images.allSatisfy({ $0.png != nil }) else {
             throw BenchmarkError("The conversation at \(grid) must list its five images with their PNGs.")
         }
-        return [styledDrawing.timing, shellDrawing.timing, logDrawing.timing, aheadDrawing.timing] + sessions
+        return [styledDrawing.timing, shellDrawing.timing] + logDrawings + [aheadDrawing.timing] + sessions
             + [imageDrawing.timing]
     }
 
-    /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. A drawer
-    /// returns its frame and the URLs it found.
-    private static func measure(_ screen: String, _ grid: BenchmarkGrid, fresh: () -> () -> (Viewport.Frame, links: Int))
+    /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. `links` counts
+    /// the URLs found after the first frame, outside the timing.
+    private static func measure(_ screen: String, _ grid: BenchmarkGrid, links: () -> Int = { 0 },
+                                fresh: () -> () -> Viewport.Frame)
         throws -> (timing: DrawingTiming, first: Viewport.Frame) {
         let draw = fresh()
-        let (first, links) = draw()
+        let first = draw()
+        let found = links()
         let quads = first.rows.reduce(0) { $0 + ($1.quads?.count ?? 0) } + (first.cursor?.quads.count ?? 0)
-        guard first.rowsBuilt == grid.rows, first.rows.count == grid.rows, draw().0.rowsBuilt == 0 else {
+        guard first.rowsBuilt == grid.rows, first.rows.count == grid.rows, draw().rowsBuilt == 0 else {
             throw BenchmarkError("The \(screen) at \(grid) must build every row once and then none.")
         }
 
@@ -150,11 +157,11 @@ struct DrawingTiming: Encodable {
             let draw = fresh()
             let before = instructionsRetired()
             var start = DispatchTime.now().uptimeNanoseconds
-            let built = draw().0
+            let built = draw()
             let coldTime = DispatchTime.now().uptimeNanoseconds - start
             if pass >= warmups, let before, let after = instructionsRetired() { fewest = min(fewest, after - before) }
             start = DispatchTime.now().uptimeNanoseconds
-            let kept = draw().0
+            let kept = draw()
             let warmTime = DispatchTime.now().uptimeNanoseconds - start
             guard built.rowsBuilt == grid.rows, built.glyphs == first.glyphs, kept.rowsBuilt == 0,
                   kept.rows.count == grid.rows else {
@@ -166,7 +173,7 @@ struct DrawingTiming: Encodable {
             }
         }
         let timing = DrawingTiming(screen: screen, grid: grid, quads: quads, glyphs: first.glyphs.count,
-                                   foundLinks: links, measuredPasses: measured, cold: Timing(cold),
+                                   foundLinks: found, measuredPasses: measured, cold: Timing(cold),
                                    coldInstructions: fewest == .max ? nil : fewest, warm: Timing(warm))
         return (timing, first)
     }
