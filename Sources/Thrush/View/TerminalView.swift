@@ -19,14 +19,15 @@ import ThrushCore
     private let cursorShape: Terminal.CursorShape
     private let confirmPaste: (@MainActor (String) async -> Bool)?
     #if os(iOS)
-    private var showsKeyRow = true
+    private let showsKeyRow: Bool
     #else
-    private var optionAsMeta: OptionKeys = []
-    private var menuItems: (@MainActor () -> [NSMenuItem])?
+    private let optionAsMeta: OptionKeys
+    private let menuItems: (@MainActor () -> [NSMenuItem])?
     #endif
 
+    #if os(iOS)
     /// Creates a terminal view for a client, using the system appearance unless a theme is supplied.
-    /// The view shows the client and, on iPhone, the key row above the keyboard.
+    /// The view shows the client and the key row above the keyboard.
     ///
     /// - Parameters:
     ///   - client: The client whose output and input the view presents.
@@ -35,8 +36,8 @@ import ThrushCore
     ///   - theme: A theme override. The default follows the system appearance.
     ///   - fontFamily: The family of an installed monospaced font, such as `"Menlo"`. The default is the system's
     ///     monospaced font, which a family that isn't installed falls back to as well.
-    ///   - fontSize: A size in points, from 6 through 96. The default is 13, and on iPhone it follows Dynamic Type
-    ///     up to the largest standard size.
+    ///   - fontSize: A size in points, from 6 through 96. The default is 13, following Dynamic Type up to the largest
+    ///     standard size.
     ///   - cursorBlinks: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
     ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
     ///     or the system's Prefer Non-Blinking Cursor setting is on.
@@ -46,10 +47,12 @@ import ThrushCore
     ///     program hasn't turned bracketed paste on, so each line runs as if typed. It gets the text and returns
     ///     whether to paste it. An answer that comes back after the view shows another client, or its shell is
     ///     replaced, is discarded. The default pastes everything straight away.
+    ///   - showsKeyRow: Pass `false` to hide the key row of Esc, Ctrl, Tab and arrow keys above the software
+    ///     keyboard. The row is shown by default.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, cursorBlinks: Bool = true,
                 cursorShape: Terminal.CursorShape = .block,
-                confirmPaste: (@MainActor (String) async -> Bool)? = nil) {
+                confirmPaste: (@MainActor (String) async -> Bool)? = nil, showsKeyRow: Bool = true) {
         self.client = client
         self.isActive = isActive
         self.theme = theme
@@ -58,35 +61,46 @@ import ThrushCore
         self.cursorBlinks = cursorBlinks
         self.cursorShape = cursorShape
         self.confirmPaste = confirmPaste
-    }
-
-    #if os(iOS)
-    /// Creates a terminal view that shows or hides the key row of Esc, Ctrl, Tab and arrow keys
-    /// above the iPhone software keyboard. The row is shown by default.
-    public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
-                fontFamily: String? = nil, fontSize: CGFloat? = nil, cursorBlinks: Bool = true,
-                cursorShape: Terminal.CursorShape = .block,
-                confirmPaste: (@MainActor (String) async -> Bool)? = nil, showsKeyRow: Bool) {
-        self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
-                  cursorBlinks: cursorBlinks, cursorShape: cursorShape, confirmPaste: confirmPaste)
         self.showsKeyRow = showsKeyRow
     }
     #else
-    /// Creates a terminal view whose chosen Option keys are Meta, so Option-B reaches the program as Escape and B
-    /// rather than typing ∫, and whose menu offers the app's own items.
+    /// Creates a terminal view for a client, using the system appearance unless a theme is supplied.
     ///
     /// - Parameters:
-    ///   - optionAsMeta: The Option keys that are Meta. The default is neither, so Option types é and ∂ as it does in
-    ///     any Mac app. Dead keys on a Meta side are Meta too, and the other Option key keeps typing.
+    ///   - client: The client whose output and input the view presents.
+    ///   - isActive: Pass `false` while hiding a tab that remains in the view hierarchy. The view keeps its client
+    ///     attached and draws nothing until it shows.
+    ///   - theme: A theme override. The default follows the system appearance.
+    ///   - fontFamily: The family of an installed monospaced font, such as `"Menlo"`. The default is the system's
+    ///     monospaced font, which a family that isn't installed falls back to as well.
+    ///   - fontSize: A size in points, from 6 through 96. The default is 13.
+    ///   - cursorBlinks: Pass `false` to keep the cursor solid while the terminal takes typing. Either way, a block
+    ///     cursor draws hollow while it doesn't, and the cursor holds steady when the program asks for a steady one
+    ///     or the system's Prefer Non-Blinking Cursor setting is on.
+    ///   - cursorShape: The cursor's shape until the program asks for its own, such as a bar while an editor inserts.
+    ///     The default is a block. A program that asks for the default, as many do as they exit, gets this one back.
+    ///   - confirmPaste: Asks before a paste or dropped text would press Return, because it holds a line break and the
+    ///     program hasn't turned bracketed paste on, so each line runs as if typed. It gets the text and returns
+    ///     whether to paste it. An answer that comes back after the view shows another client, or its shell is
+    ///     replaced, is discarded. The default pastes everything straight away.
+    ///   - optionAsMeta: The Option keys that are Meta, so Option-B reaches the program as Escape and B rather than
+    ///     typing ∫. The default is neither, so Option types é and ∂ as it does in any Mac app. Dead keys on a Meta
+    ///     side are Meta too, and the other Option key keeps typing.
     ///   - menuItems: Items for the terminal's menu, which it adds after a separator below Select All, and offers to
     ///     VoiceOver as custom actions. The view asks each time, so a title can follow the app's state.
     public init(_ client: TerminalClient, isActive: Bool = true, theme: TerminalTheme? = nil,
                 fontFamily: String? = nil, fontSize: CGFloat? = nil, cursorBlinks: Bool = true,
                 cursorShape: Terminal.CursorShape = .block,
-                confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys,
+                confirmPaste: (@MainActor (String) async -> Bool)? = nil, optionAsMeta: OptionKeys = [],
                 menuItems: (@MainActor () -> [NSMenuItem])? = nil) {
-        self.init(client, isActive: isActive, theme: theme, fontFamily: fontFamily, fontSize: fontSize,
-                  cursorBlinks: cursorBlinks, cursorShape: cursorShape, confirmPaste: confirmPaste)
+        self.client = client
+        self.isActive = isActive
+        self.theme = theme
+        self.fontFamily = fontFamily
+        self.fontSize = fontSize
+        self.cursorBlinks = cursorBlinks
+        self.cursorShape = cursorShape
+        self.confirmPaste = confirmPaste
         self.optionAsMeta = optionAsMeta
         self.menuItems = menuItems
     }
