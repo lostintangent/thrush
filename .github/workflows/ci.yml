@@ -12,14 +12,21 @@ on:
       - "**.md"
       - "**.png"
       - "Wasm/**"
-  # Checks a branch again without a push, as when counting whether its checks pass run after run.
+  # Checks a branch again without a push, as when counting whether its checks pass run after run, in the one job asked
+  # for, since the account's repos share five macOS runners.
   workflow_dispatch:
+    inputs:
+      job:
+        description: The job to run
+        type: choice
+        options: [all, test, ios, command-line-tools]
+        default: all
 
-# Every push to main runs to completion, and a newer push waits rather than cancelling it.
-# A newer pull request push supersedes the running check.
+# Every push to main runs to completion, and a newer push waits rather than cancelling it. A newer pull request push
+# supersedes the running check, and a newer dispatch on the same ref the running dispatch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -27,6 +34,7 @@ permissions:
 jobs:
   test:
     name: Build and test
+    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'test'
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -61,6 +69,7 @@ jobs:
 
   ios:
     name: iPhone tests
+    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'ios'
     runs-on: xcode-27
     timeout-minutes: 25
     env:
@@ -75,6 +84,7 @@ jobs:
   # Command Line Tools have no Metal compiler or SwiftUI macro plugin, and some apps build with only them.
   command-line-tools:
     name: Command Line Tools build
+    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'command-line-tools'
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools
