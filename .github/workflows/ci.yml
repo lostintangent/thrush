@@ -141,6 +141,11 @@ jobs:
         run: scripts/first-boot-phone.sh restore
       - name: Run the UIKit, Metal and recorded workflow tests on an iPhone Duo
         run: scripts/test-ios.sh
+      # A phone left booted keeps the Mac busy, which held the job's cleanup up to 2 minutes.
+      - name: Shut the phone down
+        if: always()
+        timeout-minutes: 5
+        run: xcrun simctl shutdown all
       # Without one, a push to main boots another new phone once the tests pass, and keeps it before any test runs on it.
       - name: Boot a phone once for the next run
         if: github.event_name == 'push' && steps.restore-phone.outputs.cache-hit != 'true'
