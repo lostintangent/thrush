@@ -112,18 +112,18 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It draws a 200 × 60 screen of a command's output, short lines with a colored count, a wide character and a combining accent that end far from the right edge, as most lines a shell prints do. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A touch screen marks the URLs, so it finds them for its frame, while a pointer leaves them unmarked until one is engaged, as on a Mac, so the log draws both ways and counts what the viewport finds after the frame. It draws the log once more with 10,000 rows of history in a canvas a column narrower, before the program answers that grid, so the cold drawing first resizes a copy of the terminal ahead of the answer and must fit one 120 Hz frame of 8.333 ms at p95. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the marked log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs. It draws the latest 200 × 60 screen of the [marked session](#replaying-a-screen) in the Mac's 12 pt leading padding, where the command bar fits, and the same text from a shell that marks nothing beside it. The marked screen must draw a failed command's part of the bar and the unmarked one none, so the two rows show what the marks cost a frame. Last, it draws a 200 × 60 conversation as toy shows it, each message beside its sender's avatar in a box of 4 × 2 cells, with a picture in a box of 40 × 12 cells beside the middle rows, and the frame must list all five images with their PNGs.
 
-The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold frame retired. These ran on the Mac above with a one-minute load near 29, Resized ahead later with a load near 200, Avatars and a picture with a load near 22 and Linked log for a pointer with a load near 100, so the times are rough, and the instructions aren't. Resizing the copy adds about 2.1 million instructions to the log's cold frame, since it reflows only the few screens of history the new screen could take.
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold frame retired. These ran on the Mac above with a one-minute load near 22, so the times are rough, and the instructions aren't. Resizing the copy adds about 2.1 million instructions to the log's cold frame, since it reflows only the few screens of history the new screen could take.
 
 | Screen | Grid | Quads | Glyphs | Links | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Styled screen | 200 × 60 | 18,240 | 110 | 0 | 0.413 | 0.430 | 6,670,603 | 12.209 | 13.125 |
-| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.132 | 0.139 | 1,830,518 | 11.875 | 13.250 |
-| Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.757 | 0.888 | 13,215,691 | 23.542 | 30.500 |
-| Linked log for a pointer | 200 × 60 | 9,724 | 49 | 150 | 0.312 | 0.323 | 5,488,359 | 14.875 | 21.500 |
-| Resized ahead | 199 × 60 | 23,781 | 49 | 150 | 0.887 | 0.925 | 15,481,494 | 22.958 | 25.083 |
-| Marked commands | 200 × 60 | 2,470 | 35 | 0 | 0.107 | 0.108 | 1,639,298 | 12.542 | 12.917 |
-| Unmarked commands | 200 × 60 | 2,469 | 35 | 0 | 0.106 | 0.106 | 1,638,993 | 12.542 | 12.916 |
-| Avatars and a picture | 200 × 60 | 3,603 | 38 | 0 | 0.283 | 0.297 | 3,748,147 | 13.417 | 15.541 |
+| Styled screen | 200 × 60 | 18,240 | 110 | 0 | 0.382 | 0.420 | 6,513,709 | 7.875 | 8.875 |
+| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.130 | 0.170 | 1,773,439 | 8.125 | 10.459 |
+| Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.773 | 0.838 | 13,127,046 | 18.750 | 30.333 |
+| Linked log for a pointer | 200 × 60 | 9,724 | 49 | 150 | 0.327 | 0.374 | 5,488,056 | 9.167 | 13.042 |
+| Resized ahead | 199 × 60 | 23,781 | 49 | 150 | 0.904 | 1.012 | 15,279,693 | 18.708 | 22.500 |
+| Marked commands | 200 × 60 | 2,470 | 35 | 0 | 0.087 | 0.109 | 1,556,722 | 8.125 | 10.459 |
+| Unmarked commands | 200 × 60 | 2,469 | 35 | 0 | 0.085 | 0.113 | 1,556,543 | 8.125 | 11.250 |
+| Avatars and a picture | 200 × 60 | 3,603 | 38 | 0 | 0.267 | 0.278 | 3,723,318 | 8.833 | 9.250 |
 
 Text on the theme's colors [keeps its contrast](../docs/design/README.md#colors-a-program-sets), so a cold frame checks every cell on one of the palette's colors. Measured on 73e84822, the check took Styled screen's cold frame from 6,581,392 instructions to 6,665,919, 1.3% more, and landed as 84801e01. Shell output and Linked log stayed within noise, at 1,847,214 and 13,319,543.
 

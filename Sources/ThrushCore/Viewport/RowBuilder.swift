@@ -242,7 +242,7 @@ package struct RowBuilder {
         let columns = terminal.size.columns
         let count = min(columns, metrics.size(width: width, height: height).columns)
         let drawn = metrics.rows(part: part, height: height).clamped(to: rows.indices)
-        var next: [Key: Built] = [:]
+        var next = [Key: Built](minimumCapacity: drawn.count)
         // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
         let firstDrawn = Viewport.Cell(row: firstRow + drawn.lowerBound, column: 0)
         var firstMatch = max(0, matches.count(startingBefore: firstDrawn) - 1)
