@@ -32,8 +32,6 @@ const shells = new Map<string, { input: string; output: string; rows: number; en
 const sockets = new Map<string, ServerWebSocket<Data>>();
 /** What the server sends while the checks hold it, in order. */
 let held: (() => void)[] | undefined;
-/** The rows of history each ready says while the checks set it, in place of the server's. */
-let history: number | undefined;
 const home = mkdtempSync(join(tmpdir(), "thrush-client-"));
 
 const options: TerminalServerOptions = {
@@ -89,10 +87,9 @@ export const websocket = {
     open(ws: ServerWebSocket<Data>) {
         sockets.set(ws.data.id, ws);
         const send = (data: string | Uint8Array) => {
-            if (typeof data === "string" && history !== undefined)
-                data = data.replace(/"history":\d+/, `"history":${history}`);
             if (!held) return void ws.send(data);
-            const copy = typeof data === "string" ? data : new Uint8Array(data);
+            // A held ready says the server keeps 5 rows of history, in place of its own.
+            const copy = typeof data === "string" ? data.replace(/"history":\d+/, `"history":5`) : new Uint8Array(data);
             held.push(() => ws.send(copy));
         };
         ws.data.attachment = server.attach(
@@ -155,8 +152,9 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         return tab;
     };
     /**
-     * Drops the page's socket and holds what the server sends to the next, so the page waits under its spinner. Returns
-     * the spinner's label and whether it's the font's size, centered on the cursor's cell, then lets the server go.
+     * Drops the page's socket and holds what the server sends to the next, so the page waits under its spinner, and the
+     * ready it holds says the server keeps 5 rows of history. Returns the spinner's label and whether it's the font's
+     * size, centered on the cursor's cell, then lets the server go.
      */
     const reconnect = async (tab: Page) => {
         const dropped = sockets.get(id)!;
@@ -213,10 +211,8 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         // The socket drops, and the client resumes the same shell, where typing reaches it. A spinner covers the
         // cursor while it waits, and goes once it connects. The server says it keeps 5 rows of history, and the client
         // keeps as many.
-        history = 5;
         expect("the spinner while a dropped client resumes", await reconnect(first), ["Reconnecting", true]);
         await status(first, "connected");
-        history = undefined;
         await first.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
         await sum(first, 6, 8);
         expect("the shell a dropped client resumes", shell() === started, true);
