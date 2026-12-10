@@ -12,7 +12,7 @@ private typealias State = ServerState<Key>
 private struct Control: Decodable { let type: String; let cols, rows: Int? }
 
 /// A shell's PTY, the terminal that keeps its screen for a replay, and the program running in it.
-private final class Shell {
+private final class Shell: @unchecked Sendable {
     let pty: PseudoTerminal
     var terminal: Terminal
     /// The foreground program last reported to the socket.
