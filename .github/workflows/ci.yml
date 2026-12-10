@@ -19,7 +19,7 @@ on:
       job:
         description: The job to run
         type: choice
-        options: [all, test, ios, command-line-tools]
+        options: [all, test, core, ios, command-line-tools]
         default: all
 
 # Every push to main runs to completion, and a newer push waits rather than cancelling it. A newer pull request push
@@ -60,10 +60,33 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: canary
-      - name: Check conformance against the pinned reference
-        run: scripts/sync-conformance.sh
       - name: Run the integration tests
         run: scripts/test-integration.sh
+
+  # The conformance check and ThrushBench build only ThrushCore and the fixtures, which use only the standard library,
+  # so they run on Linux, outside the five macOS runners the account's repos share. Every check ThrushBench makes on
+  # push is the same on any platform, and none compares a timing with the Mac's.
+  core:
+    name: Conformance and benchmarks
+    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'core'
+    runs-on: ubuntu-latest
+    container: swift:6.4.2
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The container runs as a user that doesn't own the checkout, and ThrushBench reads its commit.
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: canary
+      - name: Check conformance against the pinned reference
+        run: scripts/sync-conformance.sh
       - name: Verify the Release benchmarks
         run: swift run -c release ThrushBench
 

@@ -2,8 +2,8 @@
 # Keeps the conformance cases in sync with the pinned reference emulator. Every conformance case runs
 # through the reference, and the check fails if a generated case would change. Then a terminal resumes from
 # ThrushCore's replay after every write and resize of each case, in ThrushCore and in the reference, and the
-# check fails if either shows anything the live terminal doesn't. Then the Swift conformance tests run every
-# case through ThrushCore.
+# check fails if either shows anything the live terminal doesn't. `swift test` runs every case through ThrushCore.
+# It builds only ThrushCore and the fixtures, so it runs on Linux too.
 #
 #   scripts/sync-conformance.sh [--write]
 #
@@ -12,7 +12,7 @@
 # from a release build of ConformanceRunner.
 set -eu
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+if [ "$(uname)" = Darwin ]; then export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"; fi
 
 check=--check
 case "${1-}" in
@@ -30,4 +30,3 @@ else
     bun Tests/Fixtures/reference/conformance/harness.mjs --thrush "$thrush"
 fi
 bun Tests/Fixtures/reference/conformance/replays.mjs --thrush "$thrush"
-swift test --filter ThrushConformanceTests
