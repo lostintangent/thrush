@@ -34,7 +34,7 @@ export class LiveRun {
     grid: Grid;
     reference: ReturnType<typeof headless>;
     readonly wire = { upstreamBinaryFrames: 0, upstreamBinaryBytes: 0, forwardedBinaryFrames: 0,
-        forwardedBinaryBytes: 0, replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
+        replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
         upstreamControls: 0, forwardedControls: 0, clientBinaryFrames: 0, clientControls: 0 };
     state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean } =
         { phase: "attaching", eventIndex: -1, name: "" };
@@ -187,7 +187,6 @@ export class LiveRun {
             if (this.replayNext) totals.replayBytes += data.byteLength;
             else totals.liveBytes += data.byteLength;
             this.outputBytes += data.byteLength;
-            this.wire.forwardedBinaryBytes += data.byteLength;
             this.wire.forwardedBinaryFrames++;
             if (this.replayNext) {
                 this.wire.replayFrames++;

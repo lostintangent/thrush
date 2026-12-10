@@ -97,7 +97,6 @@ try {
         run.closures.some(c => c.attachment === run.attachments && c.side === "upstream"), "requested exit");
     assert.equal(run.wire.upstreamBinaryBytes, run.outputBytes, "Every upstream byte must reach the native client");
     assert.equal(run.wire.upstreamBinaryFrames, run.wire.forwardedBinaryFrames, "Binary frame count changed in transit");
-    assert.equal(run.wire.upstreamBinaryBytes, run.wire.forwardedBinaryBytes, "Binary byte count changed in transit");
     assert.equal(run.wire.upstreamControls, run.wire.forwardedControls, "Control frame count changed in transit");
     await persist(true);
     run.phase("completed", fixture.events.length);
