@@ -269,8 +269,12 @@ const server = Bun.serve({
                 if (state.appearance) await draw(socket);
                 return;
             }
-            if (state.test === "vim" || state.test === "editor" || state.test === "glyphs" || state.test === "links") return;
             const text = message.toString("utf8");
+            // On the links screen, < names a pointer shape with OSC 22, as a program's resize edge does, and > takes
+            // it back.
+            if (state.test === "links" && (text === "<" || text === ">"))
+                socket.sendBinary(encode("\x1b]22;" + (text === "<" ? "ew-resize" : "") + "\x07"));
+            if (state.test === "vim" || state.test === "editor" || state.test === "glyphs" || state.test === "links") return;
             if (text === "\r") {
                 socket.sendBinary(encode("\r\n"));
                 if (state.input === "./build.sh" || state.input === "vim Prompt.swift") {

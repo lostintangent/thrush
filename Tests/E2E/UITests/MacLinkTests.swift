@@ -3,7 +3,8 @@ import XCTest
 
 /// Opens a web link Claude Code's trust prompt sends through real clicks in the packaged Mac end-to-end test app.
 /// ⌘ engages the link under the pointer, a ⌘-click opens it in the default browser, and its right-click menu
-/// copies it. Then it finds a word in the prompt with real keys.
+/// copies it. The still pointer takes the shape a program names, and an engaged link's hand still wins over it. Then
+/// it finds a word in the prompt with real keys.
 @MainActor final class MacLinkTests: XCTestCase {
     private static let guide = "Security guide"
     private static let destination = "https://code.claude.com/docs/en/security"
@@ -31,6 +32,17 @@ import XCTest
             expectCursor("pointing hand", "⌘ should engage the link under the pointer.")
         }
         expectCursor(resting, "Letting go of ⌘ should let the link go.")
+
+        // The still pointer takes the shape a program names with OSC 22, which the mock server sends for < and takes
+        // back for >, and an engaged link's hand still wins over it.
+        app.typeText("<")
+        expectCursor("column resize", "OSC 22 should shape the still pointer.")
+        XCUIElement.perform(withKeyModifiers: .command) {
+            expectCursor("pointing hand", "⌘ should engage the link over the program's pointer shape.")
+        }
+        expectCursor("column resize", "Letting go of ⌘ should give the pointer the program's shape back.")
+        app.typeText(">")
+        expectCursor(resting, "Taking the shape back should give the pointer the terminal's own.")
 
         // A ⌘-click opens a web link where the system opens it.
         XCUIElement.perform(withKeyModifiers: .command) { center(of: guide).click() }
@@ -72,12 +84,12 @@ import XCTest
         XCTAssertEqual(cursor(), expected, message, file: file, line: line)
     }
 
-    /// The system cursor, told apart from the pointing hand by its hot spot and size.
+    /// The system cursor, told apart from the pointing hand and the column resize cursor by its hot spot and size.
     private func cursor() -> String {
         guard let current = NSCursor.currentSystem else { return "hidden" }
-        let hand = NSCursor.pointingHand
-        return hand.hotSpot == current.hotSpot && hand.image.size == current.image.size
-            ? "pointing hand" : "\(current.hotSpot) \(current.image.size)"
+        let named = [("pointing hand", NSCursor.pointingHand), ("column resize", NSCursor.columnResize)]
+        return named.first { $0.1.hotSpot == current.hotSpot && $0.1.image.size == current.image.size }?.0
+            ?? "\(current.hotSpot) \(current.image.size)"
     }
 
     private func link(_ text: String) -> XCUIElement {
