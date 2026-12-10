@@ -166,7 +166,7 @@ The simulator fails some requests before any of Thrush runs. A hung screenshot g
 gh workflow run e2e.yml
 ```
 
-Each of its jobs builds the test app from the `.build` folder CI's latest push to main left.
+That run is titled "E2E release", and each of its jobs builds the test app from the `.build` folder CI's latest push to main left. Publishing the release then builds and checks nothing again. The WebAssembly workflow finds the CI run, the release E2E run and its own latest push run that passed at the tagged commit, or below it with no change since that the run would check, such as the README's pin. It gives that push run's package the release's version and attaches it as `thrush-wasm.tgz`, and fails naming any run that hasn't passed. To prove a change to that path, dispatch it with a draft release's tag, as in `gh workflow run wasm.yml -f release=v0.0.0-draft`.
 
 ## Dogfooding
 

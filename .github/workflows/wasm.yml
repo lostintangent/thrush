@@ -2,9 +2,9 @@ name: WebAssembly package
 
 # Builds the thrush package whenever the core or the package changes, and checks it against native
 # ThrushCore and under Bun and Node. Then Chromium and WebKit, for Chrome and Safari, draw every program capture
-# with the browser view, which must match the Mac view. A published release gets the package as thrush-wasm.tgz,
-# built again with the release's version and checked against native, but not drawn again: the push that last changed
-# the drawing code drew it, and a release is cut only from a green main.
+# with the browser view, which must match the Mac view. A published release builds and checks nothing again. It takes
+# the package the latest push run at or below its commit built and checked, gives it the release's version, and attaches
+# it as thrush-wasm.tgz, once CI and the release E2E have passed there too.
 on:
   push:
     branches: [main]
@@ -31,8 +31,13 @@ on:
       - .github/workflows/wasm.yml
   release:
     types: [published]
-  # Checks a branch again without a push, as when counting whether its checks pass run after run.
+  # Checks a branch again without a push, as when counting whether its checks pass run after run. Naming a draft
+  # release attaches the package to it as a published release would, which proves a change to that path.
   workflow_dispatch:
+    inputs:
+      release:
+        description: A draft release's tag, to attach the package as a release would
+        type: string
 
 # A newer push to main cancels the run still checking an older one, since the newer run checks every commit the older
 # would, and a newer pull request push or dispatch on the same ref does the same. A release's run always finishes.
@@ -45,6 +50,7 @@ permissions:
 
 jobs:
   package:
+    if: github.event_name != 'release' && !inputs.release
     runs-on: ubuntu-latest
     container: swift:6.4.2
     timeout-minutes: 20
@@ -74,11 +80,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/binaryen-version_133/bin" >> "$GITHUB_PATH"
       - name: Build the package and check it against native ThrushCore, Bun and Node
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          if [ -n "$TAG" ]; then export VERSION="${TAG#v}"; fi
-          scripts/test-wasm.sh
+        run: scripts/test-wasm.sh
       # One name for the whole run, so rerunning only a failed later job finds the package. A full rerun replaces it.
       - name: Save the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -91,7 +93,6 @@ jobs:
   browsers:
     name: Browser view
     needs: package
-    if: github.event_name != 'release'
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -132,17 +133,39 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    if: github.event_name == 'release'
-    needs: package
+    if: github.event_name == 'release' || inputs.release
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.release }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: thrush-wasm-${{ github.run_id }}
-      - name: Attach the package to the release
+          persist-credentials: false
+      # A release ships what passed at its commit: CI, the release E2E and this workflow's latest push run, which the
+      # commits after it may have left alone, as the README's pin does. Each one missing is named.
+      - name: Find the runs that passed at the release's commit
+        id: passed
+        run: |
+          failed=0
+          scripts/passed-run.sh ci.yml "$GITHUB_SHA" push > /dev/null || failed=1
+          scripts/passed-run.sh e2e.yml "$GITHUB_SHA" dispatch "E2E release" > /dev/null || failed=1
+          wasm=$(scripts/passed-run.sh wasm.yml "$GITHUB_SHA" push) || failed=1
+          echo "wasm=$wasm" >> "$GITHUB_OUTPUT"
+          exit $failed
+      - name: Give the package that passed the release's version
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          RUN: ${{ steps.passed.outputs.wasm }}
+        run: |
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "thrush-wasm-$RUN" --dir "$RUNNER_TEMP/passed"
+          tar -xzf "$RUNNER_TEMP/passed/thrush-wasm.tgz" -C "$RUNNER_TEMP/passed"
+          manifest="$RUNNER_TEMP/passed/package/package.json"
+          jq --indent 4 --arg version "${TAG#v}" '.version = $version' "$manifest" > "$RUNNER_TEMP/package.json"
+          mv "$RUNNER_TEMP/package.json" "$manifest"
+          tar -czf thrush-wasm.tgz -C "$RUNNER_TEMP/passed" package
+          echo "thrush $(jq -r .version "$manifest") from run $RUN on $(gh run view "$RUN" --repo "$GITHUB_REPOSITORY" --json headSha -q .headSha)"
+      - name: Attach the package to the release
         run: gh release upload "$TAG" thrush-wasm.tgz --repo "$GITHUB_REPOSITORY"

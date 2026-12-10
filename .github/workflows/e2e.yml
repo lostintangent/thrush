@@ -1,4 +1,6 @@
 name: E2E
+# A release's run is titled "E2E release", which the release's WebAssembly run looks for at its commit.
+run-name: ${{ inputs.test == 'release' && 'E2E release' || format('E2E {0}', inputs.test) }}
 
 # A dispatch runs one test, or every smoke test a release needs. Each iPhone test has a disposable runner of its own,
 # and the Mac tests share one.
