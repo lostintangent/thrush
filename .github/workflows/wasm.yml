@@ -150,10 +150,11 @@ jobs:
       - name: Find the runs that passed at the release's commit
         id: passed
         run: |
+          paths=$(yq '.on.push.paths[]' .github/workflows/wasm.yml)
           failed=0
-          scripts/passed-run.sh ci.yml "$GITHUB_SHA" push > /dev/null || failed=1
-          scripts/passed-run.sh e2e.yml "$GITHUB_SHA" dispatch "E2E release" > /dev/null || failed=1
-          wasm=$(scripts/passed-run.sh wasm.yml "$GITHUB_SHA" push) || failed=1
+          scripts/passed-run.sh ci.yml "$GITHUB_SHA" > /dev/null || failed=1
+          scripts/passed-run.sh e2e.yml "$GITHUB_SHA" --title "E2E release" > /dev/null || failed=1
+          wasm=$(scripts/passed-run.sh wasm.yml "$GITHUB_SHA" --watching $paths) || failed=1
           echo "wasm=$wasm" >> "$GITHUB_OUTPUT"
           exit $failed
       - name: Give the package that passed the release's version
