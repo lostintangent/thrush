@@ -7,7 +7,7 @@ scripts/sync-conformance.sh             # fail if any generated file would chang
 scripts/sync-conformance.sh --write     # regenerate the cases and lists
 ```
 
-The script installs the reference from its lockfile, builds ConformanceRunner in release and runs the harness, then the [replay check](#replays) and the Swift conformance tests.
+The script installs the reference from its lockfile, builds ConformanceRunner in release and runs the harness, then the [replay check](#replays). `swift test` runs the Swift conformance tests.
 
 ## Corpora
 

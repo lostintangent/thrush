@@ -1,6 +1,7 @@
 name: E2E
 
-# A dispatch runs one test, or every smoke test a release needs, each on its own disposable runner.
+# A dispatch runs one test, or every smoke test a release needs. Each iPhone test has a disposable runner of its own,
+# and the Mac tests share one.
 on:
   workflow_dispatch:
     inputs:
@@ -37,8 +38,9 @@ jobs:
             mac window-lifecycle
             live simulator --appearance dark
             live mac --appearance dark
-          # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails its step and its job
-          # still uploads the evidence and shuts the phone down. A test not listed here gets 40.
+          # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails its own step, the
+          # tests after it still run, and its job still uploads the evidence and shuts the phone down. A test not listed
+          # here gets 40.
           MINUTES: >-
             {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
             "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
@@ -51,10 +53,13 @@ jobs:
             artifact: (gsub("--"; "") | gsub(" +"; "-")),
             minutes: ($minutes[$test] // 40),
             phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
-          # The Mac tests take a few minutes each, so they share one runner, and one build, one after another.
-          { echo "phone=$(jq -c 'map(select(.phone))' <<< "$tests")"
-            echo "mac=$(jq -c 'map(select(.phone | not)) | if length < 2 then . else [{command: (map(.command) | join("\n")),
-              name: (map(.name) | join(", ")), artifact: "mac", minutes: (map(.minutes) | add), phone: false}] end' <<< "$tests")"
+          # A job runs its tests one after another, each in a step of its own. Each phone test has a job of its own, and
+          # the Mac tests take a few minutes each, so they share one job and one build.
+          job='{name: (map(.name) | join(", ")), artifact: (if length > 1 then "mac" else .[0].artifact end), tests: .,
+            phone: .[0].phone}'
+          { echo "phone=$(jq -c "map(select(.phone) | [.] | $job)" <<< "$tests")"
+            echo "mac=$(jq -c "map(select(.phone | not)) | if length > 4 then error(\"A job runs at most four tests\")
+              elif length > 0 then [$job] else [] end" <<< "$tests")"
           } >> "$GITHUB_OUTPUT"
 
   # The phone tests take three times as long as the Mac tests, so they ask for runners first, and a release waiting
@@ -73,7 +78,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
-      TEST: ${{ matrix.command }}
+      TESTS: ${{ join(matrix.tests.*.command, ';') }}
     steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,19 +106,32 @@ jobs:
           bun-version: canary
       - name: Install the programs the tests drive
         run: |
-          if grep -qE '^(live |mac echo)' <<< "$TEST" && [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi
-      # Each line is a test, and a failed one doesn't stop the next.
-      - name: Run the tests
-        timeout-minutes: ${{ matrix.minutes }}
-        run: |
-          # The hosted Mac's /bin/bash is 3.2, so no mapfile, and the lines come on their own descriptor, so a test that
-          # reads its input can't take the next one's.
-          failed=0
-          while IFS= read -r line <&3; do
-            read -ra test <<< "$line"
-            scripts/test-e2e.sh "${test[@]}" || failed=1
-          done 3<<< "$TEST"
-          exit $failed
+          if grep -qE '(^|;)(live |mac echo)' <<< "$TESTS" && [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi
+      # A job runs at most four tests, the Mac's, each in its own step with its own limit. A failed or hung test
+      # doesn't stop the next.
+      - name: ${{ matrix.tests[0].name }}
+        timeout-minutes: ${{ matrix.tests[0].minutes }}
+        env:
+          TEST: ${{ matrix.tests[0].command }}
+        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
+      - name: ${{ matrix.tests[1].name }}
+        if: ${{ !cancelled() && matrix.tests[1] }}
+        timeout-minutes: ${{ matrix.tests[1].minutes || 1 }}
+        env:
+          TEST: ${{ matrix.tests[1].command }}
+        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
+      - name: ${{ matrix.tests[2].name }}
+        if: ${{ !cancelled() && matrix.tests[2] }}
+        timeout-minutes: ${{ matrix.tests[2].minutes || 1 }}
+        env:
+          TEST: ${{ matrix.tests[2].command }}
+        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
+      - name: ${{ matrix.tests[3].name }}
+        if: ${{ !cancelled() && matrix.tests[3] }}
+        timeout-minutes: ${{ matrix.tests[3].minutes || 1 }}
+        env:
+          TEST: ${{ matrix.tests[3].command }}
+        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
       # A test that runs out of time leaves its phone booted, which slows the upload and can hold the runner
       # long after the job ends.
       - name: Shut down any phone the test left running
