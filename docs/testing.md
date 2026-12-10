@@ -152,7 +152,7 @@ It runs shell, Vim and Codex, the happy paths. Name one workflow with `--workflo
 
 ## Before a release
 
-Dispatch the E2E workflow with no input to run every release smoke test, each on its own hosted runner. Each proves a happy path only the platform can show, in the dark appearance, since the renderer and core tests prove each theme. The longest tests, iPhone `interactions` and `links` and the live simulator workflows, ask for runners first, and the Mac tests, which take a third as long, half a minute later. A hosted runner takes a run's tests in the order they asked, so a run waiting on busy runners ends soon after its longest test rather than starting an iPhone test last.
+Dispatch the E2E workflow with no input to run every release smoke test. Each iPhone test has a hosted runner of its own, and the Mac tests share one, one after another, since each takes a few minutes and they build the app once. Each proves a happy path only the platform can show, in the dark appearance, since the renderer and core tests prove each theme. The longest tests, iPhone `interactions` and `links` and the live simulator workflows, ask for runners first, and the Mac tests half a minute later. A hosted runner takes a run's tests in the order they asked, so a run waiting on busy runners ends soon after its longest test rather than starting an iPhone test last.
 
 - On iPhone, `interactions` and `links`.
 - On Mac, `window-lifecycle` and `links`.
