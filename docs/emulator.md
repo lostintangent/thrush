@@ -167,7 +167,7 @@ Some states have no sequence of their own, so `Terminal.ReplayWriter` finds a wa
 - Each buffer's [images](#images) go just before its rows, oldest first, in chunks with `q=2`, so the client's terminal holds the same images in the same order and answers nothing. An upload still arriving goes after the screen, as far as it got.
 - It ends with the control or character the last read left unfinished, which the parser keeps, so the next live byte completes it.
 
-The writer also tracks the pen its bytes have set so far, so neighboring cells in one style need no SGR between them.
+The writer also tracks the pen its bytes have set so far, so neighboring cells in one style need no SGR between them. It writes bytes and reads each row's stored cells, with no String for each cell, since 10,000 rows of history at 200 columns run to two million cells.
 
 ## Widths and clusters
 

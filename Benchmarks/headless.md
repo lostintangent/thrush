@@ -91,20 +91,22 @@ The table and generated JSON give p50 and p95 over 25 passes after one warmup. T
 
 ## Replaying a screen
 
-A reader who attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays three kinds of screen with history.
+A reader who attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays four kinds of screen with history.
 
 - **links** prints 1,100 lines of `ls --hyperlink` listings and compiler diagnostics at 80 × 24 and 40 × 32, leaving 1,000 rows of history. Every file name and diagnostic links to its file without an id, so the replay writes an id for each one. Each diagnostic's link runs past the 80th column, so it wraps.
 - **marked session** runs 300 `swift test` commands at 80 × 24 from a shell whose integration marks where each command's prompt and output start and its exit status, leaving 1,000 rows of history. Each command prints one to eleven lines, and every seventh fails, so the replay sets a mark again before about two rows in seven.
 - **shell-log** plays the compiler-output recording to its end and holds it to the reference's last checkpoint. Its final screen keeps 487 rows of history.
+- **full history** prints a build in color at 200 × 50, as a wide window keeps it, until it fills the 10,000 rows of history an app can keep at most. Its lines cycle through a bold path with a red `error:`, a line of source, a green ✔ for a passing test and the compiler's progress with wide characters, so the replay is about 1 MB.
 
-Before any timing, a fresh terminal resumes from each replay and must match the live one, history included. The table and generated JSON give the replay's bytes, p50 and p95 over 25 passes, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 590, so the times are rough, and the instructions aren't.
+Before any timing, a fresh terminal resumes from each replay and must match the live one, history included. The table and generated JSON give the replay's bytes, p50 and p95 over 25 passes, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 22, so the times are rough, and the instructions aren't.
 
 | Screen | Grid | History rows | Replay bytes | p50 (ms) | p95 (ms) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| links | 80 × 24 | 1,000 | 401,219 | 2.767 | 2.948 | 51,221,821 |
-| links | 40 × 32 | 1,000 | 209,236 | 1.455 | 1.500 | 27,612,020 |
-| marked session | 80 × 24 | 1,000 | 57,758 | 1.292 | 1.360 | 25,115,140 |
-| shell-log | 80 × 24 | 487 | 28,537 | 1.053 | 1.063 | 15,634,302 |
+| links | 80 × 24 | 1,000 | 401,227 | 1.065 | 1.316 | 15,413,000 |
+| links | 40 × 32 | 1,000 | 209,244 | 0.629 | 0.827 | 9,219,091 |
+| marked session | 80 × 24 | 1,000 | 57,774 | 0.289 | 0.369 | 4,825,778 |
+| shell-log | 80 × 24 | 487 | 28,545 | 0.528 | 0.645 | 5,382,601 |
+| full history | 200 × 50 | 10,000 | 1,026,119 | 5.082 | 5.711 | 85,706,139 |
 
 ## Drawing a screen
 

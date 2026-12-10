@@ -31,7 +31,12 @@ struct ReplayTiming: Encodable {
         }
         let marked = try measure(client, screen: "marked session")
         let log = try measure(finalScreen(of: Recording.load(named: "shell-log")), screen: "shell-log")
-        return links + [marked, log]
+        let limit = Terminal.historyLimits.upperBound
+        var build = Terminal(size: .init(columns: 200, rows: 50), historyLimit: limit)
+        guard build.write(buildOutput()).isEmpty, build.history.count == limit else {
+            throw BenchmarkError("The full history at 200×50 must fill \(limit) history rows without a reply.")
+        }
+        return links + [marked, log, try measure(build, screen: "full history")]
     }
 
     private static func measure(_ terminal: Terminal, screen: String) throws -> ReplayTiming {
@@ -39,7 +44,7 @@ struct ReplayTiming: Encodable {
         let replay = terminal.replay()
         // A terminal resumed from the replay must hold what the live one holds. The replay gives a link
         // without an id an id of its own, which the comparison allows.
-        var resumed = Terminal(size: terminal.size, palette: terminal.palette)
+        var resumed = Terminal(size: terminal.size, palette: terminal.palette, historyLimit: terminal.history.limit)
         _ = resumed.write(replay)
         let live = Checkpoint(terminal, name: screen, includesHistory: true)
         if let first = ConformanceCase.differences([Checkpoint(resumed, name: screen, includesHistory: true)],
@@ -77,6 +82,23 @@ struct ReplayTiming: Encodable {
         }
         try last.verify(terminal)
         return terminal
+    }
+
+    /// A build in color, as a wide window keeps it: compiler errors with paths, source, passing tests and the
+    /// compiler's progress with wide characters, enough to fill the most history an app can keep.
+    private static func buildOutput() -> [UInt8] {
+        var output = ""
+        for line in 0..<(Terminal.historyLimits.upperBound + 49) {
+            let text = switch line % 4 {
+            case 0: "\u{1b}[1m/Users/thrush/src/thrush/Sources/ThrushCore/Viewport/RowBuilder.swift:\(line % 900):"
+                + "\(line % 80): \u{1b}[31merror:\u{1b}[0m\u{1b}[1m cannot find 'value\(line)' in scope\u{1b}[0m"
+            case 1: "    let key = Key(generation: row.generation, columns: count, selection: range, links: marks)"
+            case 2: "\u{1b}[32m✔\u{1b}[0m Test \"Draws the row \(line) as it was\" passed after 0.0\(line % 10) seconds."
+            default: "[\(line)/12000] Compiling ThrushCore Replay.swift, Terminal.swift, Cell.swift, Screen.swift (中文)"
+            }
+            output += text + "\r\n"
+        }
+        return Array((output + "thrush$ ").utf8)
     }
 
     /// `ls --hyperlink` listings whose names link to their files, and compiler diagnostics whose links to a

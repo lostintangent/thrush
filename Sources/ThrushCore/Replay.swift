@@ -11,13 +11,13 @@ extension Terminal {
         // A resumed client can keep the title, working directory, progress and colors a program set through a
         // reset, so the replay always sets the title, working directory and progress, and restores the theme's
         // colors before setting this program's.
-        writer.output += "\u{1b}]2;" + title + "\u{7}\u{1b}]7;" + workingDirectory + "\u{7}"
-        writer.output += "\u{1b}]9;4;" + String(progress?.state.number ?? 0) + ";" + String(progress?.percent ?? 0)
-        writer.output += "\u{7}"
-        writer.output += "\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}"
+        writer.output += ("\u{1b}]2;" + title + "\u{7}\u{1b}]7;" + workingDirectory + "\u{7}").utf8
+        writer.output += ("\u{1b}]9;4;" + String(progress?.state.number ?? 0) + ";" + String(progress?.percent ?? 0)).utf8
+        writer.output += "\u{7}".utf8
+        writer.output += "\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}".utf8
         // A command can run on with its marks gone, so the client starts it, then erases the mark that starting left.
         if commandRunning {
-            writer.output += "\u{1b}]133;C\u{7}\u{1b}[2J"
+            writer.output += "\u{1b}]133;C\u{7}\u{1b}[2J".utf8
             writer.client.running = true
         }
         if !programColors.isEmpty {
@@ -28,31 +28,31 @@ extension Terminal {
                     settings.append(0x07)
                 }
             }
-            writer.output += String(decoding: settings, as: UTF8.self)
+            writer.output += settings
         }
         // The client starts on the normal screen. Each screen's keyboard flags are pushed while it's active.
         let normal = screen.normal
         writer.push(normal.keyboard)
         if screen.isAlternate {
-            writer.output += images.replay(alternate: false)
+            writer.output += images.replay(alternate: false).utf8
             writer.draw(normal, command: (commandRunning, promptMarked))
             writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
-            writer.output += "\u{1b}[?47h"
+            writer.output += "\u{1b}[?47h".utf8
             writer.push(screen.active.keyboard)
         } else {
             writer.saveInactiveAlternate(screen.inactive, size: size)
         }
-        writer.output += images.replay(alternate: screen.isAlternate)
+        writer.output += images.replay(alternate: screen.isAlternate).utf8
         writer.draw(screen.active, command: (commandRunning, promptMarked))
-        writer.output += images.replayedUpload
+        writer.output += images.replayedUpload.utf8
         let buffer = screen.active
         // The command line's start, while it's on the screen. At the pending wrap, it's where the next row starts.
         if var start = commandLineStart, start.row >= history.count {
             if start.column >= size.columns { (start.row, start.column) = (start.row + 1, 0) }
             if start.row - history.count < size.rows {
                 writer.position(row: start.row - history.count, column: start.column, in: buffer)
-                writer.output += "\u{1b}]133;B\u{7}"
+                writer.output += "\u{1b}]133;B\u{7}".utf8
             }
         }
         // Origin mode homes the cursor, so it comes before the cursor is placed.
@@ -83,11 +83,12 @@ extension Terminal {
             // Without autowrap, a wide character that doesn't fit leaves the cursor on the last column, even
             // on a wide glyph's right half. Reprinting that glyph moves the client's cursor past it, and a
             // dropped wide character puts it back.
-            if !modes.wraparound && buffer.column == size.columns - 1 { writer.output += "界" }
+            if !modes.wraparound && buffer.column == size.columns - 1 { writer.output += "界".utf8 }
         } else {
             writer.endTextRun()
         }
-        return Array((writer.output + parser.replayPrefix).utf8) + parser.scanner.replayPrefix
+        writer.output += parser.replayPrefix.utf8
+        return writer.output + parser.scanner.replayPrefix
     }
 
     private struct ReplayWriter {
@@ -96,7 +97,7 @@ extension Terminal {
         /// The options of the shell's last A that the terminal keeps, such as `;redraw=1`, which each A the replay
         /// writes carries too.
         let promptOptions: String
-        var output = ""
+        var output: [UInt8] = []
         /// Whether a command runs on the client, and whether its prompt still holds its mark, as the replay leaves them
         /// so far.
         var client = (running: false, promptMarked: false)
@@ -106,7 +107,7 @@ extension Terminal {
         private let csi = "\u{1b}["
 
         mutating func restoreSaved(_ saved: SavedCursor) {
-            output += escape + "8"
+            output += (escape + "8").utf8
             let link = currentStyle.link
             currentStyle = saved.pen
             currentStyle.link = link
@@ -115,12 +116,12 @@ extension Terminal {
         mutating func saveInactiveAlternate(_ alternate: Buffer, size: Size) {
             let saved = alternate.saved
             guard saved != .init() || alternate.keyboard.count > 0 || openLink != 0 else { return }
-            output += csi + "?47h" + csi + "\(saved.row + 1);\(min(saved.column, size.columns - 1) + 1)H"
+            output += (csi + "?47h" + csi + "\(saved.row + 1);\(min(saved.column, size.columns - 1) + 1)H").utf8
             // The alternate screen is discarded on the way back, so a stand-in reaches the pending wrap.
-            if saved.column >= size.columns { output += "x" }
+            if saved.column >= size.columns { output += "x".utf8 }
             save(saved)
             push(alternate.keyboard)
-            output += csi + "?47l"
+            output += (csi + "?47l").utf8
         }
 
         /// A client restores only the colors and flags DECSC saved. It keeps the open link, underline style and
@@ -131,12 +132,12 @@ extension Terminal {
             if pen.underline != .single { pen.link = openLink }
             setStyle(pen)
             designate(saved.characterSet, slot: 0)
-            output += escape + "7"
+            output += (escape + "7").utf8
             designate(.ascii, slot: 0)
         }
 
         mutating func push(_ keyboard: KeyboardStack) {
-            for index in 0..<keyboard.count { output += csi + ">\(keyboard.entries[index].rawValue)u" }
+            for index in 0..<keyboard.count { output += (csi + ">\(keyboard.entries[index].rawValue)u").utf8 }
         }
 
         mutating func draw(_ buffer: Buffer, command: (running: Bool, promptMarked: Bool)) {
@@ -155,23 +156,23 @@ extension Terminal {
                 drawn = max(last, min(buffer.saved.row, rows.count - 1)) + 1
             }
             setStyle(.init())
-            output += csi + "H"
+            output += (csi + "H").utf8
             var previous: Row?
             var lastMarked: Int?
             for index in 0..<drawn {
                 let row = drawnRow(index)
                 if index == 0 && row.isWrapped {
                     // The retained history can start in the middle of an evicted soft-wrapped line.
-                    output += csi + "\(columns)Gxx" + csi + "H"
-                    output += buffer.size.rows == 1 ? csi + "3J" : csi + "M"
-                    output += csi + "X"
+                    output += (csi + "\(columns)Gxx" + csi + "H").utf8
+                    output += (buffer.size.rows == 1 ? csi + "3J" : csi + "M").utf8
+                    output += (csi + "X").utf8
                 }
                 if let previous {
                     if row.isWrapped {
                         beginWrappedLine(after: previous, columns: columns)
                     } else {
                         clearRendition()
-                        output += "\r\n"
+                        output += "\r\n".utf8
                     }
                 }
                 if let mark = row.mark {
@@ -185,7 +186,7 @@ extension Terminal {
                     let saved = buffer.saved
                     let blank = saved.column < columns ? nil
                         : printToPendingWrap(in: row, at: min(index, rows.count - 1), columns: columns)
-                    if saved.column < columns { output += csi + "\(saved.column + 1)G" }
+                    if saved.column < columns { output += (csi + "\(saved.column + 1)G").utf8 }
                     save(saved)
                     if let blank { erase(blank, columns: columns) }
                 }
@@ -193,18 +194,18 @@ extension Terminal {
             }
             let region = buffer.scrollRegion
             if region != 0...(buffer.size.rows - 1) {
-                output += csi + "\(region.lowerBound + 1);\(region.upperBound + 1)r"
+                output += (csi + "\(region.lowerBound + 1);\(region.upperBound + 1)r").utf8
             }
             if buffer.tabs != TabStops(columns: columns) {
-                output += csi + "3g"
+                output += (csi + "3g").utf8
                 for column in 0..<columns where buffer.tabs[column] {
-                    output += csi + "\(column + 1)G" + escape + "H"
+                    output += (csi + "\(column + 1)G" + escape + "H").utf8
                 }
                 if buffer.tabs[columns] {
                     // DECSTBM homes the cursor, so the stop at the pending wrap is set from the first row.
-                    output += csi + "H"
+                    output += (csi + "H").utf8
                     let blank = printToPendingWrap(in: rows[0], at: 0, columns: columns)
-                    output += escape + "H"
+                    output += (escape + "H").utf8
                     if let blank { erase(blank, columns: columns) }
                 }
             }
@@ -215,14 +216,14 @@ extension Terminal {
         private mutating func mark(_ mark: CommandMark) {
             switch mark {
             case .prompt(let failed):
-                output += escape + "]133;A" + promptOptions + "\u{7}"
+                output += (escape + "]133;A" + promptOptions + "\u{7}").utf8
                 client = (false, true)
                 if let failed {
-                    output += escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}")
+                    output += (escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}")).utf8
                     client = (false, false)
                 }
             case .output:
-                output += escape + "]133;C\u{7}"
+                output += (escape + "]133;C\u{7}").utf8
                 client.running = true
             }
         }
@@ -233,36 +234,40 @@ extension Terminal {
         private mutating func settle(_ command: (running: Bool, promptMarked: Bool)) {
             if client.promptMarked && !command.promptMarked || client.running && !command.running {
                 // D ends a running command, and C then D one that isn't, so none runs and no prompt takes its end.
-                output += escape + (client.running ? "]133;D\u{7}" : "]133;C\u{7}" + escape + "]133;D\u{7}")
+                output += (escape + (client.running ? "]133;D\u{7}" : "]133;C\u{7}" + escape + "]133;D\u{7}")).utf8
                 client = (false, false)
             }
             if command.running && !client.running {
-                output += escape + "]133;C\u{7}"
+                output += (escape + "]133;C\u{7}").utf8
                 client.running = true
             }
         }
 
         /// Writes the cells the row stores. The rest are blank in the default style, as the client's row already is.
+        /// It reads the stored cells, so a character is written without a String of its own.
         private mutating func draw(_ row: Row) {
             var column = 0
             while column < row.length {
-                let cell = row[column]
-                if !cell.text.isEmpty {
-                    setStyle(cell.style)
-                    // ASCII, a character of one UTF-8 byte, never joins the one before it.
-                    if cell.text.utf8.count > 1, row.joinsPrevious(at: column) { endTextRun() }
+                let cell = row.stored(at: column)
+                let style = row.style(of: cell, at: column)
+                if cell.scalar != 0 {
+                    setStyle(style)
+                    if row.joinsPrevious(at: column) { endTextRun() }
+                    if let cluster = row.clusters[column] { output += cluster.utf8 }
+                    else if cell.scalar < 0x80 { output.append(UInt8(cell.scalar)) }
+                    else { UTF8.encode(Unicode.Scalar(cell.scalar)!) { output.append($0) } }
                     column += max(1, cell.width)
-                    output += cell.text
                     continue
                 }
                 let start = column
                 repeat { column += 1 }
-                while column < row.length && row[column].text.isEmpty && row[column].style == cell.style
-                if cell.style != .init() {
-                    setStyle(cell.style)
-                    output += csi + "\(column - start)X"
+                while column < row.length && row.stored(at: column).scalar == 0
+                    && row.style(of: row.stored(at: column), at: column) == style
+                if style != .init() {
+                    setStyle(style)
+                    output += (csi + "\(column - start)X").utf8
                 }
-                if column < row.length { output += csi + "\(column + 1)G" }
+                if column < row.length { output += (csi + "\(column + 1)G").utf8 }
             }
         }
 
@@ -273,35 +278,35 @@ extension Terminal {
         private mutating func beginWrappedLine(after row: Row, columns: Int) {
             let edge = row[columns - 1]
             if edge.text.isEmpty && edge.width != 0 {
-                output += csi + "\(columns)G"
+                output += (csi + "\(columns)G").utf8
                 setStyle(edge.style)
-                output += "界"
+                output += "界".utf8
             } else {
                 let start = row.start(before: columns)
                 let cell = row[start]
-                output += csi + "\(start + 1)G"
+                output += (csi + "\(start + 1)G").utf8
                 setStyle(cell.style)
                 if cell.width == 0 { endTextRun() }
-                output += cell.text
+                output += cell.text.utf8
                 clearRendition()
-                output += "x"
+                output += "x".utf8
             }
             clearRendition()
-            output += "\r" + csi + "\(columns)X"
+            output += ("\r" + csi + "\(columns)X").utf8
         }
 
         /// Writes SGR 999, which no terminal defines, so it changes neither the style nor a pending wrap. It ends
         /// the run of text, so a combining mark or a regional indicator printed next starts its own cell instead of
         /// joining a glyph.
-        mutating func endTextRun() { output += csi + "999m" }
+        mutating func endTextRun() { output += (csi + "999m").utf8 }
 
         mutating func setOrigin(top: Int) {
-            output += csi + "?6h"
+            output += (csi + "?6h").utf8
             originTop = top
         }
 
         mutating func position(row: Int, column: Int, in buffer: Buffer) {
-            output += csi + "\(row - originTop + 1);\(min(column, buffer.size.columns - 1) + 1)H"
+            output += (csi + "\(row - originTop + 1);\(min(column, buffer.size.columns - 1) + 1)H").utf8
         }
 
         /// Prints the character that ends before `column` in the cursor's row again, in the client's active
@@ -314,11 +319,11 @@ extension Terminal {
             let start = row.start(before: column)
             let cell = row[start]
             guard !cell.text.isEmpty else { return false }
-            output += csi + "\(index - originTop + 1);\(start + 1)H"
-            if insert { output += csi + "\(max(1, cell.width))P" }
+            output += (csi + "\(index - originTop + 1);\(start + 1)H").utf8
+            if insert { output += (csi + "\(max(1, cell.width))P").utf8 }
             setStyle(cell.style)
             if cell.width == 0 { endTextRun() }
-            output += cell.text
+            output += cell.text.utf8
             return true
         }
 
@@ -326,14 +331,14 @@ extension Terminal {
         /// pending wrap for DECSC or HTS. Returns the blank under a stand-in, for `erase` to restore after.
         private mutating func printToPendingWrap(in row: Row, at index: Int, columns: Int) -> Cell? {
             if reprint(endingBefore: columns, in: row, at: index, insert: false) { return nil }
-            output += csi + "\(columns)Gx"
+            output += (csi + "\(columns)Gx").utf8
             return row[columns - 1]
         }
 
         private mutating func erase(_ blank: Cell, columns: Int) {
-            output += csi + "\(columns)G"
+            output += (csi + "\(columns)G").utf8
             setStyle(blank.style)
-            output += csi + "X"
+            output += (csi + "X").utf8
         }
 
         /// Moves the cursor to the pending wrap over a blank last cell without changing its row. On the
@@ -342,12 +347,12 @@ extension Terminal {
         /// blank, so the row is all blank, and a stand-in is printed and erased with the row.
         mutating func moveToPendingWrap(overBlank blank: Cell, row: Int, columns: Int, isAlternate: Bool) {
             guard isAlternate else {
-                output += csi + "?47h" + csi + "\(row + 1);\(columns)Hx" + csi + "?47l"
+                output += (csi + "?47h" + csi + "\(row + 1);\(columns)Hx" + csi + "?47l").utf8
                 return
             }
-            output += "x"
+            output += "x".utf8
             setStyle(blank.style)
-            output += csi + "1K"
+            output += (csi + "1K").utf8
         }
 
         /// Clears the rendition and keeps the open link, so a link isn't opened again at each row.
@@ -364,46 +369,46 @@ extension Terminal {
             var rendition = style
             rendition.link = currentStyle.link
             if currentStyle != rendition {
-                output += csi
-                output += style.renditionParameters(from: currentStyle)
-                output += "m"
+                output += csi.utf8
+                output += style.renditionParameters(from: currentStyle).utf8
+                output += "m".utf8
             }
             if currentStyle.link != style.link {
-                output += escape
-                output += "]8;"
+                output += escape.utf8
+                output += "]8;".utf8
                 if let link = links[style.link] {
-                    output += "id="
-                    if let id = link.id { output += id } else {
-                        output += Terminal.replayLinkIDPrefix
-                        output += String(style.link)
+                    output += "id=".utf8
+                    if let id = link.id { output += id.utf8 } else {
+                        output += Terminal.replayLinkIDPrefix.utf8
+                        output += String(style.link).utf8
                     }
-                    output += ";"
-                    output += link.uri
+                    output += ";".utf8
+                    output += link.uri.utf8
                 } else {
-                    output += ";"
+                    output += ";".utf8
                 }
-                output += escape
-                output += "\\"
+                output += escape.utf8
+                output += "\\".utf8
             }
             currentStyle = style
         }
 
         mutating func setModes(_ modes: Modes) {
-            if modes.insert { output += csi + "4h" }
-            if modes.newLine { output += csi + "20h" }
-            if modes.applicationKeypad { output += escape + "=" }
-            if !modes.wraparound { output += csi + "?7l" }
-            if !modes.cursorVisible { output += csi + "?25l" }
+            if modes.insert { output += (csi + "4h").utf8 }
+            if modes.newLine { output += (csi + "20h").utf8 }
+            if modes.applicationKeypad { output += (escape + "=").utf8 }
+            if !modes.wraparound { output += (csi + "?7l").utf8 }
+            if !modes.cursorVisible { output += (csi + "?25l").utf8 }
             for (enabled, code) in [(modes.applicationCursorKeys, 1), (modes.cursorBlink, 12),
                                     (modes.mouseTracking == .press, 1000), (modes.mouseTracking == .drag, 1002),
                                     (modes.mouseTracking == .all, 1003), (modes.sendFocus, 1004),
                                     (modes.mouseSGR, 1006), (modes.bracketedPaste, 2004),
                                     (modes.synchronizedOutput, 2026), (modes.reportAppearance, 2031)] where enabled {
-                output += csi + "?\(code)h"
+                output += (csi + "?\(code)h").utf8
             }
             if let blink = modes.cursorBlinkOverride {
                 // A style past 6 sets the blink alone, so a resumed client keeps its view's shape too.
-                output += csi + "\(modes.cursorShape?.style(blinking: blink) ?? (blink ? 7 : 8)) q"
+                output += (csi + "\(modes.cursorShape?.style(blinking: blink) ?? (blink ? 7 : 8)) q").utf8
             }
         }
 
@@ -412,16 +417,16 @@ extension Terminal {
                 designate(sets.slots[slot], slot: slot)
             }
             switch sets.invoked {
-            case 1: output += "\u{0e}"
-            case 2: output += escape + "n"
-            case 3: output += escape + "o"
+            case 1: output += "\u{0e}".utf8
+            case 2: output += (escape + "n").utf8
+            case 3: output += (escape + "o").utf8
             default: break
             }
         }
 
         private mutating func designate(_ set: CharacterSet, slot: Int) {
             let final = switch set { case .ascii: "B"; case .lineDrawing: "0" }
-            output += escape + ["(", ")", "*", "+"][slot] + final
+            output += (escape + ["(", ")", "*", "+"][slot] + final).utf8
         }
     }
 }
