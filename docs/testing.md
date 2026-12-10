@@ -166,6 +166,8 @@ The simulator fails some requests before any of Thrush runs. A hung screenshot g
 gh workflow run e2e.yml
 ```
 
+Each of its jobs builds the test app from the `.build` folder CI's latest push to main left.
+
 ## Dogfooding
 
 The agent who changes what a view draws, how it lays out or how it takes input uses the change before asking for review, as [AGENTS.md](../AGENTS.md#shipping-a-change) describes, and attaches what it saw.

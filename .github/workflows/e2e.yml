@@ -83,6 +83,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The test apps build from the .build folder CI's latest push to main left, where CI built them too.
+      - name: Name the Xcode build
+        id: xcode
+        run: echo "build=$(plutil -extract ProductBuildVersion raw "$DEVELOPER_DIR/../version.plist")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: test-${{ steps.xcode.outputs.build }}-${{ github.sha }}
+          restore-keys: test-${{ steps.xcode.outputs.build }}-
+      - name: Give unchanged files their earlier times
+        run: scripts/build-times.py restore
       # The hosted Mac registers its watchOS and tvOS 27.0 runtimes twice, from disk images. Minutes into a job it
       # tears the copies down, and SimLaunchHost, which runs every booted phone, can crash unloading them (Apple's
       # 191574717). Deleting the copies first lets that teardown finish before a phone boots. iOS runtimes stay.
