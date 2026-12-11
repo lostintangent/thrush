@@ -394,3 +394,11 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     // Row's padding keeps it at 64 bytes, so a field that grows it fails here rather than slowing every scroll.
     #expect(MemoryLayout<Terminal.Row>.stride == 64)
 }
+
+@Test func aQuadKeepsTheLayoutWebGLUploads() {
+    // The browser's view copies a frame's quads to WebGL as they lie in memory, so a reordered or padded field
+    // fails here rather than in the browser.
+    let fields: [PartialKeyPath<Quad>] = [\.x, \.y, \.width, \.height, \.paint, \.material, \.effects, \.glyph]
+    #expect(fields.map { MemoryLayout<Quad>.offset(of: $0) } == [0, 4, 8, 12, 16, 20, 24, 28])
+    #expect(MemoryLayout<Quad>.stride == 32)
+}

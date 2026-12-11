@@ -884,14 +884,14 @@ private struct Bytes {
         count += 4
     }
 
-    mutating func put(_ number: Int) { put(UInt32(truncatingIfNeeded: number)) }
+    mutating func put(_ number: Int) { put(UInt32(number)) }
 
     /// Puts a float as its bit pattern.
     mutating func put(_ number: Float) { put(number.bitPattern) }
 
     mutating func put(_ color: Terminal.RGB) { put(word(color)) }
 
-    /// Puts each quad as its 8 fields in order, the layout the Metal renderer uploads them in too.
+    /// Puts each quad as its 8 fields in order, which the WebGL renderer uploads as they come.
     mutating func put(_ quads: [Quad]) { quads.withUnsafeBytes { put($0) } }
 
     /// Puts zeros up to a whole word, after text in a reply of words.
@@ -912,7 +912,7 @@ private struct Bytes {
             let old = base
             capacity = max(count + more, capacity * 2)
             base = .allocate(capacity: capacity)
-            base.update(from: old, count: count)
+            base.initialize(from: old, count: count)
             old.deallocate()
         }
         return UnsafeMutableRawPointer(base + count)

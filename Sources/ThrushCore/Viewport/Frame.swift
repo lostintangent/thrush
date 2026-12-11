@@ -91,6 +91,9 @@ extension Viewport {
 }
 
 /// One rectangle a renderer draws, in device pixels from its row's top.
+///
+/// The WebAssembly view hands a frame's quads to WebGL as they lie in memory, so its 8 fields keep this order in
+/// 32 bytes.
 package struct Quad: Equatable {
     package var x: Float
     package var y: Float
