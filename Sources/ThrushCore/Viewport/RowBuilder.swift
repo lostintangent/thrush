@@ -106,14 +106,9 @@ package struct RowBuilder {
         let drawsAnything: Bool
         let blinks: Bool
         let keepsContrast: Bool
-        /// Whether its placeholders show any image, which `rowImages` lists.
-        let showsImages: Bool
     }
 
     private var built: [Key: Built] = [:]
-    /// The image each image quad of the latest frame's rows shows, with its row's id. Kept apart from `built`, so a
-    /// frame without images copies nothing it must count.
-    private var rowImages: [(row: UInt32, image: UInt32)] = []
     /// Ids wrap after 2³² rows, long after a renderer dropped the buffer of the row that last had one.
     private var nextRow: UInt32 = 0
     private var keys: [GlyphKey] = []
@@ -135,7 +130,7 @@ package struct RowBuilder {
     /// The latest colors text took, and the ink that keeps its contrast there, nil where both are the program's.
     private var latestLegible: (ink: UInt32, paper: UInt32, legible: UInt32?) = (.max, .max, nil)
     private var metrics: GridMetrics?
-    /// The images the latest frame listed, so a frame carries only the PNGs a renderer doesn't have at their size.
+    /// The images the latest frame listed, so a frame carries only the PNGs a renderer has no texture for.
     private var listed: [Viewport.Frame.Image] = []
     private var cursorBlink = CursorBlink()
     /// A copy's selection lights up in its text's color and settles back, which a copy starts.
@@ -178,7 +173,6 @@ package struct RowBuilder {
         fades = false
         erased.removeAll()
         built.removeAll()
-        rowImages.removeAll()
         keys.removeAll()
         numbers.removeAll()
         scalarNumbers.removeAll()
@@ -246,7 +240,6 @@ package struct RowBuilder {
         // Matches don't overlap, so only the one before the first that starts in the drawn rows can reach into them.
         let firstDrawn = Viewport.Cell(row: firstRow + drawn.lowerBound, column: 0)
         var firstMatch = max(0, matches.count(startingBefore: firstDrawn) - 1)
-        var images: [UInt32] = [], nextRowImages: [(row: UInt32, image: UInt32)] = []
         for y in drawn {
             let row = rows[y], line = firstRow + y
             let range = selection?.columns(in: line, width: count)
@@ -265,12 +258,6 @@ package struct RowBuilder {
                 next[key] = row
                 if row.drawsAnything { frame.rows.append(Viewport.Frame.Row(id: row.id, top: top, quads: nil)) }
                 frame.blinks = frame.blinks || row.blinks
-                if row.showsImages {
-                    for shown in rowImages where shown.row == row.id {
-                        nextRowImages.append(shown)
-                        if !images.contains(shown.image) { images.append(shown.image) }
-                    }
-                }
                 continue
             }
             var quads = Quads(metrics: metrics)
@@ -309,22 +296,15 @@ package struct RowBuilder {
             // renderer draws them in one span over their cells' backgrounds.
             let id = nextRow
             nextRow &+= 1
-            if !quads.images.isEmpty {
-                quads.list += quads.images
-                for quad in quads.images {
-                    nextRowImages.append((id, quad.glyph))
-                    if !images.contains(quad.glyph) { images.append(quad.glyph) }
-                }
-            }
+            if !quads.images.isEmpty { quads.list += quads.images }
             next[key] = Built(id: id, drawsAnything: !quads.list.isEmpty, blinks: quads.blinks,
-                              keepsContrast: quads.keepsContrast, showsImages: !quads.images.isEmpty)
+                              keepsContrast: quads.keepsContrast)
             if !quads.list.isEmpty { frame.rows.append(Viewport.Frame.Row(id: id, top: top, quads: quads.list)) }
             frame.blinks = frame.blinks || quads.blinks
             frame.rowsBuilt += 1
         }
         built = next
-        rowImages = nextRowImages
-        if !images.isEmpty || !listed.isEmpty { frame.images = list(images, of: terminal, metrics: metrics) }
+        if !terminal.images.kept.isEmpty || !listed.isEmpty { frame.images = list(terminal, metrics: metrics) }
         // A pending wrap puts the logical cursor just beyond the right margin.
         var x = min(terminal.cursorColumn, columns - 1)
         let drawsCursor = showsCursor && terminal.modes.cursorVisible && drawn.contains(cursorRow)
@@ -518,24 +498,28 @@ package struct RowBuilder {
         return frame
     }
 
-    /// The images with `ids` that `terminal` holds, each fitted to its box, with the PNGs the latest frame didn't
-    /// list at the same version and size. Out of line, so a frame without images retires no more instructions.
+    /// Every image `terminal` keeps, each fitted to its box, with the PNGs the latest frame didn't list at the same
+    /// version and texture size. Where both buffers use an id, the frame lists the showing buffer's image, which its
+    /// placeholders draw. Out of line, so a frame without images retires no more instructions.
     @inline(never)
-    private mutating func list(_ ids: [UInt32], of terminal: Terminal, metrics: GridMetrics) -> [Viewport.Frame.Image] {
+    private mutating func list(_ terminal: Terminal, metrics: GridMetrics) -> [Viewport.Frame.Image] {
         var images: [Viewport.Frame.Image] = []
-        for id in ids {
-            guard let image = terminal.image(id) else { continue }
+        for image in terminal.images.kept
+        where image.alternate == terminal.isAlternate || terminal.image(image.id) == nil {
             let box = (width: Int((Double(image.columns) * metrics.advancePixels).rounded()),
                        height: image.rows * metrics.rowHeightPixels)
             let scale = min(Double(box.width) / Double(image.width), Double(box.height) / Double(image.height))
             let width = min(box.width, max(1, Int((Double(image.width) * scale).rounded())))
             let height = min(box.height, max(1, Int((Double(image.height) * scale).rounded())))
+            let texture = (width: min(width, image.width), height: min(height, image.height))
             let known = listed.contains {
-                $0.id == id && $0.version == image.version && $0.width == width && $0.height == height
+                $0.id == image.id && $0.version == image.version && $0.textureWidth == texture.width
+                    && $0.textureHeight == texture.height
             }
-            images.append(Viewport.Frame.Image(id: id, version: image.version, x: (box.width - width) / 2,
-                                               y: (box.height - height) / 2, width: width, height: height,
-                                               png: known ? nil : image.png))
+            images.append(Viewport.Frame.Image(
+                id: image.id, version: image.version, x: (box.width - width) / 2, y: (box.height - height) / 2,
+                width: width, height: height, textureWidth: texture.width, textureHeight: texture.height,
+                png: known ? nil : image.png))
         }
         listed = images
         return images

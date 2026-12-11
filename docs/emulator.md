@@ -232,7 +232,7 @@ An answer carries the command's `i`, as `ESC _ G i=42 ; OK ESC \` or an error su
 
 A terminal holds up to 64 MiB of images, counted as kitty and Ghostty count, in decoded pixels, width × height × 4, which is what the views' textures cost. That's at least two full-window Retina images or a thousand 128 × 128 avatars, and twice the 32 MiB toy keeps to, so toy's own deletes always come first. It also holds at most 32 MiB of PNG bytes, which keeps a replay carrying every image, about 43 MiB in base64, inside the protocol's 64 MiB. An image that takes the terminal past either drops the others, oldest sent first, until it fits. An image past either alone, or over 10,000 pixels on a side, is refused with `ENOSPC`. Only the bytes decide what goes, so a server and its client drop the same images.
 
-**Drawing.** `RowBuilder` reads each row's placeholders into one quad for each run of cells in a row of an image, and each frame lists the images its rows show, as [rendering](rendering.md#images) describes.
+**Drawing.** `RowBuilder` reads each row's placeholders into one quad for each run of cells in a row of an image, and each frame lists every image the terminal keeps, so a renderer keeps their textures while they're out of view, as [rendering](rendering.md#images) describes.
 
 The reference draws no images and ignores APC, so the tests for images take their bytes from kitty's spec and from toy.
 

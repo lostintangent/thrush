@@ -1395,11 +1395,13 @@ func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
     // The picture is narrower than its box, so it sits 4 pixels in from each side.
     let width = box.width - 8
     let image = Viewport.Frame.Image(id: 7, version: 1, x: 4, y: 0, width: width, height: box.height,
+                                     textureWidth: width, textureHeight: box.height,
                                      png: try picture(width: width, height: box.height))
     let waiting = try host.render(imageFrame([image]), background: black)
     #expect((0..<box.height).allSatisfy { y in (0..<box.width).allSatisfy { waiting[left + $0, top + y] == 0 } })
     await host.imageReady()
-    let listed = Viewport.Frame.Image(id: 7, version: 1, x: 4, y: 0, width: width, height: box.height, png: nil)
+    let listed = Viewport.Frame.Image(id: 7, version: 1, x: 4, y: 0, width: width, height: box.height,
+                                      textureWidth: width, textureHeight: box.height, png: nil)
     let drawn = try host.render(imageFrame([listed], kept: true), background: black)
     var wrong: [(x: Int, y: Int)] = []
     for y in 0..<box.height {
@@ -1418,11 +1420,12 @@ func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"), .timeLimit(.minutes(1)))
-func anImageKeepsItsTextureThroughAStartOverAndGoesOnceAFrameLeavesItOut() async throws {
+func anImageKeepsItsTextureThroughAStartOverAndANewPictureUntilItDecodesAndGoesOnceAFrameLeavesItOut() async throws {
     let host = try await OffscreenTerminal()
     let metrics = GridMetrics(scale: 2), black = Terminal.RGB(red: 0, green: 0, blue: 0)
     let width = Int(metrics.x(4) - metrics.x(0)), height = 2 * metrics.rowHeightPixels
     let image = Viewport.Frame.Image(id: 7, version: 1, x: 0, y: 0, width: width, height: height,
+                                     textureWidth: width, textureHeight: height,
                                      png: try picture(width: width, height: height))
     let (x, y) = (Int(metrics.x(0)), Int(metrics.y(0)))
     _ = try host.render(imageFrame([image]), background: black)
@@ -1430,6 +1433,20 @@ func anImageKeepsItsTextureThroughAStartOverAndGoesOnceAFrameLeavesItOut() async
     // A resize starts the rows over, and the frame after it carries the PNG again, which draws at once.
     host.renderer.discardGeometry()
     #expect(try host.render(imageFrame([image]), background: black)[x, y] == pack(texel(0, 0)))
+
+    // A new picture for the image draws the old one until it decodes. Its texture is half the size of its rectangle,
+    // as a smaller PNG's is, and stretches over the whole of it.
+    let pink = Terminal.RGB(red: 230, green: 60, blue: 140)
+    let replaced = Viewport.Frame.Image(id: 7, version: 2, x: 0, y: 0, width: width, height: height,
+                                        textureWidth: width / 2, textureHeight: height / 2,
+                                        png: try picture(width: width / 2, height: height / 2) { _, _ in (pink, 255) })
+    #expect(try host.render(imageFrame([replaced], kept: true), background: black)[x, y] == pack(texel(0, 0)))
+    await host.imageReady()
+    let stretched = try host.render(imageFrame([replaced], kept: true), background: black)
+    let corners = [(x, y), (x + width - 1, y), (x, y + metrics.rowHeightPixels - 1),
+                   (x + width - 1, y + metrics.rowHeightPixels - 1)]
+    #expect(corners.allSatisfy { stretched[$0.0, $0.1] == pack(pink) })
+
     _ = try host.render(imageFrame([], kept: true), background: black)
     #expect(try host.render(imageFrame([image], kept: true), background: black)[x, y] == 0)
 }

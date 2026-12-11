@@ -83,10 +83,14 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
     constexpr sampler between(coord::pixel, filter::linear);
     if (in.material == 0) return float4(in.ink.rgb * in.ink.a, in.ink.a);
     if (in.material == 6) {
-        // A pixel reads the texel at its place in the box, less the rectangle's origin, and nothing outside it.
+        // A pixel reads the texel at its place in the rectangle, which starts at its origin in the box, and nothing
+        // outside it. A texture the size of its rectangle reads each texel as is, unless the view draws scaled. A
+        // smaller one, from a smaller picture or one that hasn't yet decoded at a new size, blends its four nearest.
         float2 texel = in.uv - float2(image.xy), size = float2(image.zw);
+        float2 texels = float2(atlas.get_width(), atlas.get_height());
         if (any(texel < 0) || any(texel >= size)) return 0;
-        return (in.scaled ? atlas.sample(between, clamp(texel, 0.5, size - 0.5)) : atlas.read(uint2(texel))) * in.ink.a;
+        return (in.scaled || any(texels != size) ? atlas.sample(between, clamp(texel * texels / size, 0.5, texels - 0.5))
+                                                 : atlas.read(uint2(texel))) * in.ink.a;
     }
     if (in.material == 2 || in.material == 3) {
         float coverage = decoration(in.material, in.uv, line) * in.ink.a;

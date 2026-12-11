@@ -133,12 +133,14 @@ void main() {
         float coverage = decoration(uv) * ink.a;
         color = vec4(ink.rgb * coverage, coverage);
     } else if (material == 6u) {
-        // A pixel reads the texel at its place in the box, less the rectangle's origin, and nothing outside it. A
-        // scaled one blends its four nearest texels.
-        vec2 texel = uv - picture.xy;
+        // A pixel reads the texel at its place in the rectangle, which starts at its origin in the box, and nothing
+        // outside it. A texture the size of its rectangle reads each texel as is, unless the view draws scaled. A
+        // smaller one, from a smaller picture or one that hasn't yet decoded at a new size, blends its four nearest.
+        vec2 texel = uv - picture.xy, texels = vec2(textureSize(atlas, 0));
         color = any(lessThan(texel, vec2(0))) || any(greaterThanEqual(texel, picture.zw)) ? vec4(0)
-            : (overlay.x == 1.0 ? texelFetch(atlas, ivec2(texel), 0)
-                                : textureLod(atlas, clamp(texel, vec2(0.5), picture.zw - 0.5) / picture.zw, 0.0)) * ink.a;
+            : (overlay.x == 1.0 && texels == picture.zw
+                ? texelFetch(atlas, ivec2(texel), 0)
+                : textureLod(atlas, clamp(texel * texels / picture.zw, vec2(0.5), texels - 0.5) / texels, 0.0)) * ink.a;
     } else if (material == 5u) {
         // A capsule's ends are round, with a radius of half its narrower side, so its straight sides cover whole
         // pixels.
@@ -164,11 +166,12 @@ interface Row {
     images: number[];
 }
 
-/** An image's texture, once it's decoded at the size it draws, and where it draws in its box. */
+/** An image's texture, and where it draws in its box. */
 interface Picture {
-    /** Its version and size, which a frame that lists it the same way keeps its texture through. */
+    /** Its version and texture size, which a frame that lists it the same way keeps its texture through. */
     key: string;
     rect: [x: number, y: number, width: number, height: number];
+    /** Its texture once it decodes, and until then the one it replaced, if any. */
     texture?: WebGLTexture;
 }
 
@@ -191,6 +194,8 @@ const renderers = new Set<Renderer>();
 export class Renderer {
     /** What the view draws with in the context, once it has drawn, which it gives up as it hides. */
     private gpu: ReturnType<typeof objects> | undefined;
+    /** The images the last frame listed. */
+    private pictures = new Map<number, Picture>();
     /** The font and scale the view draws in, which names its atlas. */
     private key = "";
     private fontNumbers: number[];
@@ -377,43 +382,46 @@ export class Renderer {
             overlays.push({ row, top: floats[at]!, placed, clip: [frame[at + 6]!, frame[at + 7]!] });
             at += 8 + row.count * quadWords;
         }
-        // Each image keeps its texture while frames list it at the same version and size, through the rows starting
-        // over, and the rest decode from the PNGs the frame carries. A frame never waits for a decode.
-        const pictures = new Map<number, Picture>();
+        // The frame lists every image the terminal keeps, so each keeps its texture while it scrolls away or the
+        // other buffer shows, and through the rows starting over. One the frame carries a PNG for decodes, and draws
+        // the texture it replaces until then. A frame never waits for a decode.
+        const pictures = new Map<number, Picture>(),
+            kept = this.pictures;
         for (let index = 0, count = frame[at++]!; index < count; index++) {
-            const [id = 0, low, high, x = 0, y = 0, width = 0, height = 0, length = 0] = frame.subarray(at, at + 8);
-            const key = `${low}/${high}/${width}/${height}`,
-                bytes = frame.byteOffset + (at + 8) * 4;
-            at += 8 + Math.ceil(length / 4);
-            let picture = gpu.pictures.get(id);
-            if (picture?.key === key) gpu.pictures.delete(id);
-            else {
+            const [id = 0, low, high, x = 0, y = 0, width = 0, height = 0] = frame.subarray(at, at + 7);
+            const [textureWidth = 0, textureHeight = 0, length = 0] = frame.subarray(at + 7, at + 10);
+            const key = `${low}/${high}/${textureWidth}/${textureHeight}`,
+                bytes = frame.byteOffset + (at + 10) * 4;
+            at += 10 + Math.ceil(length / 4);
+            let picture = kept.get(id);
+            if (picture?.key !== key) {
                 if (!length) continue;
-                const shown: Picture = (picture = { key, rect: [x, y, width, height] });
+                const shown: Picture = (picture = { key, rect: [x, y, width, height], texture: picture?.texture });
+                const decoded = (bitmap?: ImageBitmap) => {
+                    // A picture the view still lists takes its texture, or none if its PNG doesn't decode, unless
+                    // the context went meanwhile.
+                    if (this.pictures.get(id) === shown && !gl.isContextLost()) {
+                        gl.deleteTexture(shown.texture ?? null);
+                        shown.texture = bitmap && texture(gl, gl.RGBA8, textureWidth, textureHeight, gl.LINEAR);
+                        if (bitmap) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+                        this.redraw();
+                    }
+                    bitmap?.close();
+                };
                 createImageBitmap(new Blob([new Uint8Array(frame.buffer, bytes, length)]), {
-                    resizeWidth: width,
-                    resizeHeight: height,
+                    resizeWidth: textureWidth,
+                    resizeHeight: textureHeight,
                     resizeQuality: "high",
                     premultiplyAlpha: "premultiply",
-                }).then(
-                    (bitmap) => {
-                        // A picture the view still shows takes its texture and draws, unless the context went meanwhile.
-                        if (this.gpu === gpu && gpu.pictures.get(id) === shown && !gl.isContextLost()) {
-                            shown.texture = texture(gl, gl.RGBA8, width, height, gl.LINEAR);
-                            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-                            this.redraw();
-                        }
-                        bitmap.close();
-                    },
-                    () => {},
-                );
+                }).then(decoded, () => decoded());
             }
+            kept.delete(id);
             picture.rect = [x, y, width, height];
             pictures.set(id, picture);
         }
-        // What's left is what the frame no longer lists, or lists at another version or size.
-        for (const { texture } of gpu.pictures.values()) gl.deleteTexture(texture ?? null);
-        gpu.pictures = pictures;
+        // What's left is what the frame no longer lists.
+        for (const { texture } of kept.values()) gl.deleteTexture(texture ?? null);
+        this.pictures = pictures;
         if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.style, gpu.tiles)) {
             // The page can't hold the frame's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
@@ -459,7 +467,7 @@ export class Renderer {
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
             // Then each image's quads draw with its texture, once it's ready.
             for (const id of row.images) {
-                const picture = gpu.pictures.get(id);
+                const picture = this.pictures.get(id);
                 if (!picture?.texture) continue;
                 gl.bindTexture(gl.TEXTURE_2D, picture.texture);
                 gl.uniform4fv(context!.uniforms.picture, picture.rect);
@@ -491,13 +499,15 @@ export class Renderer {
     /** Forgets what the view drew with in a context the browser lost, and draws again in the one it restored. */
     restore() {
         this.gpu = undefined;
+        this.pictures = new Map();
         this.core.thrush_reset_rows(this.handle);
         this.redraw();
     }
 
     /**
-     * Gives up what the view draws with and its canvas's frame, as while the view is hidden. It sets them up again as
-     * it next draws.
+     * Gives up what the view draws with and its canvas's frame, as while the view is hidden, and keeps its pictures,
+     * as the terminal keeps its images, so they draw at once as it shows again. It sets the rest up again as it next
+     * draws.
      */
     release() {
         const gpu = this.gpu;
@@ -509,7 +519,6 @@ export class Renderer {
         }
         gl.deleteTexture(gpu.palette);
         gl.deleteTexture(gpu.tiles);
-        for (const { texture } of gpu.pictures.values()) gl.deleteTexture(texture ?? null);
         this.gpu = undefined;
         this.core.thrush_reset_rows(this.handle);
         this.canvas.width = this.canvas.height = 0;
@@ -524,6 +533,7 @@ export class Renderer {
      */
     dispose() {
         this.release();
+        for (const { texture } of this.pictures.values()) context?.gl.deleteTexture(texture ?? null);
         renderers.delete(this);
         this.free(this.key);
     }
@@ -593,8 +603,6 @@ function objects(gl: WebGL2RenderingContext) {
         overlays: [] as Row[],
         rows: new Map<number, Row>(),
         spares: [] as Row[],
-        /** The images the last frame listed. */
-        pictures: new Map<number, Picture>(),
         /** The atlas's generation the view's tiles belong to. */
         generation: 0,
     };

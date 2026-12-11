@@ -275,6 +275,8 @@ private func tiles(_ frame: Viewport.Frame, kept: [UInt32: [Quad]] = [:]) -> [[S
     let box = (width: Int((4 * metrics.advancePixels).rounded()), height: 2 * metrics.rowHeightPixels)
     #expect(box == (62, 68))
     #expect((first.id, first.x, first.y, first.width, first.height) == (0x123456, 0, 18, 62, 31))
+    // It draws smaller than its PNG, so its texture decodes at the size it draws.
+    #expect((first.textureWidth, first.textureHeight) == (62, 31))
     #expect(first.png == picture && first.version == terminal.image(0x123456)?.version)
     #expect(draw(&builder, terminal).images.map(\.png) == [nil])
 
@@ -285,17 +287,47 @@ private func tiles(_ frame: Viewport.Frame, kept: [UInt32: [Quad]] = [:]) -> [[S
     #expect(next.rowsBuilt == 0 && next.images.map(\.png) == [replaced] && next.images.first?.version != first.version)
     let fitted = try #require(next.images.first)
     #expect((fitted.x, fitted.y, fitted.width, fitted.height) == (0, 3, 62, 62))
+    // It draws larger than its PNG, so its texture decodes at the PNG's own size, and the renderer stretches it.
+    #expect((fitted.textureWidth, fitted.textureHeight) == (50, 50))
 
-    // A renderer that starts over, or that saw the image leave, takes its PNG again.
+    // A renderer that starts over takes its PNG again.
     builder.reset()
     #expect(draw(&builder, terminal).images.map(\.png) == [replaced])
+    // An image no placeholder shows stays listed, so the renderer keeps its texture for when one does.
     var empty = terminal
     _ = empty.write((e + "[2J").utf8)
-    #expect(draw(&builder, empty).images.isEmpty)
-    #expect(draw(&builder, terminal).images.map(\.png) == [replaced])
+    #expect(draw(&builder, empty).images.map(\.png) == [nil])
+    #expect(draw(&builder, terminal).images.map(\.png) == [nil])
     // Placeholders of an image the terminal doesn't hold list nothing.
     _ = terminal.write(deletion(of: 0x123456).utf8)
     #expect(draw(&builder, terminal).images.isEmpty)
+}
+
+@Test func aFrameCarriesAnImagesPNGAsItArrivesAndListsItWhileTheAlternateBufferCoversIt() {
+    var terminal = Terminal(size: .init(columns: 8, rows: 3))
+    var builder = RowBuilder()
+    func listed() -> [String] {
+        draw(&builder, terminal).images.map { "\($0.id) \($0.version) " + ($0.png == nil ? "kept" : "PNG") }
+    }
+    // The renderer decodes an image as soon as it arrives, before any placeholder shows it.
+    _ = terminal.write(transmission(png(4, 4), id: 1, columns: 2, rows: 1).utf8)
+    let shell = terminal.image(1)!.version
+    #expect(listed() == ["1 \(shell) PNG"])
+    _ = terminal.write(("\u{1b}[38;5;1m" + placeholder(0) + placeholder() + e + "[0m").utf8)
+    #expect(listed() == ["1 \(shell) kept"])
+
+    // A program in the alternate buffer covers it, and the frame lists the program's images too. Where it uses the
+    // same id, the frame lists its image, which its placeholders draw.
+    _ = terminal.write((e + "[?1049h" + transmission(png(2, 2), id: 2, columns: 1, rows: 1)).utf8)
+    let other = terminal.image(2)!.version
+    #expect(listed() == ["1 \(shell) kept", "2 \(other) PNG"])
+    _ = terminal.write(transmission(png(3, 3), id: 1, columns: 1, rows: 1).utf8)
+    let covering = terminal.image(1)!.version
+    #expect(listed() == ["2 \(other) kept", "1 \(covering) PNG"])
+
+    // Its images go with it, and the shell's comes back with its PNG.
+    _ = terminal.write((e + "[?1049l").utf8)
+    #expect(listed() == ["1 \(shell) PNG"])
 }
 
 @Test func anImagesTilesScrollIntoHistoryAndComeBackOutAtTheirRows() throws {
@@ -310,24 +342,26 @@ private func tiles(_ frame: Viewport.Frame, kept: [UInt32: [Quad]] = [:]) -> [[S
     viewport.display(terminal.snapshot())
     // A renderer keeps each row's quads by its id, and draws them again for a row an earlier frame built.
     var kept: [UInt32: [Quad]] = [:]
-    func shown() throws -> (tiles: [[String]], images: [UInt32]) {
+    // Each frame lists the image, and only the first carries its PNG, so the renderer has its texture before it
+    // scrolls back into view and keeps it while it scrolls away again.
+    func shown() throws -> (tiles: [[String]], pngs: [Bool]) {
         let next = viewport.frame(width: canvas.width, height: canvas.height, theme: .dark)
         let frame = try #require(next)
         for row in frame.rows { kept[row.id] = row.quads ?? kept[row.id] }
-        return (tiles(frame, kept: kept), frame.images.map(\.id))
+        return (tiles(frame, kept: kept), frame.images.map { $0.png != nil })
     }
     let first = ["123456 0..<2 at 0,0"], second = ["123456 0..<2 at 0,\(metrics.rowHeightPixels)"]
-    #expect(try shown().images.isEmpty)
+    #expect(try shown() == ([[], [], []], [true]))
 
     // Scrolled back, the box shows on the rows it left, and a row further on, its top half is above the canvas.
     _ = viewport.scroll(by: -3 * viewport.rowHeight)
-    #expect(try shown() == ([first, second, []], [0x123456]))
+    #expect(try shown() == ([first, second, []], [false]))
     _ = viewport.scroll(by: viewport.rowHeight)
-    #expect(try shown() == ([second, [], []], [0x123456]))
+    #expect(try shown() == ([second, [], []], [false]))
     _ = viewport.scroll(by: 2 * viewport.rowHeight)
-    #expect(try shown().images.isEmpty)
+    #expect(try shown() == ([[], [], []], [false]))
     _ = viewport.scroll(by: -3 * viewport.rowHeight)
-    #expect(try shown() == ([first, second, []], [0x123456]))
+    #expect(try shown() == ([first, second, []], [false]))
 
     // A taller screen pulls the rows out of history, and the box with them.
     terminal.resize(to: .init(columns: 8, rows: 6))

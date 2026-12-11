@@ -21,8 +21,8 @@ final class MetalRenderer {
     private var pageGeneration: UInt64 = 0
     /// The buffer for each row id the last frame listed.
     private var geometry: [UInt32: RowGeometry] = [:]
-    /// The texture for each image the last frame listed, which a start over keeps, since a frame lists an image's
-    /// PNG again only to a renderer that may have dropped it.
+    /// The texture for each image the last frame listed, which a start over or a new font keeps, since a frame lists
+    /// an image's PNG again only to a renderer that may have dropped it.
     private var images: [UInt32: ImageTexture] = [:]
     /// Called once an image's texture is ready, so the view draws it.
     var imageReady: (() -> Void)?
@@ -63,7 +63,7 @@ final class MetalRenderer {
         let viewport = CGSize(width: target.width, height: target.height)
         // A new font or metrics start the frame's rows and glyph numbers over too.
         if atlas?.metrics != metrics || atlas?.fontFamily != fontFamily {
-            discardResources()
+            discardGeometry()
             atlas = try GlyphAtlas.shared(on: device, for: metrics, fontFamily: fontFamily)
         }
         guard let atlas, let buffer = queue.makeCommandBuffer() else { throw RendererFailure.allocation }
@@ -146,7 +146,7 @@ final class MetalRenderer {
                     if let id = batch.image {
                         // An image draws nothing over its cells' backgrounds until its texture is ready.
                         guard let image = images[id], let texture = image.texture else { continue }
-                        var rect = SIMD4(lowHalf: image.origin, highHalf: image.size)
+                        var rect = image.rect
                         enc.setFragmentBytes(&rect, length: MemoryLayout.size(ofValue: rect), index: 1)
                         enc.setFragmentTexture(texture, index: 0)
                     } else {
@@ -192,28 +192,33 @@ final class MetalRenderer {
         return (buffer, atlas.uploadCount - initialUploads)
     }
 
-    /// An image's texture, decoded at the size it draws, once it's ready, and where it draws in its box.
+    /// An image's texture and where it draws in its box. Until a new version or size decodes, it's the texture
+    /// that one replaced, if any.
     private struct ImageTexture {
         let version: UInt64
+        /// The size its texture decodes at.
         let size: SIMD2<Int32>
-        var origin: SIMD2<Int32>
+        var rect: SIMD4<Int32>
         var texture: (any MTLTexture)?
     }
 
-    /// Keeps the texture of each image the frame lists at the same version and size, and decodes the rest from the
-    /// PNGs the frame carries, off the main actor. A frame never waits for a decode.
+    /// Keeps the texture of each image the frame lists at the same version and texture size, and decodes the rest
+    /// from the PNGs the frame carries, off the main actor. The frame lists every image the terminal keeps, so a
+    /// texture stays while its picture scrolls away or the other buffer shows. A frame never waits for a decode.
     private func showImages(_ listed: [Viewport.Frame.Image]) {
         var shown: [UInt32: ImageTexture] = [:]
         for image in listed {
-            let size = SIMD2(Int32(image.width), Int32(image.height)), origin = SIMD2(Int32(image.x), Int32(image.y))
+            let size = SIMD2(Int32(image.textureWidth), Int32(image.textureHeight))
+            let rect = SIMD4(Int32(image.x), Int32(image.y), Int32(image.width), Int32(image.height))
             if var kept = images[image.id], kept.version == image.version, kept.size == size {
-                kept.origin = origin
+                kept.rect = rect
                 shown[image.id] = kept
             } else if let png = image.png {
-                shown[image.id] = ImageTexture(version: image.version, size: size, origin: origin)
+                shown[image.id] = ImageTexture(version: image.version, size: size, rect: rect,
+                                               texture: images[image.id]?.texture)
                 let (device, id, version) = (device, image.id, image.version)
                 Task.detached(priority: .userInitiated) { [weak self] in
-                    let texture = Self.texture(from: png, width: image.width, height: image.height, on: device)
+                    let texture = Self.texture(from: png, width: Int(size.x), height: Int(size.y), on: device)
                     await self?.show(texture, id: id, version: version, size: size)
                 }
             }
@@ -221,10 +226,10 @@ final class MetalRenderer {
         images = shown
     }
 
-    /// Takes a decoded texture, unless its image changed or went while it decoded, and draws it.
+    /// Takes a decoded texture, or none for a PNG that doesn't decode, unless its image changed or went while it
+    /// decoded, and draws it.
     private func show(_ texture: (any MTLTexture)?, id: UInt32, version: UInt64, size: SIMD2<Int32>) {
-        guard let texture, let image = images[id], image.version == version, image.size == size,
-              image.texture == nil else { return }
+        guard let image = images[id], image.version == version, image.size == size else { return }
         images[id]?.texture = texture
         imageReady?()
     }

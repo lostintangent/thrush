@@ -331,7 +331,7 @@ package final class TerminalMetalView: PlatformView {
                 ?? GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
             metrics = measured
             measuredFamily = fontFamily
-            renderer?.discardResources()
+            renderer?.discardGeometry()
             needsGeometry = true
             onMetricsChange?(measured)
         }

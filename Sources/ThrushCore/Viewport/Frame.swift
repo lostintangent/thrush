@@ -23,23 +23,30 @@ extension Viewport {
             package var center = SIMD2<Float>()
         }
 
-        /// An image the rows show, which draws in its box at `x`, `y`, `width` and `height`, in whole pixels from
-        /// the box's top left: fitted to the box with its aspect kept, and centered.
+        /// An image the terminal keeps, which draws wherever its placeholders show in its box at `x`, `y`, `width`
+        /// and `height`, in whole pixels from the box's top left: fitted to the box with its aspect kept, and
+        /// centered.
         package struct Image {
             package let id: UInt32
             /// A hash of its PNG's bytes, which changes when the program sends its id a different picture.
             package let version: UInt64
             package let x: Int, y: Int, width: Int, height: Int
-            /// Its PNG, when the frame before didn't list its id with this version, width and height.
+            /// The size its texture decodes at: the size it draws, or the PNG's own where that's smaller, so the
+            /// textures a renderer keeps fit in the terminal's limit on decoded pixels.
+            package let textureWidth: Int, textureHeight: Int
+            /// Its PNG, when the frame before didn't list its id with this version and texture size.
             package let png: [UInt8]?
 
-            package init(id: UInt32, version: UInt64, x: Int, y: Int, width: Int, height: Int, png: [UInt8]?) {
+            package init(id: UInt32, version: UInt64, x: Int, y: Int, width: Int, height: Int, textureWidth: Int,
+                         textureHeight: Int, png: [UInt8]?) {
                 self.id = id
                 self.version = version
                 self.x = x
                 self.y = y
                 self.width = width
                 self.height = height
+                self.textureWidth = textureWidth
+                self.textureHeight = textureHeight
                 self.png = png
             }
         }
@@ -51,8 +58,8 @@ extension Viewport {
         package var cursor: (top: Float, quads: [Quad])?
         /// The overlays an animation draws, which are new quads in every frame.
         package var overlays: [Overlay] = []
-        /// The images the rows show, so a renderer keeps a texture for each and drops the ones a frame no longer
-        /// lists.
+        /// Every image the terminal keeps, shown or not, so a renderer decodes each as it arrives, keeps its texture
+        /// while it scrolls away or something covers it, and drops the ones a frame no longer lists.
         package var images: [Image] = []
         /// The color table, when it changed since the last frame: 256 indexed colors, then the theme's colors as
         /// `Paint` numbers them.
