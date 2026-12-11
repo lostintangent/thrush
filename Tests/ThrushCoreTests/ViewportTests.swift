@@ -1951,3 +1951,16 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
     let after = viewport.frame(width: 400, height: 80, theme: .dark, at: time)!
     #expect(after.cursor != nil && after.overlays.isEmpty)
 }
+
+/// ⌘← and ⌘→ reach a shell's line editor as Control-A and Control-E, and a full-screen program as Home and End.
+@Test func lineKeysFollowTheScreen() {
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var viewport = Viewport()
+    viewport.display(terminal.snapshot())
+    #expect(terminal.encode(viewport.lineKey(end: false)) == [1])
+    #expect(terminal.encode(viewport.lineKey(end: true)) == [5])
+    _ = terminal.write("\u{1b}[?1049h\u{1b}[?1h".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(terminal.encode(viewport.lineKey(end: false)) == Array("\u{1b}OH".utf8))
+    #expect(terminal.encode(viewport.lineKey(end: true)) == Array("\u{1b}OF".utf8))
+}

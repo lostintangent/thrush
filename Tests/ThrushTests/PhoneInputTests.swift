@@ -105,6 +105,11 @@ import UIKit
     let (key, modifiers) = try #require(PhoneTerminalInput.hardwareKey(.keyboardLeftArrow, characters: "", flags: [.alternate, .shift]))
     #expect(terminal.encode(.key(key, modifiers: modifiers)) == [27, 91, 49, 59, 52, 68])
     #expect(PhoneTerminalInput.hardwareKey(.keyboardE, characters: "e", flags: [.alternate]) == nil)
+    let lineStart = try #require(input.keyCommands?.first {
+        $0.input == UIKeyCommand.inputLeftArrow && $0.modifierFlags == .command
+    })
+    _ = input.perform(try #require(lineStart.action), with: lineStart)
+    #expect(sent.last == [1])
     let shortcut = try #require(input.keyCommands?.first { $0.input == "a" && $0.modifierFlags == .control })
     #expect(shortcut.wantsPriorityOverSystemBehavior)
     let action = try #require(shortcut.action)

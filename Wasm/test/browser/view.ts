@@ -218,6 +218,8 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             ["Enter", "\r"],
             ["Backspace", "\x7f"],
             ["ArrowUp", "\x1b[A"],
+            ["Meta+ArrowLeft", "\x01"],
+            ["Meta+ArrowRight", "\x05"],
             ["Control+c", "\x03"],
         ];
         for (const [key, bytes] of keys) {

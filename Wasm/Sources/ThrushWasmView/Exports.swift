@@ -112,6 +112,13 @@ func characterKey(handle: Int, scalar: Int, shifted: Int, modifiers: Int) -> Int
                              modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
+/// Encodes ⌘←, or ⌘→ with `end`, as `Viewport.lineKey` finds it.
+@_expose(wasm, "thrush_line_key")
+func lineKey(handle: Int, end: Bool) -> Int {
+    guard let view = views[handle] else { return 0 }
+    return type(handle, view.viewport.lineKey(end: end))
+}
+
 /// Encodes the first `count` bytes of the input buffer as typed text, or as a paste.
 @_expose(wasm, "thrush_text")
 func text(handle: Int, count: Int, paste: Bool) -> Int {

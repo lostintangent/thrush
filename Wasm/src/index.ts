@@ -1150,9 +1150,11 @@ export class TerminalView {
         // A key the page already handled, as an app's own shortcut is, belongs to the page.
         if (event.defaultPrevented || event.isComposing || this.#composing) return;
         const { key, keyCode, altKey, ctrlKey, shiftKey, metaKey } = event;
-        if (apple && metaKey && !altKey && !ctrlKey && !shiftKey && (key === "ArrowUp" || key === "ArrowDown")) {
+        if (apple && metaKey && !altKey && !ctrlKey && !shiftKey && key.startsWith("Arrow")) {
             event.preventDefault();
-            return this.#landOnCommand(key === "ArrowUp");
+            if (key === "ArrowUp" || key === "ArrowDown") return this.#landOnCommand(key === "ArrowUp");
+            this.#keyed(() => core.thrush_line_key(this.#handle, +(key === "ArrowRight")));
+            return;
         }
         if (keyCode === 229 || metaKey) return;
         // Off Apple, Control-Shift-C and Control-Insert copy, and Control-Shift-V and Shift-Insert paste, as in other

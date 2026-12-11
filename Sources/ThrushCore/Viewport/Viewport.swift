@@ -438,6 +438,17 @@ package struct Viewport {
                 position + max(clip.upperBound, barHeight) - clip.lowerBound)
     }
 
+    // MARK: Keys
+
+    /// What ⌘←, or ⌘→ with `end`, sends to move to the start or end of the line, as in a Mac text field. A full-screen
+    /// program on the alternate screen hears Home or End. On the main screen it's Control-A or Control-E, which every
+    /// shell's line editor reads as the line's start and end, while some, macOS's own zsh among them, read Home and
+    /// End only in the form a terminal sends in application cursor mode.
+    package func lineKey(end: Bool) -> Terminal.Input {
+        if box?.terminal.isAlternate == true { return .key(end ? .end : .home, modifiers: []) }
+        return .key(.character(end ? "e" : "a"), modifiers: .control)
+    }
+
     // MARK: Rules
 
     /// A scroll in progress or a view away from the latest holds its place. Otherwise the view stays at the latest.

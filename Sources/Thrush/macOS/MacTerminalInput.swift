@@ -452,12 +452,18 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     // MARK: - Commands
 
-    /// ⌘↑ and ⌘↓, which scroll to the previous and next command, when no menu item claims them. ⌘ can't reach the
-    /// program, so they're the reader's wherever there's nowhere to go.
+    /// ⌘↑ and ⌘↓, which scroll to the previous and next command, and ⌘← and ⌘→, which move to the start and end of
+    /// the line as ``Viewport/lineKey(end:)`` sends them, when no menu item claims them. ⌘ can't reach the program,
+    /// so ⌘↑ and ⌘↓ are the reader's wherever there's nowhere to go.
     private func commandKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard flags == .command, event.keyCode == 126 || event.keyCode == 125 else { return false }
-        landOnCommand(older: event.keyCode == 126)
+        guard flags == .command else { return false }
+        switch event.keyCode {
+        case 126, 125: landOnCommand(older: event.keyCode == 126)
+        case 123, 124 where !hasMarkedText():
+            metalView.sendInput(metalView.viewport.lineKey(end: event.keyCode == 124))
+        default: return false
+        }
         return true
     }
 

@@ -79,6 +79,7 @@ export interface ViewExports extends Exports {
     thrush_land_on_command(handle: number, older: number, from: number): number;
     thrush_key(handle: number, key: number, modifiers: number): number;
     thrush_character_key(handle: number, scalar: number, shifted: number, modifiers: number): number;
+    thrush_line_key(handle: number, end: number): number;
     thrush_text(handle: number, count: number, paste: number): number;
     thrush_focus(handle: number, focused: number): number;
     thrush_program_listens(handle: number, listens: number): void;
