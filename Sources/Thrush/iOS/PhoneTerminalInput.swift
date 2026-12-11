@@ -321,7 +321,9 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
             return command
         }
         let navigation = Self.navigation.keys.flatMap { key in modifiers.map { command(key, $0) } }
-        let line = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map { command($0, .command) }
+        let line = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].flatMap { key in
+            [command(key, .command), command(key, [.command, .shift])]
+        }
         let control = "abcdefghijklmnopqrstuvwxyz".map { command(String($0), .control) }
         return navigation + line + control
     }
@@ -333,8 +335,9 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
 
     @objc private func terminalKey(_ command: UIKeyCommand) {
         guard acceptsInput, markedTextRange == nil, let characters = command.input else { return }
-        if command.modifierFlags == .command, let metalView {
-            return metalView.sendInput(metalView.viewport.lineKey(end: characters == UIKeyCommand.inputRightArrow))
+        if command.modifierFlags.contains(.command), let metalView {
+            let end = characters == UIKeyCommand.inputRightArrow, shift = command.modifierFlags.contains(.shift)
+            return metalView.sendInput(metalView.viewport.lineKey(end: end, shift: shift))
         }
         let code = Self.navigation[characters] ?? .keyboardErrorUndefined
         guard let (key, mods) = Self.hardwareKey(code, characters: characters, flags: command.modifierFlags) else { return }

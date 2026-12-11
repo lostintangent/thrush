@@ -1952,15 +1952,18 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
     #expect(after.cursor != nil && after.overlays.isEmpty)
 }
 
-/// ⌘← and ⌘→ reach a shell's line editor as Control-A and Control-E, and a full-screen program as Home and End.
+/// ⌘← and ⌘→ reach a shell's line editor as Control-A and Control-E, with ⇧ or without, and a full-screen program
+/// as Home and End, with ⇧ to select to the line's ends.
 @Test func lineKeysFollowTheScreen() {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
-    #expect(terminal.encode(viewport.lineKey(end: false)) == [1])
-    #expect(terminal.encode(viewport.lineKey(end: true)) == [5])
+    #expect(terminal.encode(viewport.lineKey(end: false, shift: false)) == [1])
+    #expect(terminal.encode(viewport.lineKey(end: true, shift: true)) == [5])
     _ = terminal.write("\u{1b}[?1049h\u{1b}[?1h".utf8)
     viewport.display(terminal.snapshot())
-    #expect(terminal.encode(viewport.lineKey(end: false)) == Array("\u{1b}OH".utf8))
-    #expect(terminal.encode(viewport.lineKey(end: true)) == Array("\u{1b}OF".utf8))
+    #expect(terminal.encode(viewport.lineKey(end: false, shift: false)) == Array("\u{1b}OH".utf8))
+    #expect(terminal.encode(viewport.lineKey(end: true, shift: false)) == Array("\u{1b}OF".utf8))
+    #expect(terminal.encode(viewport.lineKey(end: false, shift: true)) == Array("\u{1b}[1;2H".utf8))
+    #expect(terminal.encode(viewport.lineKey(end: true, shift: true)) == Array("\u{1b}[1;2F".utf8))
 }

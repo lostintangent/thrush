@@ -110,6 +110,13 @@ import UIKit
     })
     _ = input.perform(try #require(lineStart.action), with: lineStart)
     #expect(sent.last == [1])
+    _ = terminal.write(Array("\u{1B}[?1049h".utf8))
+    view.display(terminal)
+    let selectToEnd = try #require(input.keyCommands?.first {
+        $0.input == UIKeyCommand.inputRightArrow && $0.modifierFlags == [.command, .shift]
+    })
+    _ = input.perform(try #require(selectToEnd.action), with: selectToEnd)
+    #expect(sent.last == Array("\u{1B}[1;2F".utf8))
     let shortcut = try #require(input.keyCommands?.first { $0.input == "a" && $0.modifierFlags == .control })
     #expect(shortcut.wantsPriorityOverSystemBehavior)
     let action = try #require(shortcut.action)

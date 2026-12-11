@@ -226,6 +226,13 @@ export async function checkView(browser: Browser, server: URL): Promise<Findings
             await tab.keyboard.press(key!);
             expect(`pressing ${key}`, await sent(), bytes);
         }
+        // A full-screen program hears ⇧⌘→ as Shift-End, which selects to the line's end.
+        await write("\x1b[?1049h");
+        await settled();
+        await tab.keyboard.press("Meta+Shift+ArrowRight");
+        expect("pressing Meta+Shift+ArrowRight in a full-screen program", await sent(), "\x1b[1;2F");
+        await write("\x1b[?1049l");
+        await settled();
         // A key the page takes for itself before the view hears it stays out of the program.
         await tab.evaluate(() =>
             window.addEventListener("keydown", (event) => event.preventDefault(), { capture: true, once: true }),

@@ -124,19 +124,20 @@ console.log(
 );
 
 // Everything a page loads to show a terminal aims to gzip to at most 166 KB, what xterm.js and the addons Thrush
-// replaces gzip to, and a build that loads more than 174,650 bytes fails, where kitty images take 9.0 KB above 168 KB,
+// replaces gzip to, and a build that loads more than 174,655 bytes fails, where kitty images take 9.0 KB above 168 KB,
 // a program's copies and waiting for a shell to draw its prompt again 0.16 KB together, fading the text a delete key
 // erases 1.5 KB, sending fish a click on its command line 0.3 KB, a view's own cursor shape 0.17 KB, a program's
-// pointer shapes 0.40 KB, drawing a frame without looking for URLs it won't show 0.05 KB and moving to a line's start
-// and end with ⌘← and ⌘→ 0.10 KB, less the 5.0 KB that keeping the link finder and box drawing out of line, packing the
-// link finder's and kitty placeholders' Unicode tables, naming a chord's key by its Unicode scalars, writing replies
-// straight into the output buffer, mapping keys with a switch, minifying the shaders and CSS, giving the renderer
-// private members, sharing one text decoder and reading a box glyph's arms in place win back.
+// pointer shapes 0.40 KB, drawing a frame without looking for URLs it won't show 0.05 KB, moving to a line's start and
+// end with ⌘← and ⌘→ 0.10 KB and selecting to them with ⇧⌘← and ⇧⌘→ 0.01 KB, less the 5.0 KB that keeping the link
+// finder and box drawing out of line, packing the link finder's and kitty placeholders' Unicode tables, naming a
+// chord's key by its Unicode scalars, writing replies straight into the output buffer, mapping keys with a switch,
+// minifying the shaders and CSS, giving the renderer private members, sharing one text decoder and reading a box
+// glyph's arms in place win back.
 // pako, zlib written in JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip
 // changes with Bun's version, so a Mac prints CI's number.
 // It loads here because the install above puts it in node_modules.
 const { gzip } = await import("pako");
-const budget = 174_650;
+const budget = 174_655;
 let gzipped = 0;
 for (const file of ["thrush.wasm", "index.js"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;

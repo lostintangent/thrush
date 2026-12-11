@@ -440,12 +440,13 @@ package struct Viewport {
 
     // MARK: Keys
 
-    /// What ⌘←, or ⌘→ with `end`, sends to move to the start or end of the line, as in a Mac text field. A full-screen
-    /// program on the alternate screen hears Home or End. On the main screen it's Control-A or Control-E, which every
-    /// shell's line editor reads as the line's start and end, while some, macOS's own zsh among them, read Home and
-    /// End only in the form a terminal sends in application cursor mode.
-    package func lineKey(end: Bool) -> Terminal.Input {
-        if box?.terminal.isAlternate == true { return .key(end ? .end : .home, modifiers: []) }
+    /// What ⌘←, or ⌘→ with `end`, sends to move to the start or end of the line, as in a Mac text field, and with
+    /// `shift` to select to it. A full-screen program on the alternate screen hears Home or End, with Shift when
+    /// `shift` is held. On the main screen it's Control-A or Control-E, which every shell's line editor reads as the
+    /// line's start and end, while some, macOS's own zsh among them, read Home and End only in the form a terminal
+    /// sends in application cursor mode. A shell's line editor has no selection to extend, so Shift moves there too.
+    package func lineKey(end: Bool, shift: Bool) -> Terminal.Input {
+        if box?.terminal.isAlternate == true { return .key(end ? .end : .home, modifiers: shift ? .shift : []) }
         return .key(.character(end ? "e" : "a"), modifiers: .control)
     }
 

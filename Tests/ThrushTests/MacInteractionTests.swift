@@ -158,9 +158,12 @@ private struct MacInputFixture {
     defer { board.releaseGlobally() }
     board.setString("one\ntwo", forType: .string)
     host.input.paste(from: board)
+    _ = terminal.write("\u{1b}[?1049h".utf8)
+    host.view.display(terminal)
+    try host.key(124, characters: "\u{F703}", flags: [.command, .shift])
     #expect(writes == ["\u{1b}[A", "\u{1b}OA", "\u{1}", "\u{5}", "\u{1b}[1;6C", "\u{14}", "\u{1b}[Z",
                        "\u{1b}OP", "\u{1b}[24;2~", "\u{1b}[2~", "\u{1b}[13;2u", "\u{1b}[13;2~",
-                       "\u{1b}[200~one\rtwo\u{1b}[201~"].map { Array($0.utf8) })
+                       "\u{1b}[200~one\rtwo\u{1b}[201~", "\u{1b}[1;2F"].map { Array($0.utf8) })
 }
 
 /// Only the Option keys the app makes Meta send Escape and the key, or a kitty report once the program asks for one.
