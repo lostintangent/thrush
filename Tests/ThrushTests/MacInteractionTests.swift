@@ -42,6 +42,7 @@ private struct MacInputFixture {
         case .leftMouseDown: input.mouseDown(with: event)
         case .leftMouseDragged: input.mouseDragged(with: event)
         case .leftMouseUp: input.mouseUp(with: event)
+        case .mouseMoved: input.mouseMoved(with: event)
         default: Issue.record("Unhandled event")
         }
     }
@@ -414,6 +415,38 @@ private struct MacInputFixture {
     try host.mouse(.leftMouseUp, row: 0, column: 5, flags: .command)
     #expect(opened == [try #require(URL(string: "https://example.com/docs"))])
     #expect(writes.isEmpty)
+}
+
+/// Over a view an app floats above the terminal, the pointer is that view's, the arrow for a plain one, rather than
+/// the terminal's I-beam, link or tooltip showing through. Back on the terminal, its own cursor returns.
+@MainActor
+@Test func appKitPointerOverAViewOnTopIsThatViewsOwn() throws {
+    let host = try MacInputFixture()
+    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    _ = terminal.write("\u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\".utf8)
+    host.view.display(terminal)
+    let docs = host.view.cellRect(row: 0, column: 4).union(host.view.cellRect(row: 0, column: 7))
+    host.view.addSubview(NSView(frame: host.input.convert(docs, to: host.view)))
+    func cursor(at column: Int, flags: NSEvent.ModifierFlags = []) throws -> NSCursor {
+        try host.mouse(.mouseMoved, row: 0, column: column, flags: flags)
+        return NSCursor.current
+    }
+    func tip(_ column: Int) -> String {
+        let cell = host.view.cellRect(row: 0, column: column)
+        return host.input.view(host.input, stringForToolTip: 0, point: CGPoint(x: cell.midX, y: cell.midY), userData: nil)
+    }
+
+    #expect(try cursor(at: 1) === NSCursor.iBeam)
+    #expect(try cursor(at: 6) === NSCursor.arrow)
+    #expect(try cursor(at: 1, flags: .command) === NSCursor.pointingHand)
+    #expect(try cursor(at: 6, flags: .command) === NSCursor.arrow)
+    #expect(host.view.viewport.engagedLink == nil)
+    #expect(!tip(1).isEmpty && tip(6).isEmpty)
+    _ = terminal.write("\u{1b}]22;col-resize\u{1b}\\".utf8)
+    host.view.display(terminal)
+    let resize = try cursor(at: 1)
+    #expect(resize !== NSCursor.iBeam && resize !== NSCursor.arrow)
+    #expect(try cursor(at: 6) === NSCursor.arrow)
 }
 
 /// The app's own items follow a separator below Select All, asked for each time the menu opens, and VoiceOver offers

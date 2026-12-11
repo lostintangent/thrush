@@ -49,8 +49,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var previousOffset: Int?
     private var accessibleLinks: [MacLinkElement]?
     private var modifierMonitor: Any?
-    /// The cursor the terminal showed over its own: the pointing hand over an engaged link, or the arrow beside a
-    /// finished command, until that ends or the pointer leaves.
+    /// The cursor the terminal last showed, while the pointer is over the terminal rather than off it or over a view
+    /// on top of it.
     private var shownCursor: NSCursor?
     /// The terminal's own cursor, the I-beam, or the shape the program gave the pointer with OSC 22.
     private var programCursor = (shape: "", cursor: NSCursor.iBeam)
@@ -71,7 +71,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: programCursor.cursor) }
 
     func invalidateAccessibleText() {
         previousGeneration = nil
@@ -105,13 +104,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         syncHistory()
         // A program shapes the pointer as it draws, under a pointer that holds still.
         if let shape = metalView.viewport.source?.pointerShape, shape != programCursor.shape {
-            let shown = shownCursor ?? programCursor.cursor
             programCursor = (shape, Self.cursor(named: shape))
-            window?.invalidateCursorRects(for: self)
-            if pointerLocation != nil {
-                shownCursor = shown
-                showCursor()
-            }
+            if pointerLocation != nil { showCursor() }
         }
         // Output, a reset or a detach can end the engagement between pointer events.
         if metalView.viewport.engagedLink == nil, shownCursor == .pointingHand { showCursor() }
@@ -698,11 +692,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let outcome = release(.left, event)
-        hover(at: visibleRect.contains(point) ? point : nil)
+        hover(at: uncovered(event.locationInWindow))
         switch outcome {
         case .open(let number, let link):
             activate((number, link), at: point)
-            updatePointer(at: visibleRect.contains(point) ? point : nil, flags: event.modifierFlags)
+            updatePointer(at: uncovered(event.locationInWindow), flags: event.modifierFlags)
         case .click:
             // A second click selects a word and cancels this single click.
             if let pressed = displacedClick, event.timestamp - pressed <= NSEvent.doubleClickInterval,
@@ -747,15 +741,20 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
     override func mouseMoved(with event: NSEvent) {
         watchModifiers(true)
-        let point = convert(event.locationInWindow, from: nil)
+        // Tracking areas don't see views on top, so this one keeps reporting the pointer over them. Crossing onto one,
+        // the pointer takes its cursor, as AppKit asks a view for its cursor when the pointer crosses into it.
+        let top = view(under: event.locationInWindow)
+        if top !== self, shownCursor != nil { top?.cursorUpdate(with: event) }
+        let point = top === self ? convert(event.locationInWindow, from: nil) : nil
         updatePointer(at: point, flags: event.modifierFlags)
         installLinkToolTips(at: event.timestamp)
+        guard let point else { return }
         metalView.pointer { $0.hover(modifiers: Self.modifiers(event.modifierFlags), at: metalView.pixel(point)) }
     }
 
     override func mouseEntered(with event: NSEvent) {
         watchModifiers(true)
-        updatePointer(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags)
+        updatePointer(at: uncovered(event.locationInWindow), flags: event.modifierFlags)
         installLinkToolTips(at: event.timestamp)
     }
 
@@ -786,7 +785,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func updateTrackingAreas() {
         for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited,
-                                                              .inVisibleRect],
+                                                              .cursorUpdate, .inVisibleRect],
                                        owner: self, userInfo: nil))
         super.updateTrackingAreas()
     }
@@ -817,10 +816,18 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     /// Shows a command's bar while the pointer at `point` is beside it, and the cursor for where the pointer is. Off
-    /// the view, the cursor is another view's.
+    /// the terminal, at nil, the cursor is another view's.
     private func hover(at point: CGPoint?) {
         besideCommand = metalView.hoverCommand(at: point)
         guard point != nil else { return shownCursor = nil }
+        showCursor()
+    }
+
+    /// AppKit asks for the cursor as the pointer crosses into the terminal or out of a view over it. Where a view is on
+    /// top, the cursor is that view's.
+    override func cursorUpdate(with event: NSEvent) {
+        guard uncovered(event.locationInWindow) != nil else { return super.cursorUpdate(with: event) }
+        shownCursor = nil
         showCursor()
     }
 
@@ -829,9 +836,18 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private func showCursor() {
         let cursor = metalView.viewport.engagedLink != nil ? .pointingHand
             : besideCommand ? .arrow : programCursor.cursor
-        guard cursor !== (shownCursor ?? programCursor.cursor) else { return }
+        guard cursor !== shownCursor else { return }
         shownCursor = cursor
         cursor.set()
+    }
+
+    /// The view the pointer at `location` in the window is over: the terminal, one of its own controls such as the
+    /// find bar, or a view an app floats over it.
+    private func view(under location: CGPoint) -> NSView? { window?.contentView?.superview?.hitTest(location) }
+
+    /// The terminal's point at `location` in the window, or nil where the terminal isn't the view on top.
+    private func uncovered(_ location: CGPoint) -> CGPoint? {
+        view(under: location) === self ? convert(location, from: nil) : nil
     }
 
     /// The Mac's cursor for a CSS cursor name, or the I-beam for a name the Mac has no cursor for.
@@ -865,11 +881,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     // MARK: - Links
 
-    /// Where the pointer rests in the key window, like the hover the tracking area reports.
+    /// Where the pointer rests on the terminal in the key window, like the hover the tracking area reports, or nil off
+    /// it or over a view on top of it.
     private var pointerLocation: CGPoint? {
         guard let window, window.isKeyWindow else { return nil }
-        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        return visibleRect.contains(point) ? point : nil
+        return uncovered(window.mouseLocationOutsideOfEventStream)
     }
 
     /// ⌘ over a link engages the whole link and shows the pointing hand. A ⌘-click keeps its link engaged
@@ -951,7 +967,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
               userData data: UnsafeMutableRawPointer?) -> String {
-        guard let link = metalView.link(at: point)?.link else { return "" }
+        guard uncovered(convert(point, to: nil)) != nil, let link = metalView.link(at: point)?.link else { return "" }
         return link.openableURL == nil ? link.displayedDestination : "\(link.displayedDestination)\n⌘-click to open"
     }
 
