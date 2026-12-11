@@ -34,11 +34,15 @@ extension Viewport {
             /// The size its texture decodes at: the size it draws, or the PNG's own where that's smaller, so the
             /// textures a renderer keeps fit in the terminal's limit on decoded pixels.
             package let textureWidth: Int, textureHeight: Int
+            /// Whether it's the alternate buffer's. A renderer draws the texture of the picture an image replaces
+            /// until the new one decodes only when both are the same buffer's, since the other buffer's image with
+            /// its id is a different picture.
+            package let alternate: Bool
             /// Its PNG, when the frame before didn't list its id with this version and texture size.
             package let png: [UInt8]?
 
             package init(id: UInt32, version: UInt64, x: Int, y: Int, width: Int, height: Int, textureWidth: Int,
-                         textureHeight: Int, png: [UInt8]?) {
+                         textureHeight: Int, alternate: Bool = false, png: [UInt8]?) {
                 self.id = id
                 self.version = version
                 self.x = x
@@ -47,6 +51,7 @@ extension Viewport {
                 self.height = height
                 self.textureWidth = textureWidth
                 self.textureHeight = textureHeight
+                self.alternate = alternate
                 self.png = png
             }
         }

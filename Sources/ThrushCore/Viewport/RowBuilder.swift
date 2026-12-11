@@ -519,7 +519,7 @@ package struct RowBuilder {
             images.append(Viewport.Frame.Image(
                 id: image.id, version: image.version, x: (box.width - width) / 2, y: (box.height - height) / 2,
                 width: width, height: height, textureWidth: texture.width, textureHeight: texture.height,
-                png: known ? nil : image.png))
+                alternate: image.alternate, png: known ? nil : image.png))
         }
         listed = images
         return images

@@ -307,7 +307,9 @@ private func tiles(_ frame: Viewport.Frame, kept: [UInt32: [Quad]] = [:]) -> [[S
     var terminal = Terminal(size: .init(columns: 8, rows: 3))
     var builder = RowBuilder()
     func listed() -> [String] {
-        draw(&builder, terminal).images.map { "\($0.id) \($0.version) " + ($0.png == nil ? "kept" : "PNG") }
+        draw(&builder, terminal).images.map {
+            "\($0.id)\($0.alternate ? " alternate" : "") \($0.version) " + ($0.png == nil ? "kept" : "PNG")
+        }
     }
     // The renderer decodes an image as soon as it arrives, before any placeholder shows it.
     _ = terminal.write(transmission(png(4, 4), id: 1, columns: 2, rows: 1).utf8)
@@ -317,15 +319,16 @@ private func tiles(_ frame: Viewport.Frame, kept: [UInt32: [Quad]] = [:]) -> [[S
     #expect(listed() == ["1 \(shell) kept"])
 
     // A program in the alternate buffer covers it, and the frame lists the program's images too. Where it uses the
-    // same id, the frame lists its image, which its placeholders draw.
+    // same id, the frame lists its image, which its placeholders draw, as the alternate buffer's, so the renderer
+    // doesn't draw the shell's picture for it until it decodes.
     _ = terminal.write((e + "[?1049h" + transmission(png(2, 2), id: 2, columns: 1, rows: 1)).utf8)
     let other = terminal.image(2)!.version
-    #expect(listed() == ["1 \(shell) kept", "2 \(other) PNG"])
+    #expect(listed() == ["1 \(shell) kept", "2 alternate \(other) PNG"])
     _ = terminal.write(transmission(png(3, 3), id: 1, columns: 1, rows: 1).utf8)
     let covering = terminal.image(1)!.version
-    #expect(listed() == ["2 \(other) kept", "1 \(covering) PNG"])
+    #expect(listed() == ["2 alternate \(other) kept", "1 alternate \(covering) PNG"])
 
-    // Its images go with it, and the shell's comes back with its PNG.
+    // Its images go with it, and the shell's comes back with its PNG, as the normal buffer's.
     _ = terminal.write((e + "[?1049l").utf8)
     #expect(listed() == ["1 \(shell) PNG"])
 }

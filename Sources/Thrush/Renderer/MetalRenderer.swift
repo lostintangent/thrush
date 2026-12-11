@@ -193,11 +193,12 @@ final class MetalRenderer {
     }
 
     /// An image's texture and where it draws in its box. Until a new version or size decodes, it's the texture
-    /// that one replaced, if any.
+    /// that one replaced, if any, when both are the same buffer's.
     private struct ImageTexture {
         let version: UInt64
         /// The size its texture decodes at.
         let size: SIMD2<Int32>
+        let alternate: Bool
         var rect: SIMD4<Int32>
         var texture: (any MTLTexture)?
     }
@@ -214,8 +215,9 @@ final class MetalRenderer {
                 kept.rect = rect
                 shown[image.id] = kept
             } else if let png = image.png {
-                shown[image.id] = ImageTexture(version: image.version, size: size, rect: rect,
-                                               texture: images[image.id]?.texture)
+                let replaced = images[image.id].flatMap { $0.alternate == image.alternate ? $0.texture : nil }
+                shown[image.id] = ImageTexture(version: image.version, size: size, alternate: image.alternate,
+                                               rect: rect, texture: replaced)
                 let (device, id, version) = (device, image.id, image.version)
                 Task.detached(priority: .userInitiated) { [weak self] in
                     let texture = Self.texture(from: png, width: Int(size.x), height: Int(size.y), on: device)

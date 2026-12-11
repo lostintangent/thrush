@@ -1420,7 +1420,7 @@ func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"), .timeLimit(.minutes(1)))
-func anImageKeepsItsTextureThroughAStartOverAndANewPictureUntilItDecodesAndGoesOnceAFrameLeavesItOut() async throws {
+func anImageKeepsItsTextureThroughAStartOverAndItsBuffersNewPictureUntilItDecodesAndGoesOnceUnlisted() async throws {
     let host = try await OffscreenTerminal()
     let metrics = GridMetrics(scale: 2), black = Terminal.RGB(red: 0, green: 0, blue: 0)
     let width = Int(metrics.x(4) - metrics.x(0)), height = 2 * metrics.rowHeightPixels
@@ -1446,6 +1446,15 @@ func anImageKeepsItsTextureThroughAStartOverAndANewPictureUntilItDecodesAndGoesO
     let corners = [(x, y), (x + width - 1, y), (x, y + metrics.rowHeightPixels - 1),
                    (x + width - 1, y + metrics.rowHeightPixels - 1)]
     #expect(corners.allSatisfy { stretched[$0.0, $0.1] == pack(pink) })
+
+    // The other buffer's image with the id is a different picture, so nothing draws until it decodes.
+    let covering = Viewport.Frame.Image(id: 7, version: 3, x: 0, y: 0, width: width, height: height,
+                                        textureWidth: width, textureHeight: height, alternate: true,
+                                        png: try picture(width: width, height: height))
+    #expect(try host.render(imageFrame([covering], kept: true), background: black)[x, y] == 0)
+    await host.imageReady()
+    #expect(try host.render(imageFrame([covering], kept: true), background: black)[x, y] == pack(texel(0, 0)))
+    #expect(try host.render(imageFrame([replaced], kept: true), background: black)[x, y] == 0)
 
     _ = try host.render(imageFrame([], kept: true), background: black)
     #expect(try host.render(imageFrame([image], kept: true), background: black)[x, y] == 0)

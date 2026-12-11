@@ -170,8 +170,10 @@ interface Row {
 interface Picture {
     /** Its version and texture size, which a frame that lists it the same way keeps its texture through. */
     key: string;
+    /** 1 when it's the alternate buffer's, or else 0. */
+    alternate: number;
     rect: [x: number, y: number, width: number, height: number];
-    /** Its texture once it decodes, and until then the one it replaced, if any. */
+    /** Its texture once it decodes, and until then the one it replaced, if any, when both are the same buffer's. */
     texture?: WebGLTexture;
 }
 
@@ -384,19 +386,22 @@ export class Renderer {
         }
         // The frame lists every image the terminal keeps, so each keeps its texture while it scrolls away or the
         // other buffer shows, and through the rows starting over. One the frame carries a PNG for decodes, and draws
-        // the texture it replaces until then. A frame never waits for a decode.
+        // the texture it replaces until then, unless that's the other buffer's, which is a different picture. A frame
+        // never waits for a decode.
         const pictures = new Map<number, Picture>(),
             kept = this.pictures;
         for (let index = 0, count = frame[at++]!; index < count; index++) {
             const [id = 0, low, high, x = 0, y = 0, width = 0, height = 0] = frame.subarray(at, at + 7);
-            const [textureWidth = 0, textureHeight = 0, length = 0] = frame.subarray(at + 7, at + 10);
+            const [textureWidth = 0, textureHeight = 0, alternate = 0, length = 0] = frame.subarray(at + 7, at + 11);
             const key = `${low}/${high}/${textureWidth}/${textureHeight}`,
-                bytes = frame.byteOffset + (at + 10) * 4;
-            at += 10 + Math.ceil(length / 4);
+                bytes = frame.byteOffset + (at + 11) * 4;
+            at += 11 + Math.ceil(length / 4);
             let picture = kept.get(id);
             if (picture?.key !== key) {
                 if (!length) continue;
-                const shown: Picture = (picture = { key, rect: [x, y, width, height], texture: picture?.texture });
+                const replaced = picture?.alternate === alternate ? picture.texture : undefined;
+                if (!replaced) gl.deleteTexture(picture?.texture ?? null);
+                const shown: Picture = (picture = { key, alternate, rect: [x, y, width, height], texture: replaced });
                 const decoded = (bitmap?: ImageBitmap) => {
                     // A picture the view still lists takes its texture, or none if its PNG doesn't decode, unless
                     // the context went meanwhile.

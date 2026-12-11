@@ -664,14 +664,15 @@ private final class View {
     /// id, top as a float, quad count and quads, the cursor's quads, the overlays' count and each overlay's top as a
     /// float, quad count, scale, center's x and y and opacity as floats, its clip's top and bottom, and quads, then the
     /// images' count and each image's id, version as its low word and its high word, rectangle in its box as x, y,
-    /// width and height, texture's width and height, its PNG's byte count, which is 0 when the frame doesn't carry it,
-    /// and its bytes, and last each new glyph's key. A quad is `Quad`'s 8 fields in order. A kept row's quad count is
-    /// `0xffffffff`, and it draws the quads it last had. A key starts with its kind, 0 for text and 1 for a box-drawing
-    /// character, with 256 for bold and 512 for italic, then its tile's width. Text follows with the width its columns
-    /// take, which its tile's width passes when it may draw across the next cell, then its byte count and its bytes. A
-    /// box-drawing character follows with its steps' word count, then each step as 0 to fill at an alpha, x, y, width
-    /// and height, 1 to move or 2 to draw a line to x and y, 3 for an arc's x1, y1, x2, y2 and radius, 5 for a curve's
-    /// x1, y1, x2, y2, x and y, all floats, 4 to stroke or 6 to fill the path.
+    /// width and height, texture's width and height, 1 when it's the alternate buffer's or else 0, its PNG's byte
+    /// count, which is 0 when the frame doesn't carry it, and its bytes, and last each new glyph's key. A quad is
+    /// `Quad`'s 8 fields in order. A kept row's quad count is `0xffffffff`, and it draws the quads it last had. A key
+    /// starts with its kind, 0 for text and 1 for a box-drawing character, with 256 for bold and 512 for italic, then
+    /// its tile's width. Text follows with the width its columns take, which its tile's width passes when it may draw
+    /// across the next cell, then its byte count and its bytes. A box-drawing character follows with its steps' word
+    /// count, then each step as 0 to fill at an alpha, x, y, width and height, 1 to move or 2 to draw a line to x and
+    /// y, 3 for an arc's x1, y1, x2, y2 and radius, 5 for a curve's x1, y1, x2, y2, x and y, all floats, 4 to stroke or
+    /// 6 to fill the path.
     func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
                cursorBlinks: Bool, cursorShape: Terminal.CursorShape, reducesMotion: Bool,
                accent: Terminal.RGB?) -> [UInt32] {
@@ -724,7 +725,8 @@ private final class View {
             let png = image.png ?? []
             words += [image.id, UInt32(truncatingIfNeeded: image.version), UInt32(image.version >> 32),
                       UInt32(image.x), UInt32(image.y), UInt32(image.width), UInt32(image.height),
-                      UInt32(image.textureWidth), UInt32(image.textureHeight), UInt32(png.count)]
+                      UInt32(image.textureWidth), UInt32(image.textureHeight), image.alternate ? 1 : 0,
+                      UInt32(png.count)]
             appendBytes(png, to: &words)
         }
         let box = BoxDrawing(light: metrics.boxStrokePixels)
