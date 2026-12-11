@@ -242,11 +242,11 @@ func wheel(handle: Int, distance: Int, modifiers: Int, x: Double, y: Double) -> 
             return -1
         }
         let rows = viewport.pass(distance)
-        var bytes: [UInt8] = []
+        output.reset()
         for step in viewport.wheel(rows, modifiers: modifiers, at: (x, y)) {
-            bytes += withTerminal(handle) { $0.encode(.pointer(step)) }
+            output.put(withTerminal(handle) { $0.encode(.pointer(step)) })
         }
-        return output.store(bytes)
+        return output.count
     } ?? -1
 }
 
@@ -266,13 +266,14 @@ func link(handle: Int, x: Double, y: Double) -> Int {
         var lower = cell.column, upper = cell.column + 1
         while lower > 0, viewport.link(in: .init(row: cell.row, column: lower - 1))?.number == hit.number { lower -= 1 }
         while viewport.link(in: .init(row: cell.row, column: upper))?.number == hit.number { upper += 1 }
-        let left = metrics.x(lower), top = metrics.y(cell.row - viewport.top) - Float(viewport.part)
-        let uri = Array(hit.link.uri.utf8)
-        var words = [left.bitPattern, top.bitPattern, (metrics.x(upper) - left).bitPattern,
-                     Float(viewport.rowHeight).bitPattern]
-        appendBytes(uri, to: &words)
-        _ = output.store(words: words)
-        return uri.count
+        let left = metrics.x(lower)
+        output.reset()
+        output.put(left)
+        output.put(metrics.y(cell.row - viewport.top) - Float(viewport.part))
+        output.put(metrics.x(upper) - left)
+        output.put(Float(viewport.rowHeight))
+        output.put(hit.link.uri)
+        return output.count - 16
     } ?? 0
 }
 
@@ -366,12 +367,19 @@ func layout(handle: Int, width: Int, height: Int, inset: Int, scale: Double, pad
     let fits = metrics.size(width: width, height: height, inset: inset)
     let canvas = metrics.canvas(for: terminals[handle]!.size)
     let decorations = metrics.decorations
-    return output.store(words: [
-        UInt32(fits.columns), UInt32(fits.rows), UInt32(canvas.width), UInt32(canvas.height),
-        UInt32(metrics.rowHeightPixels), UInt32(metrics.baselinePixels), UInt32(metrics.boxStrokePixels),
-        Float(metrics.advancePixels).bitPattern, decorations.thickness.bitPattern, decorations.curl.bitPattern,
-        metrics.x(0).bitPattern,
-    ])
+    output.reset()
+    output.put(fits.columns)
+    output.put(fits.rows)
+    output.put(canvas.width)
+    output.put(canvas.height)
+    output.put(metrics.rowHeightPixels)
+    output.put(metrics.baselinePixels)
+    output.put(metrics.boxStrokePixels)
+    output.put(Float(metrics.advancePixels))
+    output.put(decorations.thickness)
+    output.put(decorations.curl)
+    output.put(metrics.x(0))
+    return output.count / 4
 }
 
 /// Sets the app's theme from the first 25 words of the input buffer. The first 24 are each `0xrrggbb`: the foreground,
@@ -408,30 +416,24 @@ func theme(handle: Int) -> Int {
 @_expose(wasm, "thrush_default_theme")
 func defaultTheme(dark: Bool) -> Int {
     let theme = dark ? TerminalTheme.dark : TerminalTheme.light
-    let palette = ([theme.palette.foreground, theme.palette.background] + theme.palette.ansi).map(word)
-    return output.store(words: palette + [word(theme.cursor), theme.cursorForeground.map(word) ?? .max,
-                                          word(theme.selection), theme.selectionForeground.map(word) ?? .max,
-                                          theme.match.map(word) ?? .max, theme.currentMatch.map(word) ?? .max,
-                                          Float(theme.backgroundOpacity).bitPattern])
+    output.reset()
+    output.put(theme.palette.foreground)
+    output.put(theme.palette.background)
+    for color in theme.palette.ansi { output.put(color) }
+    output.put(theme.cursor)
+    output.put(theme.cursorForeground.map(word) ?? .max)
+    output.put(theme.selection)
+    output.put(theme.selectionForeground.map(word) ?? .max)
+    output.put(theme.match.map(word) ?? .max)
+    output.put(theme.currentMatch.map(word) ?? .max)
+    output.put(Float(theme.backgroundOpacity))
+    return output.count / 4
 }
 
 /// Returns the color of the view's selected text, `0xrrggbb`, which the key row's chosen modifier takes too.
 @_expose(wasm, "thrush_selection_foreground")
 func selectionForeground(handle: Int) -> UInt32 {
     word(views[handle]!.theme.resolvedSelectionForeground)
-}
-
-private func word(_ color: Terminal.RGB) -> UInt32 {
-    UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
-}
-
-/// Appends `bytes` to `words`, four to a word with the first in its lowest byte, padded with zeros.
-@inline(never) // Out of line, so the link and the frame share one copy and the module stays smaller.
-private func appendBytes(_ bytes: [UInt8], to words: inout [UInt32]) {
-    let start = words.count
-    words += repeatElement(0, count: (bytes.count + 3) / 4)
-    // WebAssembly is little-endian, so each word's first byte is its lowest.
-    words.withUnsafeMutableBytes { UnsafeMutableRawBufferPointer(rebasing: $0[(start * 4)...]).copyBytes(from: bytes) }
 }
 
 /// Takes the terminal's latest output into the view, scrolls history under a selection dragged past the rows' top or
@@ -457,9 +459,8 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
     case 2: .bar
     default: .block
     }
-    return output.store(words: view.frame(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor,
-                                          focused: focused, at: time, cursorBlinks: cursorBlinks, cursorShape: shape,
-                                          reducesMotion: reducesMotion, accent: accent))
+    return view.frame(metrics: metrics, marksLinks: marksLinks, showsCursor: showsCursor, focused: focused, at: time,
+                      cursorBlinks: cursorBlinks, cursorShape: shape, reducesMotion: reducesMotion, accent: accent)
 }
 
 /// How many seconds after `time` the view next changes on its own, as an animation, blinking, held synchronized
@@ -504,14 +505,17 @@ func reset(handle: Int, columns: Int, rows: Int, newShell: Bool, historyLimit: I
 /// and its percent, then the title and the working directory follow as UTF-8 with a NUL between, which neither holds.
 @_expose(wasm, "thrush_changes")
 func changes(handle: Int) -> Int {
+    guard let view = views[handle] else { return 0 }
     let progress = terminals[handle]!.progress
-    var report = [UInt8(progress?.state.number ?? 0), UInt8(progress?.percent ?? 0)]
-    report += terminals[handle]!.title.utf8
-    report.append(0)
-    report += terminals[handle]!.workingDirectory.utf8
-    guard let view = views[handle], report != view.report else { return 0 }
-    view.report = report
-    return output.store(report)
+    output.reset()
+    output.put(byte: UInt8(progress?.state.number ?? 0))
+    output.put(byte: UInt8(progress?.percent ?? 0))
+    output.put(terminals[handle]!.title)
+    output.put(byte: 0)
+    output.put(terminals[handle]!.workingDirectory)
+    guard !output.reply.elementsEqual(view.report) else { return 0 }
+    view.report = Array(output.reply)
+    return output.count
 }
 
 /// Returns whether the shell's line editor reads its line, so a client can type its command: it turned on bracketed
@@ -534,15 +538,14 @@ func notifications(handle: Int) -> Int { output.store(terminals[handle]!.notific
 /// and returns the count. A start is 0, an end with no status is 1, and an end with a status is the status plus 2.
 @_expose(wasm, "thrush_commands")
 func commands(handle: Int) -> Int {
-    var words: [UInt32] = []
+    output.reset()
     for event in terminals[handle]!.commandEvents {
-        let word: UInt32 = switch event {
-        case .start: 0
-        case .end(let status): status.map { UInt32(bitPattern: $0) &+ 2 } ?? 1
+        switch event {
+        case .start: output.put(0)
+        case .end(let status): output.put(status.map { UInt32(bitPattern: $0) &+ 2 } ?? 1)
         }
-        words.append(word)
     }
-    return output.store(words: words)
+    return output.count / 4
 }
 
 /// Takes the text the program last copied with OSC 52, leaves it in the output buffer as UTF-8 and returns its length,
@@ -657,8 +660,8 @@ private final class View {
         if let shown { viewport.display(shown) }
     }
 
-    /// The frame at the viewport's position, packed into words for JavaScript. Floats are their bit patterns,
-    /// and text is UTF-8, padded with zeros to a whole word.
+    /// Leaves the frame at the viewport's position in the output buffer, packed into words for JavaScript, and returns
+    /// their count. Floats are their bit patterns, and text is UTF-8, padded with zeros to a whole word.
     ///
     /// It starts with 18 words: 1 when the color table follows or else 0, then the clip's top and bottom, the
     /// first new glyph number and how many there are, how many rows follow, the cursor's top as a float and its
@@ -682,99 +685,146 @@ private final class View {
     /// 6 to fill the path.
     func frame(metrics: GridMetrics, marksLinks: Bool, showsCursor: Bool, focused: Bool, at time: Double,
                cursorBlinks: Bool, cursorShape: Terminal.CursorShape, reducesMotion: Bool,
-               accent: Terminal.RGB?) -> [UInt32] {
+               accent: Terminal.RGB?) -> Int {
         guard let frame = viewport.frame(width: width, height: viewport.height, theme: theme, accent: accent,
                                           marksLinks: marksLinks, showsCursor: showsCursor, focused: focused, at: time,
                                           cursorBlinks: cursorBlinks, cursorShape: cursorShape,
                                           reducesMotion: reducesMotion)
-        else { return [] }
-        var words: [UInt32] = []
-        words.reserveCapacity(21 + frame.rows.count * 3)
+        else { return 0 }
         var cell = (x: Float.nan, y: Float.nan)
         if let cursor = viewport.cursor {
             cell = (metrics.x(cursor.column), metrics.y(cursor.row) - Float(viewport.part))
         }
-        words += [frame.colors == nil ? 0 : 1, UInt32(frame.clip.lowerBound), UInt32(frame.clip.upperBound),
-                  frame.glyphs.lowerBound, UInt32(frame.glyphs.count), UInt32(frame.rows.count),
-                  (frame.cursor?.top ?? 0).bitPattern, UInt32(frame.cursor?.quads.count ?? 0),
-                  UInt32(viewport.position), UInt32(viewport.latest), frame.blinkOpacity.bitPattern,
-                  cell.x.bitPattern, cell.y.bitPattern]
+        output.reset()
+        output.put(frame.colors == nil ? 0 : 1)
+        output.put(frame.clip.lowerBound)
+        output.put(frame.clip.upperBound)
+        output.put(frame.glyphs.lowerBound)
+        output.put(frame.glyphs.count)
+        output.put(frame.rows.count)
+        output.put(frame.cursor?.top ?? 0)
+        output.put(frame.cursor?.quads.count ?? 0)
+        output.put(viewport.position)
+        output.put(viewport.latest)
+        output.put(frame.blinkOpacity)
+        output.put(cell.x)
+        output.put(cell.y)
         let spinner = viewport.spinner(theme: theme)
-        words += [metrics.x(spinner.column).bitPattern, (metrics.y(spinner.row) - Float(viewport.part)).bitPattern,
-                  UInt32(spinner.ink.red) << 16 | UInt32(spinner.ink.green) << 8 | UInt32(spinner.ink.blue)]
-        words += [UInt32(viewport.matches.count), UInt32(viewport.currentMatchNumber)]
+        output.put(metrics.x(spinner.column))
+        output.put(metrics.y(spinner.row) - Float(viewport.part))
+        output.put(spinner.ink)
+        output.put(viewport.matches.count)
+        output.put(viewport.currentMatchNumber)
         if let colors = frame.colors {
-            for color in colors {
-                words.append(UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue))
-            }
-            words.append(theme.backgroundOpacity(under: viewport.source?.programColors ?? .init()).bitPattern)
-        }
-        func append(_ quads: [Quad]) {
-            for quad in quads {
-                words += [quad.x.bitPattern, quad.y.bitPattern, quad.width.bitPattern, quad.height.bitPattern,
-                          quad.paint, quad.material, quad.effects, quad.glyph]
-            }
+            for color in colors { output.put(color) }
+            output.put(theme.backgroundOpacity(under: viewport.source?.programColors ?? .init()))
         }
         for row in frame.rows {
-            words += [row.id, row.top.bitPattern, row.quads.map { UInt32($0.count) } ?? .max]
-            append(row.quads ?? [])
+            output.put(row.id)
+            output.put(row.top)
+            if let quads = row.quads {
+                output.put(quads.count)
+                output.put(quads)
+            } else {
+                output.put(UInt32.max)
+            }
         }
-        append(frame.cursor?.quads ?? [])
-        words.append(UInt32(frame.overlays.count))
+        output.put(frame.cursor?.quads ?? [])
+        output.put(frame.overlays.count)
         for overlay in frame.overlays {
-            words += [overlay.top.bitPattern, UInt32(overlay.quads.count), overlay.scale.bitPattern,
-                      overlay.center.x.bitPattern, overlay.center.y.bitPattern, overlay.opacity.bitPattern,
-                      UInt32(overlay.clip.lowerBound), UInt32(overlay.clip.upperBound)]
-            append(overlay.quads)
+            output.put(overlay.top)
+            output.put(overlay.quads.count)
+            output.put(overlay.scale)
+            output.put(overlay.center.x)
+            output.put(overlay.center.y)
+            output.put(overlay.opacity)
+            output.put(overlay.clip.lowerBound)
+            output.put(overlay.clip.upperBound)
+            output.put(overlay.quads)
         }
-        words.append(UInt32(frame.images.count))
+        output.put(frame.images.count)
         for image in frame.images {
             let png = image.png ?? []
-            words += [image.id, UInt32(truncatingIfNeeded: image.version), UInt32(image.version >> 32),
-                      UInt32(image.x), UInt32(image.y), UInt32(image.width), UInt32(image.height),
-                      UInt32(image.textureWidth), UInt32(image.textureHeight), image.alternate ? 1 : 0,
-                      UInt32(png.count)]
-            appendBytes(png, to: &words)
+            output.put(image.id)
+            output.put(UInt32(truncatingIfNeeded: image.version))
+            output.put(UInt32(image.version >> 32))
+            output.put(image.x)
+            output.put(image.y)
+            output.put(image.width)
+            output.put(image.height)
+            output.put(image.textureWidth)
+            output.put(image.textureHeight)
+            output.put(image.alternate ? 1 : 0)
+            output.put(png.count)
+            output.put(png)
+            output.pad()
         }
         let box = BoxDrawing(light: metrics.boxStrokePixels)
         for number in frame.glyphs {
             let key = viewport.rows.key(number)
             switch key {
             case .text(let text, let columns, _, let bold, let italic):
-                let bytes = Array(text.utf8)
-                words += [(bold ? 256 : 0) | (italic ? 512 : 0), UInt32(key.width(in: metrics)),
-                          UInt32(GlyphKey.width(of: columns, in: metrics)), UInt32(bytes.count)]
-                appendBytes(bytes, to: &words)
+                output.put((bold ? 256 : 0) | (italic ? 512 : 0))
+                output.put(key.width(in: metrics))
+                output.put(GlyphKey.width(of: columns, in: metrics))
+                output.put(text.utf8.count)
+                output.put(text)
+                output.pad()
             case .box(let character, let width):
-                words += [1, UInt32(width), 0]
-                let count = words.count - 1
+                output.put(1)
+                output.put(width)
+                let count = output.count
+                output.put(0)
                 for step in box.steps(character, width: width, height: metrics.rowHeightPixels) {
                     switch step {
                     case .fill(let x, let y, let alpha):
-                        words += [0, Float(alpha).bitPattern, Float(x.lowerBound).bitPattern, Float(y.lowerBound).bitPattern,
-                                  Float(x.count).bitPattern, Float(y.count).bitPattern]
-                    case .move(let x, let y): words += [1, Float(x).bitPattern, Float(y).bitPattern]
-                    case .line(let x, let y): words += [2, Float(x).bitPattern, Float(y).bitPattern]
+                        output.put(0)
+                        output.put(Float(alpha))
+                        output.put(Float(x.lowerBound))
+                        output.put(Float(y.lowerBound))
+                        output.put(Float(x.count))
+                        output.put(Float(y.count))
+                    case .move(let x, let y):
+                        output.put(1)
+                        output.put(Float(x))
+                        output.put(Float(y))
+                    case .line(let x, let y):
+                        output.put(2)
+                        output.put(Float(x))
+                        output.put(Float(y))
                     case .arc(let x1, let y1, let x2, let y2, let radius):
-                        words += [3] + [x1, y1, x2, y2, radius].map { Float($0).bitPattern }
+                        output.put(3)
+                        for number in [x1, y1, x2, y2, radius] { output.put(Float(number)) }
                     case .curve(let x1, let y1, let x2, let y2, let x, let y):
-                        words += [5] + [x1, y1, x2, y2, x, y].map { Float($0).bitPattern }
-                    case .stroke: words.append(4)
-                    case .fillPath: words.append(6)
+                        output.put(5)
+                        for number in [x1, y1, x2, y2, x, y] { output.put(Float(number)) }
+                    case .stroke: output.put(4)
+                    case .fillPath: output.put(6)
                     }
                 }
-                words[count] = UInt32(words.count - count - 1)
+                // The step count goes before the steps, once they're put.
+                output.replace(at: count, with: UInt32((output.count - count) / 4 - 1))
             }
         }
-        return words
+        return output.count / 4
     }
 }
 #endif
 
+private func word(_ color: Terminal.RGB) -> UInt32 {
+    UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
+}
+
+/// A buffer that JavaScript reads or fills. A reply is put together in it from the start, so a frame or a layout goes
+/// straight into the buffer JavaScript reads, with no array in between. The puts that copy are out of line, so each of
+/// the many places that puts something is a call and the module stays small.
 private struct Bytes {
     private(set) var base = UnsafeMutablePointer<UInt8>.allocate(capacity: 1 << 16)
     private var capacity = 1 << 16
+    /// How many bytes the reply holds.
+    private(set) var count = 0
 
+    /// Makes room for `count` bytes, dropping what the buffer held.
     mutating func reserve(_ count: Int) -> UnsafeMutablePointer<UInt8> {
         if count > capacity {
             base.deallocate()
@@ -786,21 +836,85 @@ private struct Bytes {
 
     /// Stores `bytes` `times` times over, and returns their length.
     mutating func store(_ bytes: [UInt8], times: Int = 1) -> Int {
-        let base = UnsafeMutableRawPointer(reserve(bytes.count * times))
-        bytes.withUnsafeBytes {
-            guard let start = $0.baseAddress else { return }
-            for time in 0..<times { (base + time * $0.count).copyMemory(from: start, byteCount: $0.count) }
-        }
-        return bytes.count * times
+        reset()
+        for _ in 0..<times { put(bytes) }
+        return count
     }
 
     /// Stores `text` as UTF-8, and returns its length.
-    mutating func store(_ text: String) -> Int { store(Array(text.utf8)) }
+    mutating func store(_ text: String) -> Int {
+        reset()
+        put(text)
+        return count
+    }
 
-    /// Stores `words` in the machine's byte order, which is little-endian in WebAssembly, and returns the count.
-    mutating func store(words: [UInt32]) -> Int {
-        let base = UnsafeMutableRawPointer(reserve(words.count * 4))
-        words.withUnsafeBytes { if let start = $0.baseAddress { base.copyMemory(from: start, byteCount: $0.count) } }
-        return words.count
+    /// Starts a new reply.
+    mutating func reset() { count = 0 }
+
+    /// The reply put since `reset`.
+    var reply: UnsafeBufferPointer<UInt8> { UnsafeBufferPointer(start: base, count: count) }
+
+    /// Puts `bytes` after the reply so far.
+    @inline(never)
+    mutating func put(_ bytes: UnsafeRawBufferPointer) {
+        guard let start = bytes.baseAddress else { return }
+        room(bytes.count).copyMemory(from: start, byteCount: bytes.count)
+        count += bytes.count
+    }
+
+    mutating func put(_ bytes: [UInt8]) { bytes.withUnsafeBytes { put($0) } }
+
+    /// Puts `text` as UTF-8.
+    @inline(never)
+    mutating func put(_ text: String) {
+        var text = text
+        text.withUTF8 { put(UnsafeRawBufferPointer($0)) }
+    }
+
+    mutating func put(byte: UInt8) {
+        room(1).storeBytes(of: byte, as: UInt8.self)
+        count += 1
+    }
+
+    /// Puts a word in the machine's byte order, which is little-endian in WebAssembly, so a word's first byte is its
+    /// lowest.
+    @inline(never)
+    mutating func put(_ word: UInt32) {
+        room(4).storeBytes(of: word, as: UInt32.self)
+        count += 4
+    }
+
+    mutating func put(_ number: Int) { put(UInt32(truncatingIfNeeded: number)) }
+
+    /// Puts a float as its bit pattern.
+    mutating func put(_ number: Float) { put(number.bitPattern) }
+
+    mutating func put(_ color: Terminal.RGB) { put(word(color)) }
+
+    /// Puts each quad as its 8 fields in order, the layout the Metal renderer uploads them in too.
+    mutating func put(_ quads: [Quad]) { quads.withUnsafeBytes { put($0) } }
+
+    /// Puts zeros up to a whole word, after text in a reply of words.
+    mutating func pad() {
+        let zeros = -count & 3
+        room(zeros).initializeMemory(as: UInt8.self, repeating: 0, count: zeros)
+        count += zeros
+    }
+
+    /// Replaces the word at byte `offset`, such as a count that's known only once what it counts is put.
+    func replace(at offset: Int, with word: UInt32) {
+        UnsafeMutableRawPointer(base).storeBytes(of: word, toByteOffset: offset, as: UInt32.self)
+    }
+
+    /// Where `more` bytes go after the reply so far, which moves the buffer to grow it.
+    private mutating func room(_ more: Int) -> UnsafeMutableRawPointer {
+        if count + more > capacity {
+            let old = base
+            capacity = max(count + more, capacity * 2)
+            base = .allocate(capacity: capacity)
+            base.update(from: old, count: count)
+            old.deallocate()
+        }
+        return UnsafeMutableRawPointer(base + count)
     }
 }
