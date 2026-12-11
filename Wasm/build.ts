@@ -85,14 +85,29 @@ for (const entrypoint of ["src/index.ts", "src/core.ts"]) {
         });
     }
 }
-// Minifying leaves strings alone, so the shaders' comments and indentation come out here, and the page loads about
-// 0.7 KB less.
+// Minifying leaves strings alone, so the shaders and the view's CSS shrink here, and the page loads about 0.9 KB less.
+// A shader keeps its version on a line of its own, loses its comments, and keeps a space only between two words. CSS
+// keeps the spaces around a sign, which calc() needs.
+const shader = (body: string) =>
+    body
+        .replace(/\/\/.*/g, "")
+        .replace(/\s+/g, " ")
+        .replace(/ ?([^\w .]) ?/g, "$1")
+        .trim();
+const css = (text: string) =>
+    text
+        .replace(/\s+/g, " ")
+        .replace(/ ?([;{},]) ?|(:) /g, "$1$2")
+        .trim();
 const index = Bun.file("out/package/index.js");
 await Bun.write(
     index,
-    (await index.text()).replace(/`#version 300 es\n[^`]*`/g, (shader) =>
-        shader.replace(/[ \t]*\/\/.*|^[ \t]+/gm, "").replace(/\n+/g, "\n"),
-    ),
+    (await index.text())
+        .replace(/(`#version 300 es\n)([^`]*)`/g, (_, version, body) => `${version}${shader(body)}\``)
+        .replace(
+            /(cssText=|replaceSync\()(["`])([^"`]*)\2/g,
+            (_, call, quote, text) => call + quote + css(text) + quote,
+        ),
 );
 await Bun.write("out/package/LICENSE", Bun.file("../LICENSE"));
 const manifest = await Bun.file("package.json").json();
