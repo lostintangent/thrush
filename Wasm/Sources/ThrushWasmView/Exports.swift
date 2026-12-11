@@ -97,10 +97,24 @@ func exposedKeepsPromptRows(handle: Int) -> Bool { keepsPromptRows(handle: handl
 /// F1 to F12.
 @_expose(wasm, "thrush_key")
 func key(handle: Int, key: Int, modifiers: Int) -> Int {
-    let keys: [Terminal.Input.Key] = [.up, .down, .right, .left, .home, .end, .pageUp, .pageDown, .delete, .enter,
-                                      .escape, .backspace, .tab, .insert]
-    return type(handle, .key(key < keys.count ? keys[key] : .function(key - keys.count + 1),
-                             modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
+    let key: Terminal.Input.Key = switch key {
+    case 0: .up
+    case 1: .down
+    case 2: .right
+    case 3: .left
+    case 4: .home
+    case 5: .end
+    case 6: .pageUp
+    case 7: .pageDown
+    case 8: .delete
+    case 9: .enter
+    case 10: .escape
+    case 11: .backspace
+    case 12: .tab
+    case 13: .insert
+    default: .function(key - 13)
+    }
+    return type(handle, .key(key, modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
 /// Encodes a chord, such as Control-C, on the key that types `scalar` alone and `shifted` with Shift, or 0 where
@@ -390,20 +404,20 @@ func layout(handle: Int, width: Int, height: Int, inset: Int, scale: Double, pad
 /// 1 when the theme is dark.
 @_expose(wasm, "thrush_theme")
 func theme(handle: Int) -> Int {
-    func color(_ index: Int) -> Terminal.RGB {
-        let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
-        return Terminal.RGB(red: UInt8(truncatingIfNeeded: word >> 16), green: UInt8(truncatingIfNeeded: word >> 8),
-                            blue: UInt8(truncatingIfNeeded: word))
-    }
+    let words = UnsafeRawPointer(input.base)
+    func color(_ index: Int) -> Terminal.RGB { rgb(words.loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)) }
     func derived(_ index: Int) -> Terminal.RGB? {
-        let word = UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
-        return word > 0xffffff ? nil : color(index)
+        let word = words.loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
+        return word > 0xffffff ? nil : rgb(word)
     }
+    var ansi: [Terminal.RGB] = []
+    ansi.reserveCapacity(16)
+    for index in 2..<18 { ansi.append(color(index)) }
     let theme = TerminalTheme(
-        palette: .init(foreground: color(0), background: color(1), ansi: (2..<18).map(color)),
+        palette: .init(foreground: color(0), background: color(1), ansi: ansi),
         cursor: color(18), cursorForeground: derived(19), selection: color(20), selectionForeground: derived(21),
         match: derived(22), currentMatch: derived(23),
-        backgroundOpacity: Double(UnsafeRawPointer(input.base).loadUnaligned(fromByteOffset: 24 * 4, as: Float.self))
+        backgroundOpacity: Double(words.loadUnaligned(fromByteOffset: 24 * 4, as: Float.self))
     )
     if views[handle] == nil { views[handle] = View() }
     views[handle]!.theme = theme
@@ -451,9 +465,7 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
     guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
     _ = view.viewport.scrollSelection(at: time)
-    let accent = accent < 0 ? nil : Terminal.RGB(red: UInt8(truncatingIfNeeded: accent >> 16),
-                                                 green: UInt8(truncatingIfNeeded: accent >> 8),
-                                                 blue: UInt8(truncatingIfNeeded: accent))
+    let accent = accent < 0 ? nil : rgb(UInt32(truncatingIfNeeded: accent))
     let shape: Terminal.CursorShape = switch cursorShape {
     case 1: .underline
     case 2: .bar
@@ -811,8 +823,15 @@ private final class View {
 }
 #endif
 
+/// A color as JavaScript passes it, `0xrrggbb`.
 private func word(_ color: Terminal.RGB) -> UInt32 {
     UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
+}
+
+/// The color in a word that holds `0xrrggbb`.
+private func rgb(_ word: UInt32) -> Terminal.RGB {
+    Terminal.RGB(red: UInt8(truncatingIfNeeded: word >> 16), green: UInt8(truncatingIfNeeded: word >> 8),
+                 blue: UInt8(truncatingIfNeeded: word))
 }
 
 /// A buffer that JavaScript reads or fills. A reply is put together in it from the start, so a frame or a layout goes
