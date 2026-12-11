@@ -145,16 +145,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A release ships what passed at its commit: CI, the release E2E and this workflow's latest push run, which the
-      # commits after it may have left alone, as the README's pin does. Each one missing is named.
+      # A release ships what passed at its commit: CI, the release E2E and this workflow's latest push run. The commits
+      # after CI's and the E2E's runs may change only what CI's push ignores, as the README's pin and the package's own
+      # files are, and the commits after this workflow's run nothing it runs for. Each one missing is named. A published
+      # release's commit is the one it tags, and a draft's the one it targets.
       - name: Find the runs that passed at the release's commit
         id: passed
         run: |
-          paths=$(yq '.on.push.paths[]' .github/workflows/wasm.yml)
+          commit=$GITHUB_SHA
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            target=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish -q .targetCommitish)
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$target" -q .sha)
+          fi
+          # Patterns such as Wasm/** reach the script as written, rather than as the checkout's files they match.
+          set -f
+          ignored=$(yq '.on.push.paths-ignore[]' .github/workflows/ci.yml)
+          watched=$(yq '.on.push.paths[]' .github/workflows/wasm.yml)
           failed=0
-          scripts/passed-run.sh ci.yml "$GITHUB_SHA" > /dev/null || failed=1
-          scripts/passed-run.sh e2e.yml "$GITHUB_SHA" --title "E2E release" > /dev/null || failed=1
-          wasm=$(scripts/passed-run.sh wasm.yml "$GITHUB_SHA" --watching $paths) || failed=1
+          scripts/passed-run.sh ci.yml "$commit" --ignoring $ignored > /dev/null || failed=1
+          scripts/passed-run.sh e2e.yml "$commit" --title "E2E release" --ignoring $ignored > /dev/null || failed=1
+          wasm=$(scripts/passed-run.sh wasm.yml "$commit" --watching $watched) || failed=1
           echo "wasm=$wasm" >> "$GITHUB_OUTPUT"
           exit $failed
       - name: Give the package that passed the release's version
