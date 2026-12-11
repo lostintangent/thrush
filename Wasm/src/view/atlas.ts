@@ -52,42 +52,41 @@ export class GlyphAtlas {
     dimension = 512;
     /** How many times the page has started over, which tells a view its tiles are gone. */
     generation = 0;
-    private readonly entries = new Map<string, Tile>();
-    private nextX = 0;
-    private nextY = 0;
-    private readonly largest: number;
+    readonly #entries = new Map<string, Tile>();
+    #nextX = 0;
+    #nextY = 0;
+    readonly #largest: number;
+    readonly #gl: WebGL2RenderingContext;
     /** How much smoothing thickens text at each of its steps, as a share of how much it thickens white. */
     readonly smoothing: Float32Array;
 
-    constructor(
-        private readonly gl: WebGL2RenderingContext,
-        style: GlyphStyle,
-    ) {
-        this.largest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    constructor(gl: WebGL2RenderingContext, style: GlyphStyle) {
+        this.#gl = gl;
+        this.#largest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         this.smoothing = smoothing(style);
         this.clear();
     }
 
     /** Frees the page. */
     dispose() {
-        this.gl.deleteTexture(this.page);
+        this.#gl.deleteTexture(this.page);
     }
 
     /** Whether nothing has been drawn on the page since it was cleared. */
     get empty(): boolean {
-        return this.entries.size === 0;
+        return this.#entries.size === 0;
     }
 
     /** Starts the page over, at twice the size when `grow`, up to the largest the GPU takes. */
     clear(grow = false) {
-        const gl = this.gl;
-        if (grow) this.dimension = Math.min(this.dimension * 2, this.largest);
+        const gl = this.#gl;
+        if (grow) this.dimension = Math.min(this.dimension * 2, this.#largest);
         if (grow || !this.page) {
             if (this.page) gl.deleteTexture(this.page);
             this.page = texture(gl, gl.RGBA8, this.dimension, this.dimension, gl.LINEAR);
         }
-        this.entries.clear();
-        this.nextX = this.nextY = 0;
+        this.#entries.clear();
+        this.#nextX = this.#nextY = 0;
         this.generation++;
     }
 
@@ -99,7 +98,7 @@ export class GlyphAtlas {
      */
     add(first: number, end: number, words: Uint32Array, start: number, style: GlyphStyle, table: WebGLTexture) {
         const last = Math.min(end, tableWidth * tableRows),
-            partial = this.empty && (this.dimension === this.largest || last < end);
+            partial = this.empty && (this.dimension === this.#largest || last < end);
         if (last < end && !partial) return false;
         const height = style.rowHeight,
             tiles: Tile[] = [],
@@ -109,18 +108,18 @@ export class GlyphAtlas {
             const kind = words[at]!,
                 keyEnd = at + (kind & 255 ? 3 + words[at + 2]! : 4 + Math.ceil(words[at + 3]! / 4)),
                 key = words.subarray(at, keyEnd).join();
-            let tile = this.entries.get(key);
+            let tile = this.#entries.get(key);
             if (!tile) {
                 const width = words[at + 1]!;
-                if (this.nextX > 0 && this.nextX + width > this.dimension) {
-                    this.nextX = 0;
-                    this.nextY += height;
+                if (this.#nextX > 0 && this.#nextX + width > this.dimension) {
+                    this.#nextX = 0;
+                    this.#nextY += height;
                 }
-                if (this.nextY + height <= this.dimension && width <= this.dimension) {
-                    tile = [this.nextX, this.nextY, 1];
-                    this.entries.set(key, tile);
+                if (this.#nextY + height <= this.dimension && width <= this.dimension) {
+                    tile = [this.#nextX, this.#nextY, 1];
+                    this.#entries.set(key, tile);
                     placed.push({ tile, width, start: at, end: keyEnd });
-                    this.nextX += width;
+                    this.#nextX += width;
                 } else if (partial) tile = none;
                 else return false;
             }
@@ -135,11 +134,11 @@ export class GlyphAtlas {
         }
         for (let from = 0, index = 0; from < placed.length; from = index) {
             const [left, y] = placed[from]!.tile;
-            while (placed[index]?.tile[1] === y) this.draw(placed[index++]!, left, words, style);
-            this.upload(placed.slice(from, index), height);
+            while (placed[index]?.tile[1] === y) this.#draw(placed[index++]!, left, words, style);
+            this.#upload(placed.slice(from, index), height);
         }
         const entries = new Uint16Array(tiles.length * 4),
-            gl = this.gl;
+            gl = this.#gl;
         tiles.forEach((tile, index) => entries.set(tile, index * 4));
         gl.bindTexture(gl.TEXTURE_2D, table);
         // The entries go to the table a row at a time.
@@ -157,7 +156,7 @@ export class GlyphAtlas {
      * Draws a new glyph on both of the canvas's shelves, as far from their left as its tile is from the shelf's first
      * new tile at `left`, and nowhere outside its tile.
      */
-    private draw({ tile, width, start, end }: Placed, left: number, words: Uint32Array, style: GlyphStyle) {
+    #draw({ tile, width, start, end }: Placed, left: number, words: Uint32Array, style: GlyphStyle) {
         const x = tile[0] - left,
             height = style.rowHeight;
         for (const [y, ink] of [
@@ -181,7 +180,7 @@ export class GlyphAtlas {
      * Sends the canvas's glyphs `placed`, side by side on one shelf, to their tiles in the page, and marks the ones
      * that drew in their own colors.
      */
-    private upload(placed: Placed[], height: number) {
+    #upload(placed: Placed[], height: number) {
         const [left, y] = placed[0]!.tile,
             last = placed.at(-1)!,
             width = last.tile[0] + last.width - left,
@@ -204,7 +203,7 @@ export class GlyphAtlas {
                 }
             }
         }
-        const gl = this.gl;
+        const gl = this.#gl;
         gl.bindTexture(gl.TEXTURE_2D, this.page);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, left, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     }

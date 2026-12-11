@@ -195,33 +195,37 @@ const renderers = new Set<Renderer>();
 /** Draws one terminal's view through the page's one context, and copies it onto the view's canvas. */
 export class Renderer {
     /** What the view draws with in the context, once it has drawn, which it gives up as it hides. */
-    private gpu: ReturnType<typeof objects> | undefined;
+    #gpu: ReturnType<typeof objects> | undefined;
     /** The images the last frame listed. */
-    private pictures = new Map<number, Picture>();
+    #pictures = new Map<number, Picture>();
     /** The font and scale the view draws in, which names its atlas. */
-    private key = "";
-    private fontNumbers: number[];
-    private line = [0, 0, 0, 0];
+    #key = "";
+    #fontNumbers: number[];
+    #line = [0, 0, 0, 0];
     /** The theme's background, `0xrrggbb`. */
-    private background = 0;
+    #background = 0;
     /** How opaque the background draws, which is 1 unless the theme's is translucent and the program left it. */
-    private backgroundOpacity = 1;
-    private style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
-    private readonly output: CanvasRenderingContext2D;
+    #backgroundOpacity = 1;
+    #style = { font: (_bold: boolean, _italic: boolean) => "", rowHeight: 0, baseline: 0, boxStroke: 0 };
+    readonly #output: CanvasRenderingContext2D;
+    readonly #core: ViewExports;
+    readonly #handle: number;
+    readonly #canvas: HTMLCanvasElement;
+    readonly #font: Font;
+    readonly #redraw: () => void;
 
     /**
      * The renderer measures the font as it is now, and again when `remeasure` says it changed. It draws on
      * `canvas`, and calls `redraw` when the view must draw again, as after the browser restores the context.
      */
-    constructor(
-        private readonly core: ViewExports,
-        private readonly handle: number,
-        private readonly canvas: HTMLCanvasElement,
-        private readonly font: Font,
-        private readonly redraw: () => void,
-    ) {
-        this.fontNumbers = measure(font);
-        this.output = canvas.getContext("2d")!;
+    constructor(core: ViewExports, handle: number, canvas: HTMLCanvasElement, font: Font, redraw: () => void) {
+        this.#core = core;
+        this.#handle = handle;
+        this.#canvas = canvas;
+        this.#font = font;
+        this.#redraw = redraw;
+        this.#fontNumbers = measure(font);
+        this.#output = canvas.getContext("2d")!;
         renderers.add(this);
     }
 
@@ -230,8 +234,8 @@ export class Renderer {
      * the font, their atlas starts over. Lay the view out after it, which moves it to another atlas if it needs one.
      */
     remeasure(loaded?: boolean): void {
-        this.fontNumbers = measure(this.font);
-        if (loaded) context?.atlases.get(this.key)?.clear();
+        this.#fontNumbers = measure(this.#font);
+        if (loaded) context?.atlases.get(this.#key)?.clear();
     }
 
     /**
@@ -240,7 +244,8 @@ export class Renderer {
      * right, bottom and left. The Mac's padding is the default.
      */
     layout(width: number, height: number, scale: number, inset = 0, padding: Padding = [10, 12, 10, 12]): Layout {
-        const { core, handle } = this;
+        const core = this.#core,
+            handle = this.#handle;
         const count = core.thrush_layout(
             handle,
             width,
@@ -248,22 +253,22 @@ export class Renderer {
             inset,
             scale,
             ...padding,
-            ...(this.fontNumbers as Measured),
+            ...(this.#fontNumbers as Measured),
         );
         const record = words(core, count);
         const floats = new Float32Array(record.buffer, record.byteOffset, count);
-        const font = (bold: boolean, italic: boolean) => css(this.font, scale, bold, italic);
-        this.style = { font, rowHeight: record[4]!, baseline: record[5]!, boxStroke: record[6]! };
+        const font = (bold: boolean, italic: boolean) => css(this.#font, scale, bold, italic);
+        this.#style = { font, rowHeight: record[4]!, baseline: record[5]!, boxStroke: record[6]! };
         const key = `${font(false, false)}/${record.subarray(4, 7)}`;
-        if (key !== this.key) {
+        if (key !== this.#key) {
             // Every tile was drawn in the old font or scale, so the view moves to another atlas and the core's rows
             // start over.
-            const old = this.key;
-            this.key = key;
-            this.free(old);
+            const old = this.#key;
+            this.#key = key;
+            this.#free(old);
             core.thrush_reset_rows(handle);
         }
-        this.line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
+        this.#line = [floats[8]!, floats[9]!, floats[7]!, floats[10]!];
         return {
             columns: record[0]!,
             rows: record[1]!,
@@ -294,23 +299,23 @@ export class Renderer {
         accent = -1,
         cursorShape = 0,
     ): Place | undefined {
-        const core = this.core;
+        const core = this.#core;
         // A view has nothing to draw before its first layout, and sets up nothing.
-        if (!this.key) return;
+        if (!this.#key) return;
         context ??= setUp();
         const { gl, atlases } = context;
         // A lost context draws nothing, and the view keeps its last frame until the browser restores it.
         if (gl.isContextLost()) return;
-        let atlas = atlases.get(this.key);
-        if (!atlas) atlases.set(this.key, (atlas = new GlyphAtlas(gl, this.style)));
-        const gpu = (this.gpu ??= objects(gl));
+        let atlas = atlases.get(this.#key);
+        if (!atlas) atlases.set(this.#key, (atlas = new GlyphAtlas(gl, this.#style)));
+        const gpu = (this.#gpu ??= objects(gl));
         if (gpu.generation !== atlas.generation) {
             // The view's tiles are gone, so the core numbers its glyphs from 0 again and builds every row.
-            core.thrush_reset_rows(this.handle);
+            core.thrush_reset_rows(this.#handle);
             gpu.generation = atlas.generation;
         }
         const count = core.thrush_frame(
-            this.handle,
+            this.#handle,
             marksLinks ? 1 : 0,
             showsCursor ? 1 : 0,
             focused ? 1 : 0,
@@ -341,10 +346,10 @@ export class Renderer {
         if (hasColors) {
             // Each color is a word, `0xrrggbb`, whose bytes the texture reads as blue, green and red.
             const table = new Uint8Array(frame.buffer, frame.byteOffset + at * 4, colors * 4);
-            this.background = frame[at + 257]!;
+            this.#background = frame[at + 257]!;
             gl.bindTexture(gl.TEXTURE_2D, gpu.palette);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, colors, 1, gl.RGBA, gl.UNSIGNED_BYTE, table);
-            this.backgroundOpacity = floats[at + colors]!;
+            this.#backgroundOpacity = floats[at + colors]!;
             at += colors + 1;
         }
         const next = new Map<number, Row>();
@@ -389,7 +394,7 @@ export class Renderer {
         // the texture it replaces until then, unless that's the other buffer's, which is a different picture. A frame
         // never waits for a decode.
         const pictures = new Map<number, Picture>(),
-            kept = this.pictures;
+            kept = this.#pictures;
         for (let index = 0, count = frame[at++]!; index < count; index++) {
             const [id = 0, low, high, x = 0, y = 0, width = 0, height = 0] = frame.subarray(at, at + 7);
             const [textureWidth = 0, textureHeight = 0, alternate = 0, length = 0] = frame.subarray(at + 7, at + 11);
@@ -405,11 +410,11 @@ export class Renderer {
                 const decoded = (bitmap?: ImageBitmap) => {
                     // A picture the view still lists takes its texture, or none if its PNG doesn't decode, unless
                     // the context went meanwhile.
-                    if (this.pictures.get(id) === shown && !gl.isContextLost()) {
+                    if (this.#pictures.get(id) === shown && !gl.isContextLost()) {
                         gl.deleteTexture(shown.texture ?? null);
                         shown.texture = bitmap && texture(gl, gl.RGBA8, textureWidth, textureHeight, gl.LINEAR);
                         if (bitmap) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-                        this.redraw();
+                        this.#redraw();
                     }
                     bitmap?.close();
                 };
@@ -426,8 +431,8 @@ export class Renderer {
         }
         // What's left is what the frame no longer lists.
         for (const { texture } of kept.values()) gl.deleteTexture(texture ?? null);
-        this.pictures = pictures;
-        if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.style, gpu.tiles)) {
+        this.#pictures = pictures;
+        if (glyphCount && !atlas.add(firstGlyph!, firstGlyph! + glyphCount, frame, at, this.#style, gpu.tiles)) {
             // The page can't hold the frame's new glyphs, so it starts over before drawing any, and every view in
             // the font builds its rows again. A page starts small, since most views show few glyphs, and a larger one
             // starts in its place until it's 2048 pixels on a side, and after that only when a page that just started
@@ -437,7 +442,7 @@ export class Renderer {
             return this.draw(focused, time, cursorBlinks, reducesMotion, showsCursor, marksLinks, accent, cursorShape);
         }
 
-        const { width, height } = this.canvas;
+        const { width, height } = this.#canvas;
         // The view draws at the shared canvas's bottom left, where GL counts its rows from, and the canvas grows to
         // fit the largest view.
         if (gl.canvas.width < width) gl.canvas.width = width;
@@ -445,8 +450,8 @@ export class Renderer {
         gl.viewport(0, 0, width, height);
         gl.disable(gl.SCISSOR_TEST);
         // A translucent background leaves the canvas clear but for the grid's cells, over the element's background.
-        const background = this.backgroundOpacity < 1 ? 0 : this.background,
-            alpha = this.backgroundOpacity < 1 ? 0 : 1;
+        const background = this.#backgroundOpacity < 1 ? 0 : this.#background,
+            alpha = this.#backgroundOpacity < 1 ? 0 : 1;
         gl.clearColor((background >>> 16) / 255, ((background >>> 8) & 255) / 255, (background & 255) / 255, alpha);
         gl.clear(gl.COLOR_BUFFER_BIT);
         const clip = (top: number, bottom: number) => {
@@ -464,7 +469,7 @@ export class Renderer {
         // The atlas's unit stays active, where each image binds its texture as its quads draw.
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, atlas.page);
-        gl.uniform4fv(context.uniforms.line, this.line);
+        gl.uniform4fv(context.uniforms.line, this.#line);
         gl.uniform1fv(context.uniforms.smoothing, atlas.smoothing);
         const drawRow = (row: Row, top: number) => {
             gl.uniform4f(context!.uniforms.viewport, width, height, top, opacity);
@@ -472,7 +477,7 @@ export class Renderer {
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, row.count);
             // Then each image's quads draw with its texture, once it's ready.
             for (const id of row.images) {
-                const picture = this.pictures.get(id);
+                const picture = this.#pictures.get(id);
                 if (!picture?.texture) continue;
                 gl.bindTexture(gl.TEXTURE_2D, picture.texture);
                 gl.uniform4fv(context!.uniforms.picture, picture.rect);
@@ -496,17 +501,17 @@ export class Renderer {
         }
         if (cursorCount) drawRow(gpu.cursor, cursorTop);
         // The frame replaces the last one rather than drawing over it, and resizing the canvas resets how it draws.
-        this.output.globalCompositeOperation = "copy";
-        this.output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
+        this.#output.globalCompositeOperation = "copy";
+        this.#output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         return place;
     }
 
     /** Forgets what the view drew with in a context the browser lost, and draws again in the one it restored. */
     restore() {
-        this.gpu = undefined;
-        this.pictures = new Map();
-        this.core.thrush_reset_rows(this.handle);
-        this.redraw();
+        this.#gpu = undefined;
+        this.#pictures = new Map();
+        this.#core.thrush_reset_rows(this.#handle);
+        this.#redraw();
     }
 
     /**
@@ -515,7 +520,7 @@ export class Renderer {
      * draws.
      */
     release() {
-        const gpu = this.gpu;
+        const gpu = this.#gpu;
         if (!gpu) return;
         const gl = context!.gl;
         for (const row of [gpu.cursor, ...gpu.overlays, ...gpu.rows.values(), ...gpu.spares]) {
@@ -524,12 +529,12 @@ export class Renderer {
         }
         gl.deleteTexture(gpu.palette);
         gl.deleteTexture(gpu.tiles);
-        this.gpu = undefined;
-        this.core.thrush_reset_rows(this.handle);
-        this.canvas.width = this.canvas.height = 0;
+        this.#gpu = undefined;
+        this.#core.thrush_reset_rows(this.#handle);
+        this.#canvas.width = this.#canvas.height = 0;
         // Once no view draws, as after the views that show have drawn, the shared canvas gives up its pixels too.
         setTimeout(() => {
-            if (![...renderers].some((renderer) => renderer.gpu)) gl.canvas.width = gl.canvas.height = 1;
+            if (![...renderers].some((renderer) => renderer.#gpu)) gl.canvas.width = gl.canvas.height = 1;
         });
     }
 
@@ -538,14 +543,14 @@ export class Renderer {
      */
     dispose() {
         this.release();
-        for (const { texture } of this.pictures.values()) context?.gl.deleteTexture(texture ?? null);
+        for (const { texture } of this.#pictures.values()) context?.gl.deleteTexture(texture ?? null);
         renderers.delete(this);
-        this.free(this.key);
+        this.#free(this.#key);
     }
 
     /** Frees the atlas for `key` once no renderer draws in it. */
-    private free(key: string) {
-        if ([...renderers].some((renderer) => renderer.key === key)) return;
+    #free(key: string) {
+        if ([...renderers].some((renderer) => renderer.#key === key)) return;
         context?.atlases.get(key)?.dispose();
         context?.atlases.delete(key);
     }
