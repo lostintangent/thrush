@@ -903,6 +903,7 @@ private struct Bytes {
         count += 4
     }
 
+    @inline(never)
     mutating func put(_ number: Int) { put(UInt32(number)) }
 
     /// Puts a float as its bit pattern.
