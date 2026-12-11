@@ -4,7 +4,18 @@
 // hands it each event and performs the actions it returns with the socket or PTY, a timer and the terminal.
 
 import { control, EventQueue, type PTY } from "./protocol.ts";
-import { actions, checkHistoryLimit, defaultHistoryLimit, input, output, startView, words } from "./wasm.ts";
+import {
+    actions,
+    checkHistoryLimit,
+    decoder,
+    defaultHistoryLimit,
+    encoder,
+    input,
+    output,
+    outputText,
+    startView,
+    words,
+} from "./wasm.ts";
 
 export const core = startView(await WebAssembly.compileStreaming(fetch(new URL("./thrush.wasm", import.meta.url))));
 /** Frees a client's state and its terminal, if it has one, once the page lets go of the client. */
@@ -12,8 +23,6 @@ const clients = new FinalizationRegistry(({ state, terminal }: Handles) => {
     core.client_dispose(state);
     if (terminal >= 0) core.thrush_dispose(terminal);
 });
-const decoder = new TextDecoder(),
-    encoder = new TextEncoder();
 /** The states of OSC 9;4 from 1, as the core numbers them. */
 const progressStates = ["normal", "error", "indeterminate", "paused"] as const;
 
@@ -442,7 +451,7 @@ export class Driver {
         if (core.thrush_bells(terminal)) this.#tellLater(onBell);
         const count = onNotification ? core.thrush_notifications(terminal) : 0;
         if (count) {
-            const fields = decoder.decode(output(core, count)).split("\0");
+            const fields = outputText(core, count).split("\0");
             for (let index = 0; index + 1 < fields.length; index += 2) {
                 this.#tellLater(onNotification, { title: fields[index]!, body: fields[index + 1]! });
             }
@@ -455,7 +464,7 @@ export class Driver {
             }
         }
         const copied = core.thrush_copied(terminal);
-        if (copied) copy(decoder.decode(output(core, copied)));
+        if (copied) copy(outputText(core, copied));
         return replies;
     }
 

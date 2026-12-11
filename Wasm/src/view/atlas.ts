@@ -1,3 +1,4 @@
+import { decoder } from "../wasm.ts";
 import { scratch } from "./font.ts";
 
 /** What a glyph's key needs from the layout to draw its tile: the CSS fonts and the row's pixels. */
@@ -348,5 +349,3 @@ export function texture(
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;
 }
-
-const decoder = new TextDecoder();

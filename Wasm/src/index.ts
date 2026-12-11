@@ -2,7 +2,7 @@
 // the terminal's program. Every client's terminal is a handle into one instance of ThrushCore's WebAssembly module,
 // which the page compiles from thrush.wasm while it downloads.
 
-import { input, output, words } from "./wasm.ts";
+import { encoder, input, outputText, words } from "./wasm.ts";
 import { core, type Driver, drivers, Status, type TerminalClient } from "./client.ts";
 import { checkFont, css, type Font, macFont, scratch } from "./view/font.ts";
 import { type Padding, type Place, Renderer } from "./view/renderer.ts";
@@ -16,8 +16,6 @@ export {
     type TerminalProgress,
 } from "./client.ts";
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const opaque = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
@@ -605,7 +603,7 @@ export class TerminalView {
      */
     text(lines: number): string {
         this.#live();
-        return decoder.decode(output(core, core.thrush_last_lines(this.#handle, Math.min(lines, 2 ** 31 - 1))));
+        return outputText(core, core.thrush_last_lines(this.#handle, Math.min(lines, 2 ** 31 - 1)));
     }
 
     /** The selected text, as a copy reads it, or "" with nothing selected. */
@@ -1317,7 +1315,7 @@ export class TerminalView {
         this.#opens = (result & 7) === 4;
         this.#driver.input(result >> 6);
         // The program's shape replaces the I-beam, unless the browser can't draw it.
-        const shape = decoder.decode(output(core, core.thrush_pointer_shape(this.#handle)));
+        const shape = outputText(core, core.thrush_pointer_shape(this.#handle));
         if (shape !== this.#pointerShape[0]) {
             this.#pointerShape = [shape, shape && CSS.supports("cursor", shape) ? shape : "text"];
         }
@@ -1340,7 +1338,7 @@ export class TerminalView {
         if (!count) return;
         const box = words(core, 4),
             [left = 0, top = 0, width = 0, height = 0] = new Float32Array(box.buffer, box.byteOffset, 4),
-            href = decoder.decode(output(core, 16 + count).subarray(16)),
+            href = outputText(core, count, 16),
             scale = this.#pixels.scale;
         if (anchor.getAttribute("href") !== href) anchor.href = href;
         Object.assign(anchor.style, {
@@ -1384,8 +1382,7 @@ export class TerminalView {
     }
 
     #selectedText(): string {
-        const count = core.thrush_selected_text(this.#handle);
-        return count ? decoder.decode(output(core, count)) : "";
+        return outputText(core, core.thrush_selected_text(this.#handle));
     }
 
     /**

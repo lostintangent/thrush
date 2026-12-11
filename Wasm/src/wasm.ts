@@ -158,6 +158,10 @@ export function checkSize(columns: number, rows: number) {
     }
 }
 
+/** The UTF-8 decoder and encoder every part of the package shares. */
+export const decoder = new TextDecoder(),
+    encoder = new TextEncoder();
+
 /** Copies `bytes` into the input buffer. */
 export function input(core: Exports, bytes: Uint8Array) {
     // Making room can grow the memory, which replaces its buffer.
@@ -170,6 +174,14 @@ export function output(core: Exports, length: number): Uint8Array<ArrayBuffer> {
     // The first call that names the output buffer makes it, which can grow the memory too.
     const start = core.thrush_output();
     return new Uint8Array(core.memory.buffer, start, length).slice();
+}
+
+/** The text in the `length` bytes at `offset` in the output buffer, decoded where it lies. */
+export function outputText(core: Exports, length: number, offset = 0) {
+    if (!length) return "";
+    // Naming the output buffer comes before reading the memory, since making it can grow the memory.
+    const start = core.thrush_output();
+    return decoder.decode(new Uint8Array(core.memory.buffer, start + offset, length));
 }
 
 /** The first `count` words of the output buffer, in place, until the next call into the module. */

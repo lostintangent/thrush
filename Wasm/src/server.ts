@@ -7,7 +7,7 @@
 import { Terminal } from "./core.ts";
 import { server as base64, shells } from "./module.js";
 import { control, EventQueue, type PTY } from "./protocol.ts";
-import { compile, defaultHistoryLimit, start } from "./wasm.ts";
+import { compile, decoder, defaultHistoryLimit, start } from "./wasm.ts";
 
 type Size = { columns: number; rows: number };
 
@@ -474,8 +474,6 @@ function count(text: string | null): number | undefined {
 function clamp(value: number): number {
     return Math.min(Math.max(value, 0), 65_535);
 }
-
-const decoder = new TextDecoder();
 
 /** A message's bytes, or nothing for text or anything else. */
 function view(data: unknown): Uint8Array | undefined {
