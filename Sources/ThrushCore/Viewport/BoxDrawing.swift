@@ -88,15 +88,18 @@ package struct BoxDrawing {
     // Out of line, so each box glyph the view rasterizes shares one copy.
     @inline(never)
     private static func arms(_ code: Int) -> Arms {
-        let weights = table[code - 0x2500].unicodeScalars.map { letter -> Weight in
+        let text = table[code - 0x2500]
+        let letters = text.utf8Span.span
+        func weight(_ letter: UInt8) -> Weight {
             switch letter {
-            case "l": .light
-            case "h": .heavy
-            case "d": .double
+            case UInt8(ascii: "l"): .light
+            case UInt8(ascii: "h"): .heavy
+            case UInt8(ascii: "d"): .double
             default: .none
             }
         }
-        return Arms(up: weights[0], right: weights[1], down: weights[2], left: weights[3])
+        return Arms(up: weight(letters[0]), right: weight(letters[1]),
+                    down: weight(letters[2]), left: weight(letters[3]))
     }
 
     /// A line's pixels across an axis `length` pixels long, centered. A double line's two strokes lie either side
