@@ -256,12 +256,11 @@ public struct Terminal: Sendable {
         let promptRow = keepsPromptRows ? command(from: cursor, older: true) : nil
         screen.resize(to: size, keepingRowsAbove: cursor - (promptRow ?? cursor))
         commandLine = nil
-        // Narrowing can clamp the cursor and reflow can move its line, so the run of text continues only where
-        // printing could have left it, with a character in the pen and character set ending at the cursor.
-        // A replay prints it again.
+        // Narrowing can clamp the cursor and reflow can move its line. A replay continues a run of text by printing
+        // the character before the cursor again, so the run survives only where that leaves the cursor where it is
+        // and needs no SGR or character set after it: a character in the pen and character set ending at the cursor.
         if followsText, let (column, cell) = precedingCharacter {
-            followsText = !cell.text.isEmpty && cell.width > 0 && cell.style == pen
-                && column + cell.width == screen.column
+            followsText = !cell.text.isEmpty && cell.style == pen && column + cell.width == screen.column
                 && cell.text.unicodeScalars.allSatisfy { characterSets.active.translate($0) == $0 }
         } else {
             followsText = false
