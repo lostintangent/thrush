@@ -178,8 +178,7 @@ private struct RotationHost {
     metalView.display(shell)
     metalView.setHistoryOffset(4)
     window.layoutIfNeeded()
-    func buttons(in view: UIView) -> [UIButton] { view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) } }
-    let latest = try #require(buttons(in: canvas).first { $0.accessibilityIdentifier == "terminal.latest" })
+    let latest = try #require(descendant(UIButton.self, in: canvas) { $0.accessibilityIdentifier == "terminal.latest" })
     #expect(!latest.isHidden && abs(latest.convert(latest.bounds, to: canvas).maxY - (safeBottom - 8)) < 0.5)
 
     // At the latest row the scroll indicator rests at the end of its track, still above the home indicator.

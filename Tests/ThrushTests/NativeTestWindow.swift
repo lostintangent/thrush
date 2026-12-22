@@ -63,6 +63,23 @@ func waitUntil(_ done: () -> Bool) {
     while !done(), ContinuousClock.now < end { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
 }
 
+/// The first view under `view`, searching depth first, that is a `T` and `matches`.
+func descendant<T: PlatformView>(_ type: T.Type, in view: PlatformView,
+                                 where matches: (T) -> Bool = { _ in true }) -> T? {
+    for subview in view.subviews {
+        if let match = subview as? T, matches(match) { return match }
+        if let match = descendant(type, in: subview, where: matches) { return match }
+    }
+    return nil
+}
+
+/// Waits for a `T` to mount under `view`, and returns the first one.
+func mounted<T: PlatformView>(_ type: T.Type, in view: PlatformView,
+                              sourceLocation: SourceLocation = #_sourceLocation) async throws -> T {
+    try await waitFor("\(T.self) mounting", sourceLocation: sourceLocation) { descendant(type, in: view) != nil }
+    return try #require(descendant(type, in: view), sourceLocation: sourceLocation)
+}
+
 /// Gives the view a canvas `rows` rows tall, so a terminal with that many rows is the grid it measures and no resize
 /// waits for an answer.
 func fit(_ view: TerminalMetalView, rows: Int) {

@@ -288,7 +288,7 @@ func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]
     var shown: [String] = []
     var end = bar.bounds.maxX
     for name in ["close", "previous", "next"] {
-        let button = try #require(bar.descendants.first { $0.accessibilityIdentifier() == "terminal.find.\(name)" })
+        let button = try #require(descendant(NSView.self, in: bar) { $0.accessibilityIdentifier() == "terminal.find.\(name)" })
         guard !button.isHidden else { continue }
         shown.insert(name, at: 0)
         let frame = button.convert(button.bounds, to: bar)
@@ -313,9 +313,5 @@ func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]
         #expect(text.width > 0)
     }
     #expect(bar.field.accessibilityValueDescription() == "12 of 345")
-}
-
-extension NSView {
-    fileprivate var descendants: [NSView] { subviews + subviews.flatMap(\.descendants) }
 }
 #endif

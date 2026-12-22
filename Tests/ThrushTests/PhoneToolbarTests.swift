@@ -76,21 +76,4 @@ private func mount(_ host: UIViewController) -> UIWindow {
     window.makeKeyAndVisible()
     return window
 }
-
-private func mounted<V: UIView>(_ type: V.Type, in window: UIWindow) async throws -> V {
-    func descendant(in view: UIView) -> V? {
-        if let match = view as? V { return match }
-        for child in view.subviews {
-            if let match = descendant(in: child) { return match }
-        }
-        return nil
-    }
-    let end = ContinuousClock.now + hang
-    while true {
-        if let match = descendant(in: window) { return match }
-        try #require(ContinuousClock.now < end, "\(V.self) must mount in the window.")
-        window.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(25))
-    }
-}
 #endif

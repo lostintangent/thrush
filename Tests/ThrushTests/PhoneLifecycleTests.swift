@@ -19,16 +19,7 @@ import UIKit
     defer { window.isHidden = true }
     host.view.setNeedsLayout()
     host.view.layoutIfNeeded()
-    func mountedCanvas() -> CanvasView? {
-        var ancestor = metalView.superview
-        while let view = ancestor {
-            if let canvas = view as? CanvasView { return canvas }
-            ancestor = view.superview
-        }
-        return nil
-    }
-    try await waitFor("the mounted canvas") { mountedCanvas() != nil }
-    let canvas = try #require(mountedCanvas())
+    let canvas = try await mounted(CanvasView.self, in: window)
     func deliver(_ name: Notification.Name) {
         if let scene = window.windowScene {
             NotificationCenter.default.post(name: name, object: scene)
@@ -99,8 +90,7 @@ import UIKit
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     host.view.layoutIfNeeded()
-    try await waitFor("the mounted canvas") { metalView.superview?.superview is CanvasView }
-    let canvas = try #require(metalView.superview?.superview as? CanvasView)
+    let canvas = try await mounted(CanvasView.self, in: window)
     canvas.sceneLifecycleChanged(UIScene.didActivateNotification)
     try await waitFor("the live shell") { metalView.acceptsTerminalInput }
     #expect(metalView.cursorBlinks && !metalView.drawsFocused)

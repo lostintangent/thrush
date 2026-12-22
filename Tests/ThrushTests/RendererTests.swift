@@ -428,10 +428,6 @@ private struct TranslucentTerminal: View {
 /// An app fades a terminal's background by changing the theme's opacity in an animated transaction, as a split
 /// does when it takes or loses focus, and a change outside one shows at once, as a theme's preview does.
 @Test func theBackgroundFadesToANewOpacityInAnAnimatedTransaction() async throws {
-    func canvas(in view: PlatformView) -> CanvasView? {
-        if let canvas = view as? CanvasView { return canvas }
-        return view.subviews.lazy.compactMap { canvas(in: $0) }.first
-    }
     let translucency = Translucency()
     let terminal = TranslucentTerminal(client: TerminalClient(pty: { _ in ControlledPTY() }), translucency: translucency)
     let rect = CGRect(x: 0, y: 0, width: 440, height: 300)
@@ -451,14 +447,13 @@ private struct TranslucentTerminal: View {
     defer { window.isHidden = true }
     let root: PlatformView = host.view
     #endif
-    try await waitFor("The view mounted.") { canvas(in: root) != nil }
-    let mounted = try #require(canvas(in: root))
+    let canvas = try await mounted(CanvasView.self, in: root)
     // The machine's Reduce Transparency and Increase Contrast never reach the checks.
-    mounted.metalView.drawsOpaque = false
+    canvas.metalView.drawsOpaque = false
     /// What the background shows now. Core Animation reads one time for a whole transaction, so this starts another.
     func shown() -> CGFloat {
         CATransaction.flush()
-        return mounted.backingColor?.alpha ?? 0
+        return canvas.backingColor?.alpha ?? 0
     }
     try await waitFor("The background shows at the theme's opacity.") { abs(shown() - 0.7) < 0.001 }
     /// Takes the opacity in the view and puts it on screen, as the next frame would, without waiting for one.
@@ -472,12 +467,12 @@ private struct TranslucentTerminal: View {
         host.view.layoutIfNeeded()
         #endif
         CATransaction.flush()
-        try #require(mounted.metalView.theme?.backgroundOpacity == opacity)
+        try #require(canvas.metalView.theme?.backgroundOpacity == opacity)
     }
 
     // The canvas's own clock stands still and moves only when the checks move it, so a busy machine never shifts
     // what they read. A fade the main thread steps would never move with it.
-    let clock = try #require(mounted.layer as CALayer?)
+    let clock = try #require(canvas.layer as CALayer?)
     clock.timeOffset = clock.convertTime(CACurrentMediaTime(), from: nil)
     clock.speed = 0
     func advance(_ seconds: CFTimeInterval) { clock.timeOffset += seconds }

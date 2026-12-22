@@ -76,7 +76,7 @@ import UIKit
     var sent: [[UInt8]] = []
     view.onInput = { sent.append(terminal.encode($0)) }
     let keyRow = try #require(input.inputAccessoryView)
-    let stack = try #require(buttonStack(keyRow))
+    let stack = try #require(descendant(UIStackView.self, in: keyRow))
     let buttons = stack.arrangedSubviews.compactMap { $0 as? UIButton }
     let control = try #require(buttons.first { $0.accessibilityLabel == "Control" })
     let arrow = try #require(buttons.first { $0.accessibilityLabel == "Up arrow" })
@@ -151,12 +151,9 @@ import UIKit
     defer { window.isHidden = true; keyboard.isHidden = true }
     keyRow.frame = .init(x: 0, y: 400, width: 402, height: KeyRow.height(compact: false))
     keyRow.layoutIfNeeded()
-    let modifier = try #require(buttonStack(keyRow)?.arrangedSubviews.first { $0.accessibilityIdentifier == "terminal.modifier" } as? UIButton)
+    let modifier = try #require(descendant(UIButton.self, in: keyRow) { $0.accessibilityIdentifier == "terminal.modifier" })
     func choice(_ name: String) -> UIButton? {
-        func find(_ view: UIView) -> UIButton? {
-            view.accessibilityIdentifier == "terminal.modifier.\(name)" ? view as? UIButton : view.subviews.lazy.compactMap(find).first
-        }
-        return window.subviews.lazy.compactMap(find).first
+        descendant(UIButton.self, in: window) { $0.accessibilityIdentifier == "terminal.modifier.\(name)" }
     }
     func onScreen(_ view: UIView) throws -> CGRect {
         try #require(view.window).convert(view.convert(view.bounds, to: nil), to: nil as UIWindow?)
@@ -198,7 +195,7 @@ import UIKit
     view.layoutIfNeeded()
     try #require(view.focusInput())
     let row = try #require(view.phoneInput.inputAccessoryView as? KeyRow)
-    let buttons = try #require(buttonStack(row)?.arrangedSubviews.compactMap { $0 as? UIButton })
+    let buttons = try #require(descendant(UIStackView.self, in: row)?.arrangedSubviews.compactMap { $0 as? UIButton })
     try #require(buttons.first { $0.accessibilityLabel == "Control" }).sendActions(for: .touchUpInside)
     try #require(buttons.last { $0.accessibilityLabel == "Hide Keyboard" }).sendActions(for: .touchUpInside)
     #expect(!view.phoneInput.isFirstResponder && row.armed.isEmpty)
@@ -209,8 +206,7 @@ import UIKit
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
     let row = try #require(view.phoneInput.inputAccessoryView as? KeyRow)
-    let modifier = try #require(buttonStack(row)?.arrangedSubviews.compactMap { $0 as? UIButton }
-        .first { $0.accessibilityIdentifier == "terminal.modifier" })
+    let modifier = try #require(descendant(UIButton.self, in: row) { $0.accessibilityIdentifier == "terminal.modifier" })
     modifier.sendActions(for: .touchUpInside)
     #expect(row.armed == .control)
     view.showsKeyRow = false
@@ -266,9 +262,5 @@ import UIKit
     #expect(input.accessibilityElementsHidden && !input.accessibilityActivate())
     view.inputAvailability = .live
     #expect(!input.accessibilityElementsHidden)
-}
-
-private func buttonStack(_ view: UIView) -> UIStackView? {
-    view as? UIStackView ?? view.subviews.lazy.compactMap(buttonStack).first
 }
 #endif
