@@ -86,8 +86,8 @@ package actor ClientActor {
     private var started: [Task<Void, Error>] = []
     private var lastWrite: Task<Void, Error>?
     private let sleep: @Sendable (Duration) async throws -> Void
-    /// What the client types at the first prompt of the shell it starts, until it has.
-    private var command: String?
+    /// What the client types at the first prompt of the shell it starts, while its state says it has yet to.
+    private let command: String?
 
     /// Each view that attaches the client begins a lifetime on the main actor, and only the newest view's show and
     /// hide count. So a view SwiftUI removes as another takes the client, as when a tab moves to another window,
@@ -230,7 +230,10 @@ package actor ClientActor {
         // A connection can report an event while an action runs, which the state hears once it's done with this one.
         guard queue.count == 1 else { return [] }
         while let (event, bytes, input) = queue.first {
-            state.handle(event) { perform($0, bytes: bytes, input: input) }
+            // The state decides before any action runs, so an action can read what it decided.
+            var actions: [ClientState.Action] = []
+            state.handle(event) { actions.append($0) }
+            for action in actions { perform(action, bytes: bytes, input: input) }
             queue.removeFirst()
         }
         wake()
@@ -294,7 +297,7 @@ package actor ClientActor {
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(connection.write(.reply(reply), in: self)) }
             emit(replay == nil ? .output : .replay)
-            if command != nil, terminal.showsPrompt { handle(.prompted) }
+            if state.command, terminal.showsPrompt { handle(.prompted) }
             readAddressesSoon()
         case .resizeTerminal(let size):
             terminal.resize(to: size)
@@ -312,9 +315,7 @@ package actor ClientActor {
                 await self?.expire(timer: timer)
             }
         case .typeCommand:
-            guard let command else { return }
-            write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter))))
-            self.command = nil
+            if let command { write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter)))) }
         case .status(let next, let full):
             switch next {
             case .resuming: emit(.ready(resumed: true))

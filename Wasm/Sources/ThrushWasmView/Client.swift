@@ -15,6 +15,10 @@ func newClient(command: Bool, paces: Bool) -> UnsafeMutablePointer<ClientState> 
 @_expose(wasm, "client_dispose")
 func disposeClient(handle: UnsafeMutablePointer<ClientState>) { handle.deinitialize(count: 1).deallocate() }
 
+/// Returns whether the client still has a command to type at its shell's first prompt.
+@_expose(wasm, "client_command")
+func hasCommand(handle: UnsafeMutablePointer<ClientState>) -> Bool { handle.pointee.command }
+
 /// Hands the client `event`. The driver collects its actions before performing them.
 ///
 /// | Event | x | y | z |

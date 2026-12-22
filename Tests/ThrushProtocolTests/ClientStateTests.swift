@@ -303,10 +303,12 @@ struct ClientStateTests {
         #expect(client(.prompted) == [])
         _ = client(.expire(timer: client.timer))
         _ = client(.ready(attachment: 3, resumed: true))
+        #expect(client.state.command)
         #expect(client(.binary(attachment: 3)) == [.write(replayAt: size(80, 24)), .report, .status(.connected),
                                                    .schedule(timer: client.timer, milliseconds: 2_000)])
         #expect(client(.prompted) == [.typeCommand])
         #expect(client(.prompted) == [])
+        #expect(!client.state.command)
         _ = client(.hide)
         _ = client(.show(reclaim: false))
         _ = client(.ready(attachment: 5, resumed: true))
@@ -343,6 +345,7 @@ struct ClientStateTests {
         var resumed = Client(state: ClientState(command: true))
         _ = resumed(.show(reclaim: false))
         _ = resumed(.ready(attachment: 1, resumed: true))
+        #expect(!resumed.state.command)
         #expect(resumed(.binary(attachment: 1)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
 
         var replaced = Client(state: ClientState(command: true))
@@ -352,5 +355,6 @@ struct ClientStateTests {
         _ = replaced(.expire(timer: replaced.timer))
         #expect(replaced(.ready(attachment: 3, resumed: false)) == [.startNewShell(size(80, 24)), .report, .status(.connected)])
         #expect(replaced(.prompted) == [])
+        #expect(!replaced.state.command)
     }
 }

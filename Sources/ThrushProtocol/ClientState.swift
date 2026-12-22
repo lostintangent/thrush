@@ -53,7 +53,7 @@ package struct ClientState: Sendable {
         /// The app ends the shell. `canReattach` says whether the shell outlives its socket, so ending it while no
         /// socket is open takes a new one to send exit on.
         case close(canReattach: Bool)
-        /// The terminal shows its shell's prompt, which only a client with a command to type there needs to hear.
+        /// The terminal shows its shell's prompt. The driver says so only while the client has a `command` to type.
         case prompted
         /// The timer `timer` ended, while the app's PTY's program `willDraw` for its grid if it hasn't, as a shell at a
         /// prompt it draws again whole will, which the terminal knows.
@@ -125,7 +125,7 @@ package struct ClientState: Sendable {
     private var retryDelay = 250
     /// Whether the client has a command to type at the first prompt of the shell it starts. It types it once, and
     /// never into a shell it resumes without having started or one that replaces it. Keys typed before it follow it.
-    private var command: Bool
+    package private(set) var command: Bool
 
     /// Whether the client holds a socket, open or opening.
     private var socket: Bool { status == .connecting || status == .resuming || status == .connected || status == .closing }

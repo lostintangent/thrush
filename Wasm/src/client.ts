@@ -238,8 +238,6 @@ export class Driver {
     #attachment = 0;
     /** The terminal's end of the PTY, which the program writes to. */
     #program: { columns: number; rows: number } | undefined;
-    /** What the client types at the first prompt of the shell it starts, until it has. */
-    #command: string | undefined;
     /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
     #heard: [string, string, number] = ["", "", 0];
 
@@ -266,7 +264,6 @@ export class Driver {
         if (historyLimit !== undefined) checkHistoryLimit(historyLimit);
         this.#historyLimit = pty ? historyLimit : undefined;
         this.#options = options;
-        this.#command = options.command;
         this.#handles = { state: core.client_new(options.command === undefined ? 0 : 1, pty ? 1 : 0), terminal: -1 };
         clients.register(this, this.#handles);
     }
@@ -385,8 +382,7 @@ export class Driver {
                 // typeCommand, encoded as typing it and pressing Return are under the program's modes
                 const terminal = this.#handles.terminal;
                 if (terminal < 0) break;
-                const command = encoder.encode(this.#command);
-                this.#command = undefined;
+                const command = encoder.encode(this.#options.command);
                 input(core, command);
                 this.#send(answer(core.thrush_text(terminal, command.length, 0)));
                 this.#send(answer(core.thrush_key(terminal, 9, 0)));
@@ -443,7 +439,9 @@ export class Driver {
         }
         const copied = core.thrush_copied(terminal);
         if (copied) copy(outputText(core, copied));
-        if (this.#command !== undefined && core.thrush_shows_prompt(terminal)) this.#handle(Event.prompted);
+        if (core.client_command(this.#handles.state) && core.thrush_shows_prompt(terminal)) {
+            this.#handle(Event.prompted);
+        }
         return replies;
     }
 

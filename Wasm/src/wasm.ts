@@ -25,6 +25,7 @@ export interface ViewExports extends Exports {
     client_new(command: number, paces: number): number;
     client_dispose(handle: number): void;
     client_handle(handle: number, event: number, x: number, y: number, z: number): void;
+    client_command(handle: number): number;
     thrush_layout(
         handle: number,
         width: number,
