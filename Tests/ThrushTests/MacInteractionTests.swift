@@ -11,9 +11,9 @@ private struct MacInputFixture {
     let window: NSWindow
     let input: MacTerminalInput
 
-    init() throws {
+    init(uncovered: Bool = false) throws {
         view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
-        window = testWindow(view.bounds)
+        window = testWindow(view.bounds, uncovered: uncovered)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
@@ -33,10 +33,14 @@ private struct MacInputFixture {
     func mouse(_ type: NSEvent.EventType, row: Int, column: Int, clicks: Int = 1,
                flags: NSEvent.ModifierFlags = []) throws {
         let cell = view.cellRect(.init(row: row, column: column))
-        let position = input.convert(CGPoint(x: cell.midX, y: cell.midY), to: nil)
-        let event = try #require(NSEvent.mouseEvent(with: type, location: position, modifierFlags: flags, timestamp: 0,
-                                                   windowNumber: window.windowNumber, context: nil,
-                                                   eventNumber: 0, clickCount: clicks, pressure: 1))
+        try mouse(type, at: CGPoint(x: cell.midX, y: cell.midY), clicks: clicks, flags: flags)
+    }
+
+    func mouse(_ type: NSEvent.EventType, at point: CGPoint, clicks: Int = 1,
+               flags: NSEvent.ModifierFlags = []) throws {
+        let event = try #require(NSEvent.mouseEvent(with: type, location: input.convert(point, to: nil),
+                                                   modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                                                   context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
         switch type {
         case .leftMouseDown: input.mouseDown(with: event)
         case .leftMouseDragged: input.mouseDragged(with: event)
@@ -340,33 +344,21 @@ private struct FocusedTerminal: View {
 /// A drag held above the rows scrolls history at each refresh, selecting the lines that move under the pointer, until
 /// the oldest line shows.
 @Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
-    let window = testWindow(CGRect(x: 0, y: 0, width: 320, height: 180), uncovered: true)
-    let view = TerminalMetalView(frame: window.contentLayoutRect)
-    window.contentView = view
-    window.orderFront(nil)
-    defer { window.close() }
-    fit(view, rows: 4)
-    let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
+    let host = try MacInputFixture(uncovered: true)
+    host.window.orderFront(nil)
+    defer { host.window.close() }
+    fit(host.view, rows: 4)
     var terminal = Terminal(columns: 20, rows: 4)
     _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
-    view.display(terminal)
-    func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws {
-        let event = try #require(NSEvent.mouseEvent(with: type, location: input.convert(point, to: nil),
-                                                   modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                                                   context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        switch type {
-        case .leftMouseDown: input.mouseDown(with: event)
-        case .leftMouseDragged: input.mouseDragged(with: event)
-        default: input.mouseUp(with: event)
-        }
-    }
-    let cell = view.cellRect(.init(row: view.viewport.top + 2, column: 1))
-    try mouse(.leftMouseDown, at: CGPoint(x: cell.midX, y: cell.midY))
-    try mouse(.leftMouseDragged, at: CGPoint(x: cell.minX, y: -cell.height))
-    try await waitFor("history scrolling to its oldest line under the held drag") { view.viewport.position == 0 }
-    try mouse(.leftMouseUp, at: CGPoint(x: cell.minX, y: -cell.height))
-    #expect(view.selectedText?.hasPrefix("ine 1\nLine 2\n") == true)
-    #expect(view.selectedText?.hasSuffix("\nLine 38\nLi") == true)
+    host.view.display(terminal)
+    let cell = host.view.cellRect(.init(row: host.view.viewport.top + 2, column: 1))
+    let above = CGPoint(x: cell.minX, y: -cell.height)
+    try host.mouse(.leftMouseDown, at: CGPoint(x: cell.midX, y: cell.midY))
+    try host.mouse(.leftMouseDragged, at: above)
+    try await waitFor("history scrolling to its oldest line under the held drag") { host.view.viewport.position == 0 }
+    try host.mouse(.leftMouseUp, at: above)
+    #expect(host.view.selectedText?.hasPrefix("ine 1\nLine 2\n") == true)
+    #expect(host.view.selectedText?.hasSuffix("\nLine 38\nLi") == true)
 }
 
 @Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
