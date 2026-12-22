@@ -100,7 +100,7 @@ for path in CommandLine.arguments.dropFirst() {
         frame = draw(terminal)
     }
     // Scrolls up through history to its top in steps that land between rows, then goes back to the latest.
-    let latest = Int(frame[9])
+    let latest = Int(frame[7])
     let step = latest / 8 + 3
     var target = latest
     while target > 0 {

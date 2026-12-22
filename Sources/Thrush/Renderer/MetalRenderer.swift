@@ -73,7 +73,7 @@ final class MetalRenderer {
     /// blank frame, and returns its command buffer and how many glyphs it uploads. It returns nil when the atlas can't
     /// hold the frame's new glyphs and starts over, and the renderer with it, so the view asks for the frame again.
     /// `keys` names each glyph number the frame gives, and they draw in `fontFamily`, which `metrics` measured.
-    /// Blinking ink takes the frame's opacity and the cursor has its own draw, so neither blink builds a row again.
+    /// Blinking ink takes the frame's opacity and the cursor is an overlay, so neither blink builds a row again.
     func encode(_ frame: Viewport.Frame?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics, fontFamily: String?,
                 pass: MTLRenderPassDescriptor) throws -> (buffer: any MTLCommandBuffer, glyphUploads: Int)? {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
@@ -84,7 +84,6 @@ final class MetalRenderer {
         guard let atlas else { throw RendererFailure.allocation }
         let initialUploads = atlas.uploadCount
         var visible: [(row: Row, top: Float)] = [], overlays: [(row: Row, overlay: Viewport.Frame.Overlay)] = []
-        var cursor: Row?
         if let frame {
             if !frame.glyphs.isEmpty {
                 // The page grows only when an empty one can't hold a frame's glyphs.
@@ -104,8 +103,8 @@ final class MetalRenderer {
                 visible.append((kept, row.top))
             }
             rows = next
-            cursor = try frame.cursor.map { try upload($0.quads, forOneFrame: true) }
-            overlays = try frame.overlays.map { (try upload($0.quads, forOneFrame: true), $0) }
+            overlays = try (frame.overlays + [frame.cursor].compactMap(\.self))
+                .map { (try upload($0.quads, forOneFrame: true), $0) }
         } else {
             rows.removeAll()
         }
@@ -153,7 +152,7 @@ final class MetalRenderer {
                 encoder.setFragmentTexture(atlas.page, index: 0)
             }
         }
-        // Rows and the cursor draw as they are, and each overlay at its own scale and opacity.
+        // Rows draw as they are, and each overlay at its own scale and opacity.
         encoder.setVertexValue(SIMD4<Float>(1, 0, 0, 1), index: 4)
         if let frame { clip(to: frame.clip) }
         for (row, top) in visible { draw(row, top: top) }
@@ -161,11 +160,6 @@ final class MetalRenderer {
             encoder.setVertexValue(SIMD4(overlay.scale, overlay.center.x, overlay.center.y, overlay.opacity), index: 4)
             clip(to: overlay.clip)
             draw(row, top: overlay.top)
-        }
-        if let frame, let cursor, let top = frame.cursor?.top {
-            encoder.setVertexValue(SIMD4<Float>(1, 0, 0, 1), index: 4)
-            clip(to: frame.clip)
-            draw(cursor, top: top)
         }
         encoder.endEncoding()
         // The renderer keeps everything this frame listed, so the next one can list only what changes.

@@ -284,7 +284,7 @@ package struct RowBuilder {
             case .underline:
                 quads.fill(x: left, y: height - thickness, width: right - left, height: thickness, paint: paint)
             }
-            frame.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
+            frame.cursor = Viewport.Frame.Overlay(top: metrics.y(cursorRow) - Float(part), quads: quads.list, clip: frame.clip)
         }
         frame.glyphs = firstGlyph..<UInt32(keys.count)
         fades = frame.blinks && !reducesMotion

@@ -166,7 +166,7 @@ for (const capture of captures) {
         frame = draw(terminal);
     });
     at = `${capture.path} scrolling its history`;
-    const latest = frame[9];
+    const latest = frame[7];
     const step = Math.floor(latest / 8) + 3;
     for (let target = latest; target > 0;) {
         target = Math.max(0, target - step);

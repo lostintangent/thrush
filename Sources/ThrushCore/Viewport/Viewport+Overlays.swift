@@ -213,7 +213,7 @@ extension Viewport {
                 let run = start..<end
                 let covered = cursor.flatMap { $0.row == text.row && run.contains($0.column) ? $0.column : nil }
                 if covered != nil, let block = frame.cursor {
-                    overlay(block.quads, top: block.top, opacity: 1)
+                    frame.overlays.append(block)
                     frame.cursor = nil
                 }
                 overlay(rows.quads(of: text.cells, in: run, count: count, cursor: covered).list, top: y(text.row),

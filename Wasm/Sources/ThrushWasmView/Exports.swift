@@ -672,16 +672,15 @@ private final class View {
     /// Leaves the frame at the viewport's position in the output buffer, packed into words for JavaScript, and returns
     /// their count. Floats are their bit patterns, and text is UTF-8, padded with zeros to a whole word.
     ///
-    /// It starts with 18 words: 1 when the color table follows or else 0, then the clip's top and bottom, the
-    /// first new glyph number and how many there are, how many rows follow, the cursor's top as a float and its
-    /// quad count, the position, the latest, the opacity blinking text draws at, and the left and top of the
-    /// cursor's cell, all three as floats. The cell's are NaN while its row isn't shown, and it's there whether or
-    /// not the cursor draws. Then come the left and top of the cell the spinner covers while the client waits, as
-    /// floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how many matches find has and
-    /// the current match's number, counting from the newest at 1, or 0 when none is current.
+    /// It starts with 16 words: 1 when the color table follows or else 0, then the clip's top and bottom, the first new
+    /// glyph number and how many there are, how many rows follow, the position, the latest, the opacity blinking text
+    /// draws at, and the left and top of the cursor's cell, all three as floats. The cell's are NaN while its row isn't
+    /// shown, and it's there whether or not the cursor draws. Then come the left and top of the cell the spinner covers
+    /// while the client waits, as floats, and its ink as `0xrrggbb`, as `Viewport.spinner` gives them, and last how
+    /// many matches find has and the current match's number, counting from the newest at 1, or 0 when none is current.
     /// Then come the color table's 267 `0xrrggbb` words and the opacity the background draws at as a float, each row's
-    /// id, top as a float, quad count and quads, the cursor's quads, the overlays' count and each overlay's top as a
-    /// float, quad count, scale, center's x and y and opacity as floats, its clip's top and bottom, and quads, then the
+    /// id, top as a float, quad count and quads, the count of overlays, the cursor last, and each one's top as a float,
+    /// quad count, scale, center's x and y and opacity as floats, its clip's top and bottom, and quads, then the
     /// images' count and each image's id, version as its low word and its high word, rectangle in its box as x, y,
     /// width and height, texture's width and height, 1 when it's the alternate buffer's or else 0, its PNG's byte
     /// count, which is 0 when the frame doesn't carry it, and its bytes, and last each new glyph's key. A quad is
@@ -711,8 +710,6 @@ private final class View {
         output.put(frame.glyphs.lowerBound)
         output.put(frame.glyphs.count)
         output.put(frame.rows.count)
-        output.put(frame.cursor?.top ?? 0)
-        output.put(frame.cursor?.quads.count ?? 0)
         output.put(viewport.position)
         output.put(viewport.latest)
         output.put(frame.blinkOpacity)
@@ -738,9 +735,7 @@ private final class View {
                 output.put(UInt32.max)
             }
         }
-        output.put(frame.cursor?.quads ?? [])
-        output.put(frame.overlays.count)
-        for overlay in frame.overlays {
+        @inline(never) func put(_ overlay: Viewport.Frame.Overlay) {
             output.put(overlay.top)
             output.put(overlay.quads.count)
             output.put(overlay.scale)
@@ -751,6 +746,9 @@ private final class View {
             output.put(overlay.clip.upperBound)
             output.put(overlay.quads)
         }
+        output.put(frame.overlays.count + (frame.cursor == nil ? 0 : 1))
+        for overlay in frame.overlays { put(overlay) }
+        if let cursor = frame.cursor { put(cursor) }
         output.put(frame.images.count)
         for image in frame.images {
             let png = image.png ?? []

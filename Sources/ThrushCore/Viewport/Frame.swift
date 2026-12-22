@@ -11,7 +11,7 @@ extension Viewport {
             package let quads: [Quad]?
         }
 
-        /// Quads that draw for a moment over the rows and under the cursor, such as a copy's glow or find's pop.
+        /// Quads that draw over the rows and are new in every frame, such as the cursor, a copy's glow or find's pop.
         /// They draw from `top` at `opacity`, grown by `scale` about `center` on the canvas, within the pixel rows of
         /// `clip`. A pop's clip reaches past the frame's into the padding by as far as it grows.
         package struct Overlay {
@@ -58,10 +58,9 @@ extension Viewport {
 
         /// The rows that draw anything, top to bottom.
         package var rows: [Row] = []
-        /// The cursor's quads and its row's top, while it shows. They draw on their own, so a moving or blinking
-        /// cursor builds no row.
-        package var cursor: (top: Float, quads: [Quad])?
-        /// The overlays an animation draws, which are new quads in every frame.
+        /// The cursor, while it shows. It draws last and on its own, so a moving or blinking cursor builds no row.
+        package var cursor: Overlay?
+        /// The overlays an animation draws, under the cursor.
         package var overlays: [Overlay] = []
         /// Every image the terminal keeps, shown or not, so a renderer decodes each as it arrives, keeps its texture
         /// while it scrolls away or something covers it, and drops the ones a frame no longer lists.

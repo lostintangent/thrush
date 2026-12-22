@@ -332,17 +332,15 @@ export class Renderer {
         const frame = words(core, count);
         const floats = new Float32Array(frame.buffer, frame.byteOffset, count);
         const [hasColors, clipTop, clipBottom, firstGlyph, glyphCount, rowCount] = frame;
-        const cursorTop = floats[6]!,
-            cursorCount = frame[7]!,
-            place = {
-                position: frame[8]!,
-                latest: frame[9]!,
-                cursor: { x: floats[11]!, y: floats[12]! },
-                spinner: { x: floats[13]!, y: floats[14]!, ink: frame[15]! },
-                matches: [frame[16]!, frame[17]!] as [number, number],
+        const place = {
+                position: frame[6]!,
+                latest: frame[7]!,
+                cursor: { x: floats[9]!, y: floats[10]! },
+                spinner: { x: floats[11]!, y: floats[12]!, ink: frame[13]! },
+                matches: [frame[14]!, frame[15]!] as [number, number],
             },
-            opacity = floats[10]!;
-        let at = 18;
+            opacity = floats[8]!;
+        let at = 16;
         if (hasColors) {
             // Each color is a word, `0xrrggbb`, whose bytes the texture reads as blue, green and red.
             const table = new Uint8Array(frame.buffer, frame.byteOffset + at * 4, colors * 4);
@@ -372,9 +370,7 @@ export class Renderer {
         }
         gpu.spares.push(...gpu.rows.values());
         gpu.rows = next;
-        if (cursorCount) upload(gl, gpu.cursor, frame, at, cursorCount);
-        at += cursorCount * quadWords;
-        // Each overlay's top, scale, center, opacity and clip, and its quads.
+        // Each overlay's top, scale, center, opacity and clip, and its quads. The cursor is the last.
         const overlays: { row: Row; top: number; placed: [number, number, number, number]; clip: [number, number] }[] =
             [];
         for (let index = 0, count = frame[at++]!; index < count; index++) {
@@ -487,7 +483,7 @@ export class Renderer {
                 gl.bindTexture(gl.TEXTURE_2D, atlas!.page);
             }
         };
-        // Rows and the cursor draw as they are, and each overlay at its own scale and opacity.
+        // Rows draw as they are, and each overlay at its own scale and opacity.
         gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
         for (const [row, top] of visible) if (row.count) drawRow(row, top);
         for (const overlay of overlays) {
@@ -495,11 +491,6 @@ export class Renderer {
             clip(...overlay.clip);
             if (overlay.row.count) drawRow(overlay.row, overlay.top);
         }
-        if (overlays.length) {
-            gl.uniform4f(context.uniforms.overlay, 1, 0, 0, 1);
-            clip(clipTop!, clipBottom!);
-        }
-        if (cursorCount) drawRow(gpu.cursor, cursorTop);
         // The frame replaces the last one rather than drawing over it, and resizing the canvas resets how it draws.
         this.#output.globalCompositeOperation = "copy";
         this.#output.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
@@ -523,7 +514,7 @@ export class Renderer {
         const gpu = this.#gpu;
         if (!gpu) return;
         const gl = context!.gl;
-        for (const row of [gpu.cursor, ...gpu.overlays, ...gpu.rows.values(), ...gpu.spares]) {
+        for (const row of [...gpu.overlays, ...gpu.rows.values(), ...gpu.spares]) {
             gl.deleteVertexArray(row.vertices);
             gl.deleteBuffer(row.buffer);
         }
@@ -603,12 +594,11 @@ function setUp(canvas = new OffscreenCanvas(1, 1)) {
     };
 }
 
-/** Sets up what one view draws with in the context: its palette, tile table, cursor's row and the rows it keeps. */
+/** Sets up what one view draws with in the context: its palette, tile table and the rows it keeps. */
 function objects(gl: WebGL2RenderingContext) {
     return {
         palette: texture(gl, gl.RGBA8, colors, 1),
         tiles: tileTable(gl),
-        cursor: makeRow(gl),
         /** The overlays' quads, kept to draw the next overlays with. */
         overlays: [] as Row[],
         rows: new Map<number, Row>(),
