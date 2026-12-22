@@ -1384,7 +1384,8 @@ private extension Viewport {
     @discardableResult
     mutating func jump(older: Bool, barHeight: Int = 0) -> Bool {
         guard let target = landOnCommand(older: older, barHeight: barHeight) else { return false }
-        scroll(by: target - position)
+        scroll(to: target)
+        land()
         return true
     }
 }
@@ -1683,15 +1684,46 @@ private func commandLine() -> Terminal {
     // The strip covers the canvas's top 15 px, so a prompt lands at 15 px, below it.
     #expect(viewport.landOnCommand(older: true, barHeight: 15) == 45 && viewport.landedCommand?.prompt == 6)
     // A press during the scroll goes on from where it was headed, while the view is still at the latest.
-    #expect(viewport.landOnCommand(older: true, from: 45, barHeight: 15) == 25 && viewport.landedCommand?.prompt == 4)
-    #expect(viewport.landOnCommand(older: false, from: 25, barHeight: 15) == 45 && viewport.landedCommand?.prompt == 6)
+    #expect(viewport.landOnCommand(older: true, barHeight: 15) == 25 && viewport.landedCommand?.prompt == 4)
+    #expect(viewport.landOnCommand(older: false, barHeight: 15) == 45 && viewport.landedCommand?.prompt == 6)
     #expect(viewport.isAtLatest)
     // The waiting prompt is the last command, and it lands on the latest.
-    #expect(viewport.landOnCommand(older: false, from: 45, barHeight: 15) == 100 && viewport.landedCommand?.prompt == 13)
-    #expect(viewport.landOnCommand(older: false, from: 100, barHeight: 15) == nil)
+    #expect(viewport.landOnCommand(older: false, barHeight: 15) == 100 && viewport.landedCommand?.prompt == 13)
+    #expect(viewport.landOnCommand(older: false, barHeight: 15) == nil)
     // A scroll that rests a pixel from where a jump sent it, as a browser's whole CSS pixels leave it, is still there.
-    #expect(viewport.landOnCommand(older: false, from: 44, barHeight: 15) == 100)
-    #expect(viewport.landOnCommand(older: true, from: 46, barHeight: 15) == 25)
+    for (position, older, target) in [(44, false, 100), (46, true, 25)] {
+        viewport.beginScroll()
+        viewport.scroll(to: position)
+        viewport.land()
+        #expect(viewport.position == position && viewport.landOnCommand(older: older, barHeight: 15) == target)
+    }
+}
+
+@Test func aScrollHeadedForTheLatestLandsThereWhileOutputArrivesUnlessItStopsShort() {
+    // History is full, so each new row drops the oldest and the latest stays 10 rows down.
+    var terminal = Terminal(size: .init(columns: 20, rows: 4), historyLimit: 10)
+    _ = terminal.write((0..<20).map { "row \($0)" }.joined(separator: "\r\n").utf8)
+    var viewport = mac(terminal)
+    viewport.scroll(by: -60)
+    #expect(viewport.head(for: 96) == 100 && viewport.head(for: 94) == 94 && viewport.head(for: 100) == 100)
+    viewport.scroll(to: 80)
+    _ = terminal.write("\r\nrow 20\r\nrow 21".utf8)
+    viewport.display(terminal.snapshot())
+    // The rows it was headed for moved up two, where a glide that was already on its way stops.
+    #expect(viewport.position == 60)
+    viewport.scroll(to: 80)
+    viewport.land()
+    #expect(viewport.position == 100 && !viewport.isScrolling)
+
+    // One that a touch stops short ends where it is, and so does one a person takes over.
+    for takesOver in [false, true] {
+        viewport.scroll(by: -60)
+        _ = viewport.head(for: 100)
+        if takesOver { viewport.beginScroll() }
+        viewport.scroll(to: takesOver ? 94 : 70)
+        viewport.land()
+        #expect(viewport.position == (takesOver ? 94 : 70) && !viewport.isScrolling)
+    }
 }
 
 @Test func selectOutputTakesTheCommandAtTheTopOrTheLastFinishedAtTheLatest() {

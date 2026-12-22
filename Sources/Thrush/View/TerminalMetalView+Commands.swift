@@ -8,12 +8,12 @@ import ThrushCore
 // ⌘↑ and ⌘↓ jump between the commands a shell marks, and Select Output selects one's output. Beside a finished command,
 // a pointer shows its bar, which a click on selects its output.
 extension TerminalMetalView {
-    /// Where ⌘↑ goes, or ⌘↓ unless `older`, from where a scroll in progress is headed, `from`, below the canvas's top
-    /// `barHeight` points, as ``Viewport/landOnCommand(older:from:barHeight:)`` finds it. The command it lands on
-    /// shows its bar from the next frame. Returns the position to scroll to, or nil when there's nowhere to go.
-    func landOnCommand(older: Bool, from: Int? = nil, barHeight: CGFloat = 0) -> Int? {
+    /// Where ⌘↑ goes, or ⌘↓ unless `older`, below the canvas's top `barHeight` points, as
+    /// ``Viewport/landOnCommand(older:barHeight:)`` finds it. The command it lands on shows its bar from the next
+    /// frame. Returns the position to scroll to, or nil when there's nowhere to go.
+    func landOnCommand(older: Bool, barHeight: CGFloat = 0) -> Int? {
         let barHeight = pixels(barHeight)
-        let target = updateViewport { $0.landOnCommand(older: older, from: from, barHeight: barHeight) }
+        let target = updateViewport { $0.landOnCommand(older: older, barHeight: barHeight) }
         if target != nil { invalidateFrame() }
         return target
     }

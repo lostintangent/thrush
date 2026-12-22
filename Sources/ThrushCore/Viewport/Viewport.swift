@@ -50,7 +50,10 @@ package struct Viewport {
     /// that centers the frame on the held grid keeps it in place. They only grow while the hold lasts.
     package private(set) var rowsAround = 0
     /// What the reader's scroll in progress moves, which it picks when it begins.
-    private var scrolling: Scroll?
+    private var scrolling: Scroll? { didSet { if scrolling == nil { heading = nil } } }
+    /// Where the scroll in progress is headed while its host carries it, as an animation does, and whether that was the
+    /// latest. It's nil while a person moves the scroll.
+    package private(set) var heading: (position: Int, isLatest: Bool)?
     /// A scroll moves the position through history. One that begins on the screen while the program takes scrolling
     /// goes to the program, or toward the latest it already shows, where it has nowhere to go and stays.
     private enum Scroll { case history, program, nothing }
@@ -257,6 +260,8 @@ package struct Viewport {
                 selection = min(shifted.head.row, shifted.anchor.row) >= 0 ? shifted : nil
             }
             if discarded > 0 {
+                let dropped = discarded * rowHeight
+                heading?.position -= dropped
                 shiftPress(by: -discarded)
                 shiftOverlays(by: -discarded)
             }
@@ -339,6 +344,7 @@ package struct Viewport {
     /// Begins a reader's scroll, or joins the one in progress. A gesture offers its first travel to the program
     /// unless the reader holds Shift. The viewport decides whether the program takes it.
     package mutating func beginScroll(offering distance: Int? = nil) {
+        heading = nil
         guard scrolling == nil else { return }
         scrolling = .history
         guard let distance, programTakesScrolling, isOnScreen else { return }
@@ -380,8 +386,24 @@ package struct Viewport {
         return rows
     }
 
+    /// Sends the scroll in progress, or a new one, to `target`, or to the latest from within half a row of it. Returns
+    /// the position its host carries it to, and then ``land()`` ends it.
+    package mutating func head(for target: Int) -> Int {
+        beginScroll()
+        let target = resting(at: target)
+        heading = (target, target == latest)
+        return target
+    }
+
+    /// Ends a scroll its host carried. One that was headed for the latest and got within half a row of where that was
+    /// ends at the latest, so output that arrived on the way is in view. Any other ends where it stopped.
+    package mutating func land() {
+        guard let heading, heading.isLatest, position >= heading.position - rowHeight / 2 else { return endScroll() }
+        scrollToLatest()
+    }
+
     /// Where a scroll that stops at `target` settles: within half a row of the latest, there.
-    package func resting(at target: Int) -> Int {
+    func resting(at target: Int) -> Int {
         if let scrolling, scrolling != .history { return latest }
         let target = clamp(target)
         return abs(target - latest) <= rowHeight / 2 ? latest : target

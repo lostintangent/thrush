@@ -74,10 +74,10 @@ export interface ViewExports extends Exports {
     thrush_stop_blinking(handle: number): void;
     thrush_forget_view(handle: number): void;
     thrush_scroll_to(handle: number, position: number): void;
-    thrush_resting(handle: number): number;
+    thrush_rest(handle: number): number;
     thrush_end_scroll(handle: number): void;
     thrush_scroll_to_latest(handle: number): void;
-    thrush_land_on_command(handle: number, older: number, from: number): number;
+    thrush_land_on_command(handle: number, older: number): number;
     thrush_key(handle: number, key: number, modifiers: number): number;
     thrush_character_key(handle: number, scalar: number, shifted: number, modifiers: number): number;
     thrush_line_key(handle: number, end: number, shift: number): number;

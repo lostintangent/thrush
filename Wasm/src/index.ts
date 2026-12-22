@@ -262,10 +262,6 @@ export class TerminalView {
     #advance = 0;
     /** The scroller's offset as the view last left it or took it, so a scroll event that reports it moved nothing. */
     #top = 0;
-    /** Whether the scroller is carrying a scroll that stopped near the latest the rest of the way. */
-    #resting = false;
-    /** Where the scroller carries a jump between commands, in device pixels, or -1. */
-    #landing = -1;
     /** The page's accent color when a jump last landed, as 0xRRGGBB, or -1 for the theme's blue. */
     #accent = -1;
     #focused = false;
@@ -474,15 +470,6 @@ export class TerminalView {
         scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
         scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
         scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
-        // A person who scrolls while the scroller carries a scroll to the latest or a jump takes it over, as a wheel does.
-        scroller.addEventListener(
-            "pointerdown",
-            () => {
-                this.#resting = false;
-                this.#landing = -1;
-            },
-            { passive: true, signal },
-        );
         textarea.addEventListener("keydown", (event) => this.#key(event), { signal });
         textarea.addEventListener(
             "compositionstart",
@@ -847,7 +834,6 @@ export class TerminalView {
         const bytes = encoder.encode(query);
         input(core, bytes);
         // A find can scroll, which a touch's glide would carry away from the match.
-        this.#resting = false;
         this.#stopGlide();
         core.thrush_find(this.#handle, bytes.length, flags | (options?.matchCase ? 1 : 0));
         this.#finding = true;
@@ -985,8 +971,6 @@ export class TerminalView {
 
     /** A wheel that begins on the screen while the program takes scrolling turns into input until the scroll ends. */
     #wheel(event: WheelEvent) {
-        this.#resting = false;
-        this.#landing = -1;
         // A trackpad's pinch comes as a wheel with Control, and zooms the page.
         if (event.ctrlKey) return;
         const { deltaY, deltaMode } = event,
@@ -1073,33 +1057,28 @@ export class TerminalView {
      * that arrived meanwhile is in view.
      */
     #scrollEnded() {
-        const distance = this.#resting ? 0 : core.thrush_resting(this.#handle) / this.#pixels.scale;
+        const distance = core.thrush_rest(this.#handle) / this.#pixels.scale;
         if (Math.abs(distance) >= 1 && !reducedMotion.matches) {
-            this.#resting = true;
             return this.#scroller.scrollBy({ top: distance, behavior: "smooth" });
         }
-        if (this.#resting) core.thrush_scroll_to_latest(this.#handle);
-        else core.thrush_end_scroll(this.#handle);
-        this.#resting = false;
-        this.#landing = -1;
+        core.thrush_end_scroll(this.#handle);
         this.#requestFrame();
     }
 
     /**
      * ⌘↑ scrolls to the nearest command above the top row, or ⌘↓ unless `older` to the nearest below it, or past the
-     * last to the latest, from where a jump in flight is headed. Its bar shows in the page's `accent-color`.
+     * last to the latest. Its bar shows in the page's `accent-color`.
      */
     #landOnCommand(older: boolean) {
-        const latest = this.#place.latest,
-            target = core.thrush_land_on_command(this.#handle, older ? 1 : 0, this.#resting ? latest : this.#landing);
+        const target = core.thrush_land_on_command(this.#handle, older ? 1 : 0);
         if (target < 0) return;
         const accent = getComputedStyle(this.#element).accentColor;
         this.#accent = accent === "auto" ? -1 : rgb(accent);
         this.#stopGlide();
-        this.#resting = target === latest;
-        this.#landing = target;
-        const behavior = reducedMotion.matches ? "instant" : "smooth";
-        this.#scroller.scrollTo({ top: target / this.#pixels.scale, behavior });
+        const top = target / this.#pixels.scale;
+        // A scroller that's there already tells of no scroll's end.
+        if (Math.abs(this.#scroller.scrollTop - top) < 1) return this.#scrollEnded();
+        this.#scroller.scrollTo({ top, behavior: reducedMotion.matches ? "instant" : "smooth" });
         this.#requestFrame();
     }
 
@@ -1212,12 +1191,8 @@ export class TerminalView {
         const count = encode();
         if (!count) return false;
         this.#arm(0);
-        if (count < 0) {
-            this.#resting = false;
-            this.#requestFrame();
-        } else {
-            this.#typed(count, encode);
-        }
+        if (count < 0) this.#requestFrame();
+        else this.#typed(count, encode);
         return true;
     }
 
@@ -1270,7 +1245,6 @@ export class TerminalView {
 
     /** Takes the view to the latest after input, and shows a blinking cursor again. */
     #followInput() {
-        this.#resting = false;
         this.#stopGlide();
         this.#follow(this.#place.latest);
         if (core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000)) this.#requestFrame();

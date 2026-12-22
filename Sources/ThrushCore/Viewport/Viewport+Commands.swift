@@ -37,25 +37,25 @@ extension Viewport {
 
     /// Where ⌘↑ goes, or ⌘↓ unless `older`: the position that puts the prompt of the nearest command above the view's
     /// top, or below it, at the top below the canvas's top `barHeight` pixels, as far as the content goes. The view's
-    /// top is where a scroll in progress is headed, `from`, or else the position, and a prompt within half a row of it
-    /// counts as at the top, since a browser can rest a scroll a pixel from where it was sent. The command it lands on
-    /// shows its bar from the next frame. Past the last command, a terminal whose shell marks its commands goes to the
-    /// latest. It's nil when there's nowhere to go. The view scrolls there as Latest does.
-    package mutating func landOnCommand(older: Bool, from: Int? = nil, barHeight: Int = 0) -> Int? {
+    /// top is where the scroll in progress is headed, or else the position, and a prompt within half a row of it counts
+    /// as at the top, since a browser can rest a scroll a pixel from where it was sent. The command it lands on shows
+    /// its bar from the next frame. Past the last command, a terminal whose shell marks its commands goes to the latest.
+    /// It's nil when there's nowhere to go, and otherwise the scroll heads there, as ``head(for:)`` says.
+    package mutating func landOnCommand(older: Bool, barHeight: Int = 0) -> Int? {
         guard let box, !box.terminal.isAlternate, let band = shownBand(barHeight: barHeight) else { return nil }
-        let start = from ?? position, covered = band.top - position, height = rowHeight
+        let start = heading.map { $0.isLatest ? latest : $0.position } ?? position
+        let covered = band.top - position, height = rowHeight
         let row = (start + covered + height / 2) / height + (older ? -1 : 1)
         guard let command = box.terminal.command(from: row, older: older) else {
-            let latest = latest
             guard !older, abs(start - latest) > height / 2, box.terminal.command(from: row - 1, older: true) != nil
             else { return nil }
             landedCommand = nil
-            return latest
+            return head(for: latest)
         }
         let target = resting(at: command * height - covered)
         guard target != start else { return nil }
         landedCommand = LandedCommand(prompt: command)
-        return target
+        return head(for: target)
     }
 
     /// The output of the finished command around a point, as ``Terminal/output(around:)`` finds it, which Select

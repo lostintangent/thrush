@@ -28,13 +28,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private var endless = false
     /// The native offset at the last `scrollViewDidScroll`, from which an endless scroll measures its travel.
     private var lastOffset: CGFloat = 0
-    /// A native animation leads the position until it ends: Latest's, the status bar tap's, or a jump's to the
-    /// position where a command lands.
-    private var animation: Animation?
-    private enum Animation: Equatable { case latest, top, command(Int) }
-    /// Where a glide aimed at the latest ends, with the history's evicted rows when it was aimed, since output that
-    /// drops the oldest history moves that place up.
-    private var glideToLatest: (position: Int, evictedRows: Int)?
+    /// Whether a native animation leads the position until it ends: Latest's, the status bar tap's or a jump's.
+    private var animates = false
     /// Where the pan that scrolls a program began, where a wheel would scroll it.
     private var programPoint = CGPoint.zero
     private var programModifiers: Terminal.Input.Modifiers = []
@@ -163,7 +158,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let away = endless ? scroll.contentOffset.y != target : pixels(scroll.contentOffset.y) != viewport.position
         if !viewport.isScrolling {
             if isMoving || away { rest(at: target) }
-        } else if !endless, animation == nil, away {
+        } else if !endless, !animates, away {
             // Output rose under the place during a drag or glide, so the native offset moves with it and the glide goes on.
             scroll.contentOffset.y = target
         }
@@ -254,13 +249,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     private func points(_ pixels: Int) -> CGFloat { CGFloat(pixels) / scale }
 
     /// Whether the native offset is moving on its own or under a finger.
-    private var isMoving: Bool { scroll.isDragging || scroll.isDecelerating || animation != nil }
+    private var isMoving: Bool { scroll.isDragging || scroll.isDecelerating || animates }
 
-    /// Sets the native offset outside a scroll, which also stops a glide or an animation. UIKit ends a glide it
-    /// stops before this returns, so the glide's aim goes first.
+    /// Sets the native offset outside a scroll, which also stops a glide or an animation.
     private func rest(at y: CGFloat) {
-        animation = nil
-        glideToLatest = nil
+        animates = false
         scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
     }
 
@@ -271,7 +264,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             scroll.panGestureRecognizer.isEnabled = false
             scroll.panGestureRecognizer.isEnabled = true
         }
-        glideToLatest = nil
         if isMoving { rest(at: scroll.contentOffset.y) }
         metalView.updateViewport { $0.endScroll() }
         synchronize()
@@ -289,8 +281,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         programPoint = pan.location(in: metalView)
         programModifiers = flags.terminalModifiers
         displacedClick?.cancel()
-        animation = nil
-        glideToLatest = nil
+        animates = false
         let travel = pan.translation(in: self).y != 0 ? pan.translation(in: self).y : pan.velocity(in: self).y
         // A finger moving down shows older lines, toward the content's top.
         metalView.updateViewport {
@@ -321,13 +312,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     /// than the range's edge.
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                    targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        glideToLatest = nil
         let viewport = metalView.viewport
         guard viewport.isScrolling, !viewport.passes else { return }
         let target = targetContentOffset.pointee.y, offset = scrollView.contentOffset.y
         let projected = endless ? viewport.position + pixels(target) - pixels(offset) : pixels(target)
-        let rest = viewport.resting(at: projected)
-        if rest == viewport.latest { glideToLatest = (rest, viewport.source?.history.evictedRows ?? 0) }
+        let rest = metalView.updateViewport { $0.head(for: projected) }
         targetContentOffset.pointee.y = endless ? offset + points(rest - viewport.position) : points(rest)
     }
 
@@ -335,25 +324,17 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if !decelerate { endScroll() }
     }
 
-    /// A glide that gets within half a row of the latest it aimed at, or past it as output adds to the history, ends
-    /// at the latest, so output that arrived during it is in view. A glide that a touch or the system stopped short
-    /// ends where it stopped.
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        let viewport = metalView.viewport
-        guard let aim = glideToLatest, viewport.isScrolling else { return endScroll() }
-        let evicted = max(0, (viewport.source?.history.evictedRows ?? 0) - aim.evictedRows)
-        let place = aim.position - evicted * viewport.rowHeight
-        guard viewport.position >= place - viewport.rowHeight / 2 else { return endScroll() }
-        glideToLatest = nil
-        metalView.updateViewport { $0.scrollToLatest() }
-    }
+    /// A touch or the system can stop a glide short, and then it ends where it stopped.
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { land() }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        guard let ended = animation else { return }
-        animation = nil
-        guard ended == .latest else { return endScroll() }
-        // Output that arrived during the animation is in view.
-        metalView.updateViewport { $0.scrollToLatest() }
+        if animates { land() }
+    }
+
+    /// Ends the scroll a glide or an animation carried.
+    private func land() {
+        animates = false
+        metalView.updateViewport { $0.land() }
         synchronize()
     }
 
@@ -361,19 +342,15 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         guard !endless, scrollView.contentOffset.y > 0 else { return false }
         metalView.updateViewport { $0.beginScroll() }
-        glideToLatest = nil
-        animation = .top
+        animates = true
         return true
     }
 
-    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
-        animation = nil
-        endScroll()
-    }
+    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { land() }
 
     /// UIKit ends dragging when a pan is cancelled, and this catches any pan that ends without a drag's end.
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
-        guard pan.state == .cancelled || pan.state == .failed, !scroll.isDecelerating, animation == nil else { return }
+        guard pan.state == .cancelled || pan.state == .failed, !scroll.isDecelerating, !animates else { return }
         if metalView.viewport.isScrolling { endScroll() }
     }
 
@@ -381,36 +358,30 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .pageScrolled, argument: "Latest output") }
         // A glide that passes to the program ends first, so the way to the latest is a scroll of its own.
         if metalView.viewport.isScrolling { endScroll() }
-        let viewport = metalView.viewport
-        let target = viewport.latest
-        // UIKit skips the end of an animation that's already at its target, so the view goes there directly.
-        guard target != viewport.position, !metalView.reducesMotion else {
-            metalView.updateViewport { $0.scrollToLatest() }
-            return synchronize()
-        }
-        metalView.updateViewport { $0.beginScroll() }
-        animation = .latest
-        let y = endless ? scroll.contentOffset.y + points(target - viewport.position) : points(target)
-        scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+        animate(to: metalView.updateViewport { $0.head(for: $0.latest) })
     }
 
     /// ⌘↑ and ⌘↓ on a hardware keyboard: scrolls to the previous command, or the next unless `older`, as Latest does,
-    /// from where a jump in progress is headed.
+    /// from where an animation in progress is headed. UIKit's own scroll to the top, and a glide, end first.
     func landOnCommand(older: Bool) {
-        var from: Int?
-        if case .command(let target) = animation { from = target } else if metalView.viewport.isScrolling { endScroll() }
-        guard let target = metalView.landOnCommand(older: older, from: from) else { return }
         let viewport = metalView.viewport
-        guard !metalView.reducesMotion else {
-            metalView.updateViewport { viewport in
-                if target == viewport.latest { viewport.scrollToLatest() } else { viewport.scroll(by: target - viewport.position) }
-            }
-            return synchronize()
+        if viewport.isScrolling, !animates || viewport.heading == nil { endScroll() }
+        if let target = metalView.landOnCommand(older: older) { animate(to: target) }
+    }
+
+    /// Animates the native offset to `target`, where the scroll in progress is headed, and then the scroll lands. With
+    /// Reduce Motion it lands at once, and so does one that's there already, since UIKit skips that animation's end.
+    private func animate(to target: Int) {
+        let position = metalView.viewport.position
+        guard target != position, !metalView.reducesMotion else {
+            metalView.updateViewport { $0.scroll(to: target) }
+            return land()
         }
-        metalView.updateViewport { $0.beginScroll() }
-        animation = target == viewport.latest ? .latest : .command(target)
-        let y = endless ? scroll.contentOffset.y + points(target - viewport.position) : points(target)
+        let y = endless ? scroll.contentOffset.y + points(target - position) : points(target)
+        // UIKit ends an animation this one replaces as this one begins, and that end mustn't land the scroll.
+        animates = false
         scroll.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+        animates = true
     }
 
     /// Shows a selection find made, with no handles or menu until a tap on it brings them up.

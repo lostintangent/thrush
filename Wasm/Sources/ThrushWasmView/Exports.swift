@@ -602,21 +602,22 @@ func stopBlinking(handle: Int) {
 /// Moves the view to `position`, beginning a scroll or joining the one in progress.
 @_expose(wasm, "thrush_scroll_to")
 func scroll(handle: Int, to position: Int) {
-    views[handle]?.viewport.beginScroll()
-    views[handle]?.viewport.scroll(to: position)
+    guard let view = views[handle] else { return }
+    if !view.viewport.isScrolling { view.viewport.beginScroll() }
+    view.viewport.scroll(to: position)
 }
 
 /// How far the scroll in progress carries on when it stops where it is, which is to the latest within half a row
-/// of it.
-@_expose(wasm, "thrush_resting")
-func resting(handle: Int) -> Int {
-    guard let viewport = views[handle]?.viewport else { return 0 }
-    return viewport.resting(at: viewport.position) - viewport.position
+/// of it. One that was carried there already goes no further.
+@_expose(wasm, "thrush_rest")
+func rest(handle: Int) -> Int {
+    withViewport(handle) { $0.heading == nil ? $0.head(for: $0.position) - $0.position : 0 } ?? 0
 }
 
+/// Ends the scroll in progress, as `Viewport.land` does.
 @_expose(wasm, "thrush_end_scroll")
 func endScroll(handle: Int) {
-    views[handle]?.viewport.endScroll()
+    views[handle]?.viewport.land()
 }
 
 @_expose(wasm, "thrush_scroll_to_latest")
@@ -624,12 +625,11 @@ func scrollToLatest(handle: Int) {
     views[handle]?.viewport.scrollToLatest()
 }
 
-/// Where ⌘↑ goes, or ⌘↓ unless `older`, from where a scroll in progress is headed, `from`, or from the position while
-/// it's negative, as `Viewport.landOnCommand` finds it. The command it lands on shows its bar from the next frame.
-/// Returns the position to scroll to, or -1 when there's nowhere to go.
+/// Where ⌘↑ goes, or ⌘↓ unless `older`, as `Viewport.landOnCommand` finds it. The command it lands on shows its bar
+/// from the next frame. Returns the position to scroll to, or -1 when there's nowhere to go.
 @_expose(wasm, "thrush_land_on_command")
-func landOnCommand(handle: Int, older: Bool, from: Int) -> Int {
-    withViewport(handle) { $0.landOnCommand(older: older, from: from < 0 ? nil : from) ?? -1 } ?? -1
+func landOnCommand(handle: Int, older: Bool) -> Int {
+    withViewport(handle) { $0.landOnCommand(older: older) ?? -1 } ?? -1
 }
 
 /// The viewport onto a terminal's lines, which draws them with the metrics and theme a browser gives.

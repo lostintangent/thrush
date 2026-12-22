@@ -51,7 +51,8 @@ struct CommandTiming: Encodable {
             // A jump with Reduce Motion goes straight to where the command lands.
             func jump(_ viewport: inout Viewport, older: Bool) -> Bool {
                 guard let target = viewport.landOnCommand(older: older) else { return false }
-                viewport.scroll(by: target - viewport.position)
+                viewport.scroll(to: target)
+                viewport.land()
                 return true
             }
             while time(&jumpTimes, { jump(&$0, older: true) }) { jumps += 1 }
