@@ -173,8 +173,8 @@ export interface TerminalViewOptions {
     onLink?(url: string, event: MouseEvent): void;
     /**
      * Receives how many matches find has and the current match's number, counting from the newest at 1, or 0 when
-     * none is current. It hears them as the view draws after each find, and whenever output changes them, so an app's
-     * bar can read, say, "3 of 12" while the program writes. Ending find gives 0 and 0.
+     * none is current. It hears them as the view draws after each find, and whenever they change, so an app's bar can
+     * read, say, "3 of 12" while the program writes. Ending find makes them 0 and 0.
      */
     onMatches?(count: number, current: number): void;
     /** The view's colors. Without them, it follows the system's dark or light appearance with `TerminalTheme`'s. */
@@ -586,7 +586,6 @@ export class TerminalView {
     endFind() {
         this.#live();
         core.thrush_end_find(this.#handle);
-        this.#finding = true;
         this.#requestFrame();
     }
 

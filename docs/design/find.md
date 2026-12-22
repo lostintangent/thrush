@@ -63,7 +63,7 @@ new TerminalView({
 })
 ```
 
-The app draws its own bar, in its own style, and calls `findNext` as the person types and presses Return, `findPrevious` for ⇧Return, and `endFind` when the bar closes. `onMatches` fires from the frame after a find, and whenever output changes the count or the current match, so "3 of 12" stays right while the program writes. Ending find fires it with no matches. The view doesn't know where the app's bar is, so the bar can cover a match the view considers shown.
+The app draws its own bar, in its own style, and calls `findNext` as the person types and presses Return, `findPrevious` for ⇧Return, and `endFind` when the bar closes. `onMatches` fires from the frame after a find, and whenever the count or the current match changes, so "3 of 12" stays right while the program writes. Ending find makes them 0 and 0. The view doesn't know where the app's bar is, so the bar can cover a match the view considers shown.
 
 ### The Mac
 
