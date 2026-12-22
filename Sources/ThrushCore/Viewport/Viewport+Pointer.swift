@@ -225,13 +225,13 @@ extension Viewport {
     /// under the pointer, as if it dragged there again. Each step scrolls the whole rows due in the time since the
     /// last, counting at most ``Animation/longestStep`` of it, and the first step only marks the time. Whole rows keep
     /// a step from ending within half a row of the latest, where the scroll would settle back. The program never hears
-    /// it. Returns whether the scroll goes on, so a view steps it at each refresh until it doesn't. It stops at the
-    /// oldest line and at the latest.
-    package mutating func scrollSelection(at time: Double) -> Bool {
+    /// it. A view steps it as it makes each frame, and ``nextFrame(after:)`` makes one at each refresh while
+    /// ``scrollsSelection``. It stops at the oldest line and at the latest.
+    package mutating func scrollSelection(at time: Double) {
         let speed = edgeSpeed
         guard speed != 0, let dragged else {
             dragged?.scrolled = nil
-            return false
+            return
         }
         var due = 0.0
         if let scrolled = dragged.scrolled {
@@ -240,7 +240,6 @@ extension Viewport {
         }
         self.dragged?.scrolled = (time, due.truncatingRemainder(dividingBy: 1))
         _ = drag(.left, modifiers: [], at: (dragged.x, dragged.y + Double(lift)))
-        return true
     }
 
     /// How fast history scrolls under the drag, in rows a second toward newer lines when positive, or 0 between the

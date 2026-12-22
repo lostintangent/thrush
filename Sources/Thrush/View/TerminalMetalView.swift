@@ -472,7 +472,7 @@ package final class TerminalMetalView: PlatformView {
         let shown = (viewport.offset, viewport.part, viewport.lift, viewport.isScrolling, viewport.height, viewport.position)
         let (selection, engaged) = (viewport.selection, viewport.engagedLink)
         let result = update(&viewport)
-        if selectionScroll == nil, viewport.scrollsSelection { startSelectionScroll() }
+        if viewport.scrollsSelection { scheduleNextFrame() }
         let selects = selection != viewport.selection, engages = engaged != viewport.engagedLink
         #if os(iOS)
         // A lifted link's cells come back in the transaction that takes its copy away.
@@ -495,27 +495,6 @@ package final class TerminalMetalView: PlatformView {
         refreshInteraction()
         if redraws || selects || engages { invalidateFrame() }
         return result
-    }
-
-    /// Scrolls history at each refresh while a drag holds the selection past the rows' top or bottom, as
-    /// ``Viewport/scrollSelection(at:)`` says, until it stops.
-    private func startSelectionScroll() {
-        let tick = Tick { [weak self] link in
-            guard let self, self.updateViewport({ $0.scrollSelection(at: link.targetTimestamp) }) else {
-                return self?.stopSelectionScroll() ?? link.invalidate()
-            }
-        }
-        #if os(macOS)
-        selectionScroll = displayLink(target: tick, selector: #selector(Tick.fire(_:)))
-        #else
-        selectionScroll = window?.windowScene?.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
-        #endif
-        selectionScroll?.add(to: .main, forMode: .common)
-    }
-
-    private func stopSelectionScroll() {
-        selectionScroll?.invalidate()
-        selectionScroll = nil
     }
 
     /// Hands a pointer event to the viewport, and its report, or the arrows that walk the shell's cursor to a click, to
@@ -854,8 +833,6 @@ package final class TerminalMetalView: PlatformView {
     }
     private var prepareTask: Task<Void, Never>?
     private lazy var framePacer = FramePacer(view: self)
-    /// Ticks while a drag holds the selection past the rows' top or bottom.
-    private var selectionScroll: CADisplayLink?
     private var showsBlinkingText = false
     var beforeOutputDraw: (() -> Void)?
     private var takingOutput = false
@@ -919,7 +896,6 @@ package final class TerminalMetalView: PlatformView {
             #endif
             viewport.stopAnimating()
             framePacer.stop()
-            stopSelectionScroll()
             // No end event reaches a view outside a window.
             if viewport.isScrolling { updateViewport { $0.endScroll() } }
         } else {
@@ -1171,6 +1147,8 @@ package final class TerminalMetalView: PlatformView {
         beforeOutputDraw?()
         if let released = synchronizedOutput.release(at: framePacer.frameTime) { take(released) }
         takingOutput = false
+        // A drag holding the selection past the rows' edge scrolls history a step in each frame.
+        updateViewport { $0.scrollSelection(at: framePacer.frameTime) }
         updateGeometry()
         #if os(macOS)
         resizeAheadOfAnswer()

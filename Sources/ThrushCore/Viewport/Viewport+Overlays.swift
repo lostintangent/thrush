@@ -92,11 +92,11 @@ extension Viewport {
     /// Another terminal, screen or grid shows, so nothing drawn over the rows is about them anymore.
     mutating func clearOverlays() { (hoveredCommand, landedCommand, erased, beforeDelete) = (nil, nil, [], nil) }
 
-    /// When the picture next changes on its own after the frame drawn at `time`: at once while an animation plays or
-    /// blinking text fades, so every refresh draws, otherwise when a landed command's bar starts to fade or a blink
-    /// next switches. It's nil when nothing plays or blinks.
+    /// When the picture next changes on its own after the frame drawn at `time`: at once while an animation plays,
+    /// blinking text fades or a drag scrolls the selection, so every refresh draws, otherwise when a landed command's
+    /// bar starts to fade or a blink next switches. It's nil when nothing plays or blinks.
     package func nextFrame(after time: Double) -> Double? {
-        if copyGlow.isPlaying || findPop.isPlaying || hoveredCommand?.fade.isPlaying == true || !erased.isEmpty {
+        if scrollsSelection || copyGlow.isPlaying || findPop.isPlaying || hoveredCommand?.fade.isPlaying == true || !erased.isEmpty {
             return time
         }
         let blink = rows.nextFrame(after: time)
@@ -193,7 +193,7 @@ extension Viewport {
                 frame.overlays.append(Frame.Overlay(top: top, quads: quads.list, clip: clip, scale: scale, center: middle))
             }
         }
-        frame.moves = findPop.isPlaying
+        frame.moves = findPop.isPlaying || scrollsSelection
         // Each erased text as its row drew it, over each run of its cells that's still blank, so a letter typed into
         // one ends only that cell's part. A focused block cursor would hide the cell it sits on, so while that cell
         // fades the cursor draws first as an overlay, and the text draws over it with that cell's glyph in the cursor's

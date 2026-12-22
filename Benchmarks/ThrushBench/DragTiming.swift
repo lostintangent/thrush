@@ -147,7 +147,10 @@ struct DragTiming: Encodable {
             drag.viewport.draw()
             while drag.viewport.scrollsSelection {
                 time += refresh
-                drag.time { $0.scrollSelection(at: time) }
+                drag.time {
+                    $0.scrollSelection(at: time)
+                    return true
+                }
             }
             guard drag.viewport.position == (end.row == 0 ? 0 : latest),
                   drag.viewport.selection == Selection(from: anchor, to: end) else {

@@ -79,8 +79,8 @@ extension Viewport {
         package var blinkOpacity: Float = 1
         /// How many rows this frame built rather than took from earlier ones.
         package var rowsBuilt = 0
-        /// Whether something moves until the next frame, as find's pop does. Motion looks smooth only at the
-        /// display's own rate, where a fade looks smooth at 60 frames a second.
+        /// Whether something moves until the next frame, as find's pop and a drag scrolling the selection do. Motion
+        /// looks smooth only at the display's own rate, where a fade looks smooth at 60 frames a second.
         package var moves = false
     }
 }

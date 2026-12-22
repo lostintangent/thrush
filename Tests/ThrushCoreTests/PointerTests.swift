@@ -384,11 +384,11 @@ import ThrushFixtures
     // At 60 Hz, each step at the edge owes under a fifth of a row, and history scrolls once a whole row is due, so the
     // view moves clear of the half row by the latest instead of resting back on it.
     _ = viewport.drag((45, -1))
-    for step in 0...6 { _ = viewport.scrollSelection(at: Double(step) / 60) }
+    for step in 0...6 { viewport.scrollSelection(at: Double(step) / 60) }
     #expect(viewport.position == latest - 10)
     _ = viewport.drag(at(3, 4))
-    var scrolls = viewport.scrollSelection(at: 0.2)
-    #expect(!viewport.scrollsSelection && !scrolls)
+    viewport.scrollSelection(at: 0.2)
+    #expect(!viewport.scrollsSelection)
 
     // The first step only marks the time, a step counts at most a twentieth of a second, the part of a row it owes
     // waits for the next, and the selection takes the rows that move under the pointer.
@@ -397,20 +397,25 @@ import ThrushFixtures
         _ = viewport.drag((42, y))
         let before = viewport.position
         #expect(viewport.scrollsSelection)
-        scrolls = viewport.scrollSelection(at: time)
-        #expect(scrolls)
+        viewport.scrollSelection(at: time)
         distances.append(viewport.position - before)
         #expect(viewport.selection?.head == .init(row: viewport.top, column: 4))
     }
     #expect(distances == [0, -10, -10, -10, -20])
     var time = 3.1, steps = 0
-    while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
+    while viewport.scrollsSelection, steps < 200 {
+        viewport.scrollSelection(at: time)
+        (time, steps) = (time + 0.05, steps + 1)
+    }
     #expect(viewport.position == 0 && selectedText(viewport)?.hasPrefix("0\nrow 1\n") == true)
     #expect(selectedText(viewport)?.hasSuffix("row 97\nrow") == true)
 
     _ = viewport.drag((42, 50))
     steps = 0
-    while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
+    while viewport.scrollsSelection, steps < 200 {
+        viewport.scrollSelection(at: time)
+        (time, steps) = (time + 0.05, steps + 1)
+    }
     #expect(viewport.position == latest && selectedText(viewport) == " 98\nrow 99\n")
     _ = viewport.release(at(3, 4))
     #expect(!viewport.scrollsSelection)
@@ -420,8 +425,8 @@ import ThrushFixtures
     viewport.selection = nil
     _ = viewport.press(1, at(1, 2), modifiers: .shift)
     _ = viewport.drag((45, -10))
-    _ = viewport.scrollSelection(at: 0)
-    _ = viewport.scrollSelection(at: 0.05)
+    viewport.scrollSelection(at: 0)
+    viewport.scrollSelection(at: 0.05)
     #expect(viewport.programTakesScrolling && viewport.position == latest - 10)
 
     // The alternate screen has no history to scroll.
@@ -438,21 +443,19 @@ import ThrushFixtures
     var viewport = mac(terminal)
     viewport.selectWord(at: at(1, 1))
     var start = viewport.moveSelectionEnd(movingStart: true, to: (2, -10))
-    _ = viewport.scrollSelection(at: 0)
-    var scrolls = viewport.scrollSelection(at: 0.05)
-    #expect(start && scrolls && selectedText(viewport) == "row 6\nrow 7\nrow")
+    #expect(start && viewport.scrollsSelection)
+    viewport.scrollSelection(at: 0)
+    viewport.scrollSelection(at: 0.05)
+    #expect(selectedText(viewport) == "row 6\nrow 7\nrow")
 
     // Dragged down past the other end and the rows' bottom, it moves the end, and the start stays where it was.
     start = viewport.moveSelectionEnd(movingStart: true, to: (25, 50))
-    scrolls = viewport.scrollSelection(at: 0.1)
-    #expect(!start && scrolls)
-    #expect(selectedText(viewport) == " 8\nrow 9\n")
-    scrolls = viewport.scrollSelection(at: 0.15)
-    #expect(!scrolls)
+    #expect(!start && viewport.scrollsSelection)
+    viewport.scrollSelection(at: 0.1)
+    #expect(selectedText(viewport) == " 8\nrow 9\n" && !viewport.scrollsSelection)
     _ = viewport.moveSelectionEnd(movingStart: false, to: (5, -10))
     viewport.endPress()
-    scrolls = viewport.scrollSelection(at: 0.2)
-    #expect(!viewport.scrollsSelection && !scrolls)
+    #expect(!viewport.scrollsSelection)
 }
 
 @Test func aFingerOverTheKeyboardSelectsTheLastRowAboveItAndScrollsHistoryThatShowsAboveIt() {
@@ -466,13 +469,17 @@ import ThrushFixtures
 
     // Ten points below the keyboard's top, history scrolls a row each twentieth of a second as the view rises.
     _ = viewport.drag((45, 220 + lift))
-    _ = viewport.scrollSelection(at: 0)
-    let scrolls = viewport.scrollSelection(at: 0.05)
-    #expect(scrolls && Double(viewport.lift) == lift + 10)
+    #expect(viewport.scrollsSelection)
+    viewport.scrollSelection(at: 0)
+    viewport.scrollSelection(at: 0.05)
+    #expect(Double(viewport.lift) == lift + 10)
     last = viewport.selection.flatMap { viewport.terminal?.row(atAbsoluteIndex: $0.head.row).text }
     #expect(last == viewport.canvasLines.last)
     var time = 0.05, steps = 0
-    while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
+    while viewport.scrollsSelection, steps < 200 {
+        viewport.scrollSelection(at: time)
+        (time, steps) = (time + 0.05, steps + 1)
+    }
     lift = Double(viewport.lift)
     last = viewport.selection.flatMap { viewport.terminal?.row(atAbsoluteIndex: $0.head.row).text }
     #expect(viewport.isAtLatest && lift == 190)

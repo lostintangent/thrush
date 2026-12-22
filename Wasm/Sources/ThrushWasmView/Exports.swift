@@ -454,7 +454,7 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
     let view = views[handle]
     guard let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
-    _ = view.viewport.scrollSelection(at: time)
+    view.viewport.scrollSelection(at: time)
     let accent = accent < 0 ? nil : rgb(UInt32(truncatingIfNeeded: accent))
     let shape: Terminal.CursorShape = switch cursorShape {
     case 1: .underline
@@ -470,7 +470,6 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
 @_expose(wasm, "thrush_next_frame")
 func nextFrame(handle: Int, time: Double) -> Double {
     let view = views[handle]
-    if view.viewport.scrollsSelection { return 0 }
     let next = min(view.viewport.nextFrame(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
 }
