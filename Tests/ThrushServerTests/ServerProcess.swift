@@ -2,6 +2,7 @@
 import Foundation
 import Testing
 import Thrush
+import ThrushServer
 
 /// A `thrush-server` that a test runs on loopback, whose shells have a home and a work folder of their own.
 final class ServerProcess: Sendable {
@@ -29,13 +30,17 @@ final class ServerProcess: Sendable {
         try Data().write(to: server.log)
         let log = try FileHandle(forWritingTo: server.log), process = server.process
         process.executableURL = executable
+        // macOS gives a server that asks for any port one from a sequence of its own, which can reach the port a
+        // parallel test's file just picked. A port picked the way a file picks one comes after that one.
         process.arguments = ["--data-dir", server.folder.appending(path: "data").path, "--shell", shell]
-            + (options.contains("--file") || options.contains("--port") ? [] : ["--port", "0"]) + options
+            + (options.contains("--file") || options.contains("--port") ? [] : ["--port", "\(TerminalServer.freePort())"])
+            + options
         (process.standardOutput, process.standardError) = (log, log)
         try process.run()
         let result: Result<Void, any Error>
         do {
-            try await waitFor("The server must listen.") { !server.addresses.isEmpty }
+            try await waitFor("The server must listen.") { !server.addresses.isEmpty || !process.isRunning }
+            try #require(!server.addresses.isEmpty, "The server ended before it listened.")
             result = .success(try await test(server))
         } catch {
             Issue.record("The server's log: \(try String(contentsOf: server.log, encoding: .utf8))")
@@ -58,6 +63,12 @@ final class ServerProcess: Sendable {
 }
 
 extension ClientActor {
+    /// A client of the shell `id` at `url`, for a test that drives the actor alone. A `TerminalClient` lets go of its
+    /// shell once nothing holds it, so an actor whose client the test dropped could lose its shell partway.
+    init(url: URL, id: String = UUID().uuidString) async {
+        await self.init(size: nil) { URLSession.shared.webSocketTask(with: TerminalClient.socketURL(url, id: id, size: $0)!) }
+    }
+
     /// Attaches, and hears that the server started a shell, or that it `resumed` one and what its screen shows.
     func open(resumed: Bool = false, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         attach()

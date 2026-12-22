@@ -192,7 +192,7 @@ private enum WidePrompt {
 /// once, as the grid narrows, in a fresh client's replay and as that client widens it.
 @Test func aPromptShowsOnceAsTheGridResizes() async throws {
     try await ScriptedShell.zsh.serve { server in
-        let id = UUID().uuidString, first = await server.client(id: id).actor
+        let id = UUID().uuidString, first = await ClientActor(url: server.url(), id: id)
         try await first.open()
         try await first.type(WidePrompt.command())
         try await first.read(until: WidePrompt.isWhole)
@@ -201,7 +201,7 @@ private enum WidePrompt {
         let screen = try await first.read { $0.size == narrow && WidePrompt.isWhole(in: $0) }
         await first.detach()
 
-        let second = await server.client(id: id).actor
+        let second = await ClientActor(url: server.url(), id: id)
         try await second.sendResize(to: narrow)
         try await second.open(resumed: true)
         #expect(await second.snapshot().lines == screen.lines)
@@ -216,7 +216,7 @@ private enum WidePrompt {
 /// takes 400 ms to draw, as one that reads a big repository can.
 @Test func aPromptShowsOnceAfterBurstsOfGrids() async throws {
     try await ScriptedShell.zsh.serve { server in
-        let client = await server.client().actor
+        let client = await ClientActor(url: server.url())
         try await client.open()
         try await client.type(WidePrompt.command(before: "$(sleep 0.4)"))
         try await client.read(until: WidePrompt.isWhole)
@@ -247,7 +247,7 @@ private enum WidePrompt {
 /// walks its cursor by character, past a wide one, and the next key types there.
 @Test func aClickWalksToACharacterOnTheCommandLine() async throws {
     try await ScriptedShell.zsh.serve { server in
-        let client = await server.client().actor
+        let client = await ClientActor(url: server.url())
         try await client.open()
         // Types `text`, then returns the column the command line starts in once `prompts` prompts show and the cursor's row
         // reads `line` with the cursor at `column`. It's nil where the shell marked no start on that row.

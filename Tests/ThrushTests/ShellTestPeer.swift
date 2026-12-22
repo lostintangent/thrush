@@ -2,6 +2,9 @@ import Foundation
 import Network
 import Testing
 @testable import Thrush
+#if os(macOS)
+import ThrushServer
+#endif
 
 /// A loopback server whose shell is the test. It sends what the test says and keeps what the client sends.
 final class ShellTestPeer {
@@ -28,7 +31,13 @@ final class ShellTestPeer {
         let options = NWParameters.tcp
         options.requiredInterfaceType = .loopback
         if answers { options.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0) }
+        // On a Mac a test of a server's file can run beside this one, so the peer picks its port the way the file does,
+        // after the file's own.
+        #if os(macOS)
+        listener = try NWListener(using: options, on: NWEndpoint.Port(rawValue: TerminalServer.freePort())!)
+        #else
         listener = try NWListener(using: options, on: .any)
+        #endif
         listener.newConnectionHandler = { [weak self] socket in
             MainActor.assumeIsolated { self?.accept(socket) }
         }

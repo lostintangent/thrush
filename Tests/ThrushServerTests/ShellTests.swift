@@ -18,7 +18,7 @@ func aLongOutputArrivesInOrderAndEndsOnTheSameScreenReplayed(count: Int) async t
         // An app's own path and query, with an item that has no value and one that repeats.
         let url = try #require(URL(string: server.addresses[0] + "apps/terminal?debug&tag=a&tag=b")), id = UUID().uuidString
         let log = numbered(count), frame = Mutex(Data())
-        let live = await TerminalClient(url: url, id: id).actor
+        let live = await ClientActor(url: url, id: id)
         try await live.open()
         await live.trace(applied: { bytes in frame.withLock { $0 = bytes } })
         try await live.type("stty -echo; \(log.command); printf '\\033[HEND\\033[K'; read ack; exec printf '\\033[2HFINAL\\033[K'\r")
@@ -36,7 +36,7 @@ func aLongOutputArrivesInOrderAndEndsOnTheSameScreenReplayed(count: Int) async t
         #expect(screen == ["END"] + log.lines.suffix(22) + [""])
 
         await live.detach()
-        let fresh = await TerminalClient(url: url, id: id).actor
+        let fresh = await ClientActor(url: url, id: id)
         try await fresh.open(resumed: true)
         #expect(await fresh.snapshot().lines == screen)
         try await fresh.type("ack\r")
@@ -50,7 +50,7 @@ func aLongOutputArrivesInOrderAndEndsOnTheSameScreenReplayed(count: Int) async t
 /// its ID then starts a new shell.
 @Test func aClientThatStopsReadingGetsTheLastScreenBeforeItCloses() async throws {
     try await ServerProcess.run { server in
-        let id = UUID().uuidString, client = await server.client(id: id).actor, log = numbered(131_072)
+        let id = UUID().uuidString, client = await ClientActor(url: server.url(), id: id), log = numbered(131_072)
         try await client.open()
         try await client.type("stty -echo; echo $$ > pid; \(log.command); exec printf '\\033[HEND\\033[K'\r")
         let shell = try await number(in: server.work.appending(path: "pid"))
@@ -69,7 +69,8 @@ func aLongOutputArrivesInOrderAndEndsOnTheSameScreenReplayed(count: Int) async t
 /// A second client of a shell takes it over, and the first hears so and stays away until a person takes it back.
 @Test func aSecondClientTakesAShellUntilThePersonAtTheFirstTakesItBack() async throws {
     try await ServerProcess.run { server in
-        let id = UUID().uuidString, first = await server.client(id: id).actor, second = await server.client(id: id).actor
+        let id = UUID().uuidString, url = server.url()
+        let first = await ClientActor(url: url, id: id), second = await ClientActor(url: url, id: id)
         // Reads past the output still on its way, and returns the change after it.
         func next(after client: ClientActor) async throws -> ClientActor.Change {
             var change = try await client.nextChange()
@@ -127,7 +128,7 @@ private func number(in file: URL) async throws -> pid_t {
     try await ServerProcess.run { server in
         try painter.write(to: server.work.appending(path: "painter"), atomically: true, encoding: .utf8)
         let id = UUID().uuidString
-        var live = await server.client(id: id).actor
+        var live = await ClientActor(url: server.url(), id: id)
         try await live.open()
         try await live.type("stty -echo; exec sh painter\r")
         try await live.read { $0.lines.last == "24 of 80x24, frame 0" }
@@ -145,7 +146,7 @@ private func number(in file: URL) async throws -> pid_t {
             let frame = " of \(painted.columns)x\(painted.rows), frame \(step + 1)"
             let screen = try await live.read { terminal in terminal.size == last && terminal.lines.contains { $0.hasSuffix(frame) } }
             await live.detach()
-            live = await server.client(id: id).actor
+            live = await ClientActor(url: server.url(), id: id)
             try await live.sendResize(to: last)
             try await live.open(resumed: true)
             #expect(await live.snapshot().lines == screen.lines)

@@ -17,8 +17,8 @@ let package = Package(
         // The end-to-end tests mount the sample app's window, which they compile from examples/swiftui through Sample.
         .executableTarget(name: "ThrushE2E", dependencies: ["Thrush", "ThrushFixtures"],
                           path: "Tests/E2E/App", exclude: ["Sample/Sample.swift"]),
-        .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"], exclude: ["Fonts"],
-                    swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures", "ThrushServer"],
+                    exclude: ["Fonts"], swiftSettings: [.defaultIsolation(MainActor.self)]),
         // Each shell's script compiles in as bytes, so an app that runs the server carries no resource bundle.
         .target(name: "ThrushServer", dependencies: ["ThrushCore", "ThrushProtocol"],
                 resources: [.embedInCode("Shells")]),

@@ -107,14 +107,15 @@ extension TerminalServer {
         return record
     }
 
-    /// A port on 127.0.0.1 that nothing listens on, which the system picks.
-    private static func freePort() -> UInt16 {
+    /// A port that nothing on this Mac holds, which the system picks. It asks for any address, because a connection
+    /// another app holds from the same port on another address still keeps the server from listening on 127.0.0.1.
+    package static func freePort() -> UInt16 {
         let probe = socket(AF_INET, SOCK_STREAM, 0)
         defer { close(probe) }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_addr.s_addr = INADDR_ANY
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         withUnsafeMutablePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
