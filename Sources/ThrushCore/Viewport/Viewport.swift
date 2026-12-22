@@ -199,10 +199,7 @@ package struct Viewport {
 
     /// A turn holds the frame at the canvas's height while the canvas takes its new size, until the turn ends.
     /// The wait already places the held grid where the new grid will put its rows.
-    package mutating func beginHold() {
-        guard heldHeight == nil else { return }
-        heldHeight = height
-    }
+    package mutating func beginHold() { heldHeight = height }
 
     package mutating func endHold() { (heldHeight, rowsAround) = (nil, 0) }
 
