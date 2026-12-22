@@ -315,8 +315,9 @@ def export_attachments(result, out, work):
     """Saves the runner's screenshots, and returns every attachment's file and time."""
     # XCTest retains completed frames and motion intervals when a later gesture fails.
     exported = work / "attachments"
+    # The export usually takes 15 to 24 s on a hosted Mac, and both of run 51075293239's ran past 90 s.
     run_logged(["xcrun", "xcresulttool", "export", "attachments", "--path", result,
-                "--output-path", exported], out / "attachments.log", 90)
+                "--output-path", exported], out / "attachments.log", 300)
     attachments = {}
     for test in json.loads((exported / "manifest.json").read_text()):
         for attachment in test["attachments"]:

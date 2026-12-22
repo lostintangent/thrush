@@ -255,7 +255,8 @@ def disposable_phone(out):
             except (OSError, subprocess.SubprocessError) as error:
                 print(f"Simulator shutdown: {error}", file=sys.stderr, flush=True)
             try:
-                sim("delete", device, timeout=45)
+                # A hosted Mac has taken more than 45 s to delete a phone that just shut down.
+                sim("delete", device, timeout=120)
             except (OSError, subprocess.SubprocessError, RuntimeError) as error:
                 if not original_failure:
                     raise
