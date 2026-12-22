@@ -10,8 +10,7 @@ import UIKit
 /// The synchronized renderer accepts a generation only while its viewport belongs to a window.
 @MainActor func mountTestView(_ view: TerminalMetalView) -> AnyObject {
     #if os(macOS)
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+    let window = testWindow(view.bounds)
     window.contentView = view
     #else
     let window = testWindow(view.frame)
@@ -27,8 +26,18 @@ import UIKit
 #endif
 
 #if os(macOS)
-/// A window that stays uncovered, as a window the window server hasn't yet reported covered does.
-@MainActor final class UncoveredWindow: NSWindow {
+/// A window for a test's views. An uncovered one stays so, as a window the window server hasn't yet reported covered
+/// does.
+@MainActor func testWindow(_ frame: CGRect, style: NSWindow.StyleMask = .borderless,
+                           uncovered: Bool = false) -> NSWindow {
+    _ = NSApplication.shared
+    let window = (uncovered ? UncoveredWindow.self : NSWindow.self)
+        .init(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    return window
+}
+
+private final class UncoveredWindow: NSWindow {
     override var occlusionState: OcclusionState { .visible }
 }
 #endif

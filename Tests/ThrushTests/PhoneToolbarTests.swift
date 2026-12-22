@@ -7,7 +7,7 @@ import UIKit
 // The view extends under the bar by default, and an app's own `.ignoresSafeArea()` changes nothing.
 @MainActor @Test(arguments: [false, true])
 func navigationToolbarOverlaysTheCanvasButClearsRowOne(hostIgnoresSafeArea: Bool) async throws {
-    let content = TerminalView(client())
+    let content = TerminalView(.unreachable())
     let window = mount(UIHostingController(rootView: NavigationStack {
         Group { if hostIgnoresSafeArea { content.ignoresSafeArea() } else { content } }
             .navigationTitle("Terminal")
@@ -36,7 +36,7 @@ enum StatusBarHost: CaseIterable { case none, header, navigationBar }
 // own scheme, and a visible navigation bar answers for itself.
 @MainActor @Test(arguments: StatusBarHost.allCases, [false, true])
 func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Bool) async throws {
-    let content = TerminalView(client(), theme: dark ? .dark : .light)
+    let content = TerminalView(.unreachable(), theme: dark ? .dark : .light)
     let root = switch host {
     case .none: AnyView(content)
     case .header: AnyView(VStack(spacing: 0) {
@@ -68,10 +68,6 @@ func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Boo
         try await Task.sleep(for: .milliseconds(25))
     }
     if host == .navigationBar { #expect(answering() is UINavigationController) }
-}
-
-@MainActor private func client() -> TerminalClient {
-    TerminalClient { _ in URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:1/socket")!) }
 }
 
 @MainActor private func mount(_ host: UIViewController) -> UIWindow {

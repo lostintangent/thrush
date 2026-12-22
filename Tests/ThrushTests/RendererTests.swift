@@ -417,9 +417,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     // A mounted view displays each copy of the terminal as it arrives. A dark title bar overlaps the canvas on the Mac, and a
     // navigation bar does on iPhone.
     #if os(macOS)
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 402, height: 550), styleMask: [.titled, .closable, .fullSizeContentView],
-                          backing: .buffered, defer: false)
+    let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 550), style: [.titled, .closable, .fullSizeContentView])
     window.appearance = NSAppearance(named: .darkAqua)
     window.contentView = canvas
     canvas.layoutSubtreeIfNeeded()
@@ -543,9 +541,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     host.view.drawsOpaque = false
     #expect(host.view.clearColor.alpha == 0 && layerIsOpaque() == false)
     #if os(macOS)
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 402, height: 550), styleMask: [.titled],
-                          backing: .buffered, defer: false)
+    let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 550), style: [.titled])
     window.contentView = canvas
     #else
     let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 550))
@@ -608,11 +604,9 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     let terminal = TranslucentTerminal(client: TerminalClient(pty: { _ in ControlledPTY() }), translucency: translucency)
     let rect = CGRect(x: 0, y: 0, width: 440, height: 300)
     #if os(macOS)
-    _ = NSApplication.shared
     let host = NSHostingView(rootView: terminal)
     host.sizingOptions = []
-    let window = UncoveredWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(rect, uncovered: true)
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }

@@ -13,9 +13,8 @@ private struct MacInputFixture {
     let input: MacTerminalInput
 
     init() throws {
-        _ = NSApplication.shared
         view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
-        window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window = testWindow(view.bounds)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
@@ -52,9 +51,7 @@ private struct MacInputFixture {
 // A terminal whose window opens or becomes key with no view holding the keyboard takes it, so the person can type
 // and a program that tracks focus hears it. A field the app focused keeps it, and so does the first of two terminals.
 @MainActor @Test func appKitTerminalTakesTheKeyboardOnlyWhileNoViewHoldsIt() {
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 180), styleMask: .titled,
-                          backing: .buffered, defer: false)
+    let window = testWindow(CGRect(x: 0, y: 0, width: 640, height: 180), style: .titled)
     let content = NSView(frame: CGRect(x: 0, y: 0, width: 640, height: 180))
     window.contentView = content
     let first = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
@@ -101,15 +98,13 @@ private struct MacInputFixture {
 // A terminal that takes the keyboard as it joins a window draws its first frame focused, and SwiftUI hears it has the
 // keyboard, so an app's `FocusState` reads true. A tab moved to a new window shows its screen in that first frame.
 @MainActor @Test func appKitTerminalThatTakesTheKeyboardAsItJoinsAWindowDrawsFocusedAndTellsSwiftUI() async throws {
-    _ = NSApplication.shared
     // Its renderer is ready as it lays out, as every view's after the first is, so it draws as it shows.
     _ = try await MetalContext.make()
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in pty })
     let rect = CGRect(x: 0, y: 0, width: 440, height: 240)
     let shown = TerminalMetalView(frame: .zero)
-    let tab = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-    tab.isReleasedWhenClosed = false
+    let tab = testWindow(rect)
     tab.contentView = NSHostingView(rootView: TerminalView(client)
         .environment(\.terminalProbe, .init(metalView: shown, isVisible: true)))
     defer { tab.close() }
@@ -346,10 +341,7 @@ private struct MacInputFixture {
 /// A drag held above the rows scrolls history at each refresh, selecting the lines that move under the pointer, until
 /// the oldest line shows.
 @MainActor @Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
-    _ = NSApplication.shared
-    let window = UncoveredWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 180), styleMask: .borderless,
-                                 backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 0, y: 0, width: 320, height: 180), uncovered: true)
     let view = TerminalMetalView(frame: window.contentLayoutRect)
     window.contentView = view
     window.orderFront(nil)

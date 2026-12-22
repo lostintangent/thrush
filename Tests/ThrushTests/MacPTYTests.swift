@@ -30,13 +30,10 @@ import ThrushFixtures
 }
 
 /// Shows `root` in a borderless window, which the test closes when it ends.
-@MainActor private func mount<Root: View>(_ root: Root, in kind: NSWindow.Type = NSWindow.self) -> (NSHostingView<Root>, NSWindow) {
-    _ = NSApplication.shared
+@MainActor private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHostingView<Root>, NSWindow) {
     let hostingView = NSHostingView(rootView: root)
     hostingView.sizingOptions = []
-    let window = kind.init(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                           styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 0, y: 0, width: 440, height: 240), uncovered: uncovered)
     window.contentView = hostingView
     window.orderFront(nil)
     hostingView.layoutSubtreeIfNeeded()
@@ -214,7 +211,7 @@ import ThrushFixtures
 
 @MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
     let client = TerminalClient(pty: { _ in ControlledPTY() })
-    let (hostingView, window) = mount(TerminalView(client), in: UncoveredWindow.self)
+    let (hostingView, window) = mount(TerminalView(client), uncovered: true)
     defer { window.close() }
     try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
     let view = try #require(metalView(in: hostingView))

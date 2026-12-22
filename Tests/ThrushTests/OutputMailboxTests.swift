@@ -42,24 +42,19 @@ import ThrushFixtures
 }
 
 @MainActor @Test func replayAndSynchronizedOutputWaitForEarlierShellMessages() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    try await waitFor("the loopback peer to listen") { peer.port != nil }
-    let port = try #require(peer.port)
-    let url = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let actor = await ClientActor(size: .init(columns: 12, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    let actor = await ClientActor(size: .init(columns: 12, rows: 2), makeSocket: peer.socket)
     guard case .ready(resumed: false) = try await actor.nextChange() else {
         Issue.record("Expected a fresh shell")
         return
     }
     for bytes in ["A", "\(esc)[?2026hB", "C", "\(esc)[?2026lD", "e"] {
-        try peer.send(bytes, opcode: .binary)
+        try peer.send(bytes)
     }
-    try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
-    for bytes in ["\(esc)[?2026hR", "\(esc)[?2026lS", "T"] { try peer.send(bytes, opcode: .binary) }
-    try peer.send(#"{"type":"exit"}"#, opcode: .text)
+    try peer.send(control: #"{"type":"ready","resumed":true}"#)
+    for bytes in ["\(esc)[?2026hR", "\(esc)[?2026lS", "T"] { try peer.send(bytes) }
+    try peer.send(control: #"{"type":"exit"}"#)
 
     let mailbox = OutputMailbox()
     var seen: [String] = []

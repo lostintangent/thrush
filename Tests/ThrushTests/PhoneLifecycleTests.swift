@@ -1,6 +1,5 @@
 #if os(iOS)
 import Foundation
-import Network
 import SwiftUI
 import Testing
 import ThrushFixtures
@@ -8,16 +7,9 @@ import UIKit
 @testable import Thrush
 
 @MainActor @Test func iPhoneSceneInterruptionKeepsItsSocketUntilBackground() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    try await waitFor("the loopback peer") { (peer.port ?? 0) > 0 }
-    let port = try #require(peer.port)
-    let address = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = TerminalClient { _ in
-        urlSession.webSocketTask(with: address)
-    }
+    let client = peer.client()
 
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
     let host = UIHostingController(rootView: TerminalView(client).environment(\.terminalProbe, .init(metalView: metalView)))
@@ -52,7 +44,7 @@ import UIKit
     #expect(peer.opens == 1)
     #expect(peer.closes == 0)
     let prompt = "foreground shell"
-    try peer.send(prompt, opcode: .binary)
+    try peer.send(prompt)
     try await waitFor("the live shell's first row") { metalView.viewport.shown.first?.text == prompt }
 
     // Control Center briefly deactivates the scene and then dismisses, without
@@ -89,7 +81,7 @@ import UIKit
     try await waitFor("the resumed foreground socket") { await client.actor.status == .resuming && peer.opens == 2 }
     #expect(metalView.viewport.shown.first?.text == prompt)
     let output = "while hidden"
-    try peer.send("\(prompt)\r\n\(output)", opcode: .binary)
+    try peer.send("\(prompt)\r\n\(output)")
     try await waitFor("the foreground replay") {
         await client.actor.status == .connected && metalView.viewport.shown.dropFirst().first?.text == output
     }

@@ -17,55 +17,40 @@ import ThrushFixtures
 }
 
 @MainActor @Test func observingClientMetadataAcrossAttachments() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
+    let client = peer.client()
     let titleChanges = ChangeCount()
     titleChanges.observe { _ = client.title }
 
-    func attach(resumed: Bool) async throws {
-        peer.resumeNextAttachment = resumed
-        try #require(await client.actor.attach())
-        let change = try await client.actor.nextChange()
-        try #require(change == .ready(resumed: resumed))
-    }
-    func output(_ text: String, expecting expected: ClientActor.Change = .output) async throws {
-        try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextChange() == expected)
-    }
-
     #expect(client.title.isEmpty && client.status == .disconnected)
-    try await attach(resumed: false)
+    try await peer.attach(client.actor)
     // A newer server may send a control this client doesn't know, which it passes over.
-    try peer.send(#"{"type":"notice"}"#, opcode: .text)
-    try peer.send(#"{"type":"program","name":"vim"}"#, opcode: .text)
-    try await output("ordinary output")
+    try peer.send(control: #"{"type":"notice"}"#)
+    try peer.send(control: #"{"type":"program","name":"vim"}"#)
+    try await peer.send("ordinary output", to: client.actor)
     #expect(titleChanges.count == 0 && client.status == .connected && client.program == "vim")
-    try peer.send(#"{"type":"program"}"#, opcode: .text)
-    try await output("\(esc)]2;Shell title\u{7}")
+    try peer.send(control: #"{"type":"program"}"#)
+    try await peer.send("\(esc)]2;Shell title\u{7}", to: client.actor)
     #expect(client.title == "Shell title" && titleChanges.count == 1 && client.program == nil)
 
     titleChanges.observe { _ = client.title }
-    try await output("\(esc)]7;file://mac/tmp/a%20b\u{7}\(esc)]9;4;2;30\u{7}")
+    try await peer.send("\(esc)]7;file://mac/tmp/a%20b\u{7}\(esc)]9;4;2;30\u{7}", to: client.actor)
     #expect(client.workingDirectory?.host == "mac" && client.workingDirectory?.path == "/tmp/a b")
     #expect(client.progress == TerminalProgress(state: .error, percent: 30))
-    try peer.send(#"{"type":"program","name":"vim"}"#, opcode: .text)
-    try await output("\(esc)]2;Shell title\u{7}more output")
-    await client.actor.detach()
-    try await attach(resumed: true)
+    try peer.send(control: #"{"type":"program","name":"vim"}"#)
+    try await peer.send("\(esc)]2;Shell title\u{7}more output", to: client.actor)
+    try await peer.reattach(client.actor)
     // The program stays until the server says otherwise after the replay.
     #expect(client.title == "Shell title" && titleChanges.count == 1 && client.program == "vim")
     #expect(await client.actor.text(inRow: 0) == "ordinary outputmore output")
-    try await output("\(esc)]2;Shell title\u{7}restored output", expecting: .replay)
+    try await peer.send("\(esc)]2;Shell title\u{7}restored output", to: client.actor, as: .replay)
     #expect(await client.actor.text(inRow: 0) == "restored output")
     #expect(titleChanges.count == 1 && client.workingDirectory == nil && client.progress == nil)
 
     // An empty replay supersedes the retained title, even without a title sequence.
-    await client.actor.detach()
-    try await attach(resumed: true)
-    try await output("", expecting: .replay)
+    try await peer.reattach(client.actor)
+    try await peer.send("", to: client.actor, as: .replay)
     #expect(client.title.isEmpty && titleChanges.count == 2)
 
     // A new shell in the old one's place runs no program yet, and a closed client runs none.
@@ -73,63 +58,47 @@ import ThrushFixtures
     peer.resumeNextAttachment = false
     try #require(await client.actor.attach())
     #expect(try await client.actor.nextChange() == .replaced && client.program == nil)
-    try peer.send(#"{"type":"program","name":"sleep"}"#, opcode: .text)
-    try await output("\(esc)]2;Finished\u{7}")
+    try peer.send(control: #"{"type":"program","name":"sleep"}"#)
+    try await peer.send("\(esc)]2;Finished\u{7}", to: client.actor)
     #expect(client.program == "sleep")
-    try peer.send(#"{"type":"exit"}"#, opcode: .text)
+    try peer.send(control: #"{"type":"exit"}"#)
     #expect(try await client.actor.nextChange() == .closed)
     #expect(client.title == "Finished" && client.status == .closed)
     #expect(client.program == nil)
 }
 
 @MainActor @Test func theAppHearsEachReadsBellOnceAndEveryNotificationInOrder() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
+    let client = peer.client()
     var heard: [String] = []
     client.onBell = { heard.append("bell") }
     client.onNotification = { heard.append("\($0.title): \($0.body)") }
-    func output(_ text: String) async throws {
-        try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextChange() == .output)
-    }
 
-    try #require(await client.actor.attach())
-    try #require(try await client.actor.nextChange() == .ready(resumed: false))
+    try await peer.attach(client.actor)
     // Nothing else the app sees changes, and the app still hears them.
-    try await output("\u{7}\u{7}\(esc)]9;Tests passed\u{7}\(esc)]777;notify;Codex;Done; 3 files changed\(esc)\\")
+    try await peer.send("\u{7}\u{7}\(esc)]9;Tests passed\u{7}\(esc)]777;notify;Codex;Done; 3 files changed\(esc)\\", to: client.actor)
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed"])
-    try await output("quiet output")
-    try await output("\u{7}")
+    try await peer.send("quiet output", to: client.actor)
+    try await peer.send("\u{7}", to: client.actor)
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed", "bell"])
 }
 
 @MainActor @Test func aClientListsTheLocalAddressesItsProgramsPrintAMomentAfterOutput() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
-    func output(_ text: String) async throws {
-        try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextChange() == .output)
-    }
+    let client = peer.client()
     func listed(_ expected: [String]) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while client.localAddresses.map(\.absoluteString) != expected, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
+        try await waitFor("The client must list \(expected).") {
+            client.localAddresses.map(\.absoluteString) == expected
         }
-        #expect(client.localAddresses.map(\.absoluteString) == expected)
     }
 
-    try #require(await client.actor.attach())
-    try #require(try await client.actor.nextChange() == .ready(resumed: false))
-    try await output("  Local:   http://localhost:5173/\r\n  Network: http://192.168.1.20:5173/\r\n")
-    try await output("\(esc)]8;;http://0.0.0.0:8000/docs\u{7}docs\(esc)]8;;\u{7}\r\n")
+    try await peer.attach(client.actor)
+    try await peer.send("  Local:   http://localhost:5173/\r\n  Network: http://192.168.1.20:5173/\r\n", to: client.actor)
+    try await peer.send("\(esc)]8;;http://0.0.0.0:8000/docs\u{7}docs\(esc)]8;;\u{7}\r\n", to: client.actor)
     try await listed(["http://localhost:8000/docs", "http://localhost:5173/"])
-    try await output("again at http://localhost:5173/\r\n")
+    try await peer.send("again at http://localhost:5173/\r\n", to: client.actor)
     try await listed(["http://localhost:5173/", "http://localhost:8000/docs"])
 }
 
@@ -138,83 +107,60 @@ import ThrushFixtures
 /// enough, since the terminal would still echo the command above the prompt.
 @MainActor @Test(arguments: [["\(esc)]133;A\u{7}", "% "], ["\(esc)[?2004h"]])
 func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
     // The wait for a shell that shows neither outlasts the test, so only the shell's output types the command.
-    let client = ClientActor(connection: WebSocketConnection { _ in sockets.webSocketTask(with: url) },
+    let client = ClientActor(connection: WebSocketConnection(makeSocket: peer.socket),
                              command: "make test", sleep: { _ in try await Task.sleep(for: hang * 2) })
     let wire = Mutex<[String]>([])
     await client.trace(applied: { bytes in wire.withLock { $0.append(String(decoding: bytes, as: UTF8.self)) } },
                        inputWrites: { bytes in wire.withLock { $0.append("typed " + String(decoding: bytes, as: UTF8.self)) } })
-    func output(_ text: String) async throws {
-        try peer.send(text, opcode: .binary)
-        #expect(try await client.nextChange() == .output)
-    }
 
-    try #require(await client.attach())
-    try #require(try await client.nextChange() == .ready(resumed: false))
-    for text in ["Last login: today\r\n"] + prompt { try await output(text) }
+    try await peer.attach(client)
+    for text in ["Last login: today\r\n"] + prompt { try await peer.send(text, to: client) }
     try await waitFor("The shell must hear its command") { !peer.receivedBinary.isEmpty }
     #expect(wire.withLock { $0 } == ["Last login: today\r\n"] + prompt + ["typed make test\r"])
 }
 
 @MainActor @Test func theAppHearsEachCommandStartAndEndButNoneAReplayRestores() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
+    let client = peer.client()
     var heard: [String] = []
     client.onCommandStart = { heard.append("start") }
     client.onCommandEnd = { heard.append("end \($0.map(String.init) ?? "")") }
-    func attach(resumed: Bool) async throws {
-        peer.resumeNextAttachment = resumed
-        try #require(await client.actor.attach())
-        try #require(try await client.actor.nextChange() == .ready(resumed: resumed))
-    }
-    func output(_ text: String, expecting expected: ClientActor.Change = .output) async throws {
-        try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextChange() == expected)
-    }
     let (a, c) = ("\(esc)]133;A\u{7}", "\(esc)]133;C\u{7}")
     let make = "\(a)$ make\r\n\(c)built\r\n\(esc)]133;D;2\u{7}\(a)$ sleep 60\r\n\(c)"
 
-    try await attach(resumed: false)
-    try await output(make)
+    try await peer.attach(client.actor)
+    try await peer.send(make, to: client.actor)
     #expect(heard == ["start", "end 2", "start"])
 
     // The replay restores both commands without the app hearing either again, and the running one still ends.
-    await client.actor.detach()
-    try await attach(resumed: true)
-    try await output(make, expecting: .replay)
+    try await peer.reattach(client.actor)
+    try await peer.send(make, to: client.actor, as: .replay)
     #expect(heard == ["start", "end 2", "start"])
     // A command ends under the title it ran with, though the shell's next one comes in the same read.
-    try await output("\(esc)]2;build\u{7}")
+    try await peer.send("\(esc)]2;build\u{7}", to: client.actor)
     client.onCommandEnd = { [weak client] in heard.append("\(client?.title ?? "") ended \($0.map(String.init) ?? "")") }
-    try await output("\(esc)]133;D;0\u{7}\(esc)]2;thrush\u{7}")
+    try await peer.send("\(esc)]133;D;0\u{7}\(esc)]2;thrush\u{7}", to: client.actor)
     #expect(heard == ["start", "end 2", "start", "build ended 0"] && client.title == "thrush")
 }
 
 // A size badge reads the grid the screen shows, so it follows the server's answer, not the view's request.
 @MainActor @Test func clientSizeChangesWhereTheAnswerLands() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = TerminalClient(url: try await endpoint(of: peer), urlSession: urlSession)
+    let client = peer.client()
     let (first, next) = (Terminal.Size(columns: 40, rows: 10), Terminal.Size(columns: 30, rows: 8))
     try await client.actor.sendResize(to: first)
     #expect(client.size == nil)
-    try #require(await client.actor.attach())
-    #expect(try await client.actor.nextChange() == .ready(resumed: false))
+    try await peer.attach(client.actor)
     #expect(client.size == first)
 
     try await client.actor.sendResize(to: next)
     #expect(client.size == first)
-    try peer.send(#"{"type":"resize","cols":30,"rows":8}"#, opcode: .text)
+    try peer.send(control: #"{"type":"resize","cols":30,"rows":8}"#)
     #expect(try await client.actor.nextChange() == .output)
     #expect(client.size == next)
     await client.close()
@@ -231,36 +177,25 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
 /// A client keeps as many rows of history as its server says it keeps, for live output and for a replay.
 @MainActor @Test func aClientKeepsTheHistoryItsServerKeeps() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
     let rows = String(repeating: "row\r\n", count: 1_500)
     peer.history = 2_000
-    let client = await ClientActor(size: .init(columns: 10, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    let client = await ClientActor(size: .init(columns: 10, rows: 2), makeSocket: peer.socket)
     #expect(try await client.nextChange() == .ready(resumed: false))
-    try peer.send(rows, opcode: .binary)
-    #expect(try await client.nextChange() == .output)
+    try await peer.send(rows, to: client)
     #expect(await client.snapshot().history.count == 1_499)
 
     peer.history = 5
-    peer.resumeNextAttachment = true
-    await client.detach()
-    await client.attach()
-    #expect(try await client.nextChange() == .ready(resumed: true))
-    try peer.send(rows, opcode: .binary)
-    #expect(try await client.nextChange() == .replay)
+    try await peer.reattach(client)
+    try await peer.send(rows, to: client, as: .replay)
     #expect(await client.snapshot().history.count == 5)
 }
 
 @MainActor @Test func releasingClientInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    var client: TerminalClient? = TerminalClient { _ in sockets.webSocketTask(with: url) }
+    var client: TerminalClient? = peer.client()
     weak let released = client
     let actor = try #require(client?.actor)
     try #require(await actor.attach())
@@ -304,16 +239,12 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
 /// The client takes text a program copies as the terminal applies it, so a view's copy can't keep megabytes of it.
 @MainActor @Test func aViewsCopyHoldsNoTextForThePasteboard() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
     // With no app to hear of it, the copy never reaches the pasteboard.
-    let actor = await ClientActor(size: .init(columns: 8, rows: 2)) { _ in sockets.webSocketTask(with: url) }
+    let actor = await ClientActor(size: .init(columns: 8, rows: 2), makeSocket: peer.socket)
     #expect(try await actor.nextChange() == .ready(resumed: false))
-    try peer.send("\(esc)]52;c;aGk=\u{7}", opcode: .binary)
-    #expect(try await actor.nextChange() == .output)
+    try await peer.send("\(esc)]52;c;aGk=\u{7}", to: actor)
     #expect(await actor.snapshot().events.copiedText == nil)
 }
 
@@ -363,12 +294,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 }
 
 @MainActor @Test func programsHearTheCurrentFocusEvenWhenItChangesDuringAReply() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
+    let client = peer.client()
     let focusDuringReply = Mutex<Bool?>(nil)
     // Changes focus as the output's reply goes out, the moment a racing click or tap would land.
     await client.actor.trace(applied: { [actor = client.actor] _ in
@@ -379,11 +307,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
     // A program that asks hears the current focus at once, then each change, even one made while
     // the title it set is being published.
-    try #require(await client.actor.attach())
-    #expect(try await client.actor.nextChange() == .ready(resumed: false))
+    try await peer.attach(client.actor)
     focusDuringReply.withLock { $0 = true }
-    try peer.send("\(esc)]2;oshen\u{7}" + report, opcode: .binary)
-    #expect(try await client.actor.nextChange() == .output)
+    try await peer.send("\(esc)]2;oshen\u{7}" + report, to: client.actor)
     await client.actor.setFocused(true)
     await client.actor.setFocused(false)
     try await waitFor("The program must hear each focus change once.") { peer.receivedBinary.count == 3 }
@@ -392,12 +318,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 }
 
 @MainActor @Test func aResumedProgramHearsTheCurrentAppearance() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
+    let client = peer.client()
     // Typed input follows any report on the same socket, so it marks where reports would have arrived.
     func expectWrites(_ expected: [String], through marker: String) async throws {
         try await client.actor.send(.text(marker))
@@ -405,19 +328,14 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
         #expect(peer.receivedBinary == expected + [marker])
     }
     func resume(replaying replay: String) async throws {
-        await client.actor.detach()
-        peer.resumeNextAttachment = true
-        try #require(await client.actor.attach())
-        #expect(try await client.actor.nextChange() == .ready(resumed: true))
-        try peer.send(replay, opcode: .binary)
-        #expect(try await client.actor.nextChange() == .replay)
+        try await peer.reattach(client.actor)
+        try await peer.send(replay, to: client.actor, as: .replay)
     }
     let light = TerminalTheme.light
 
     // Another attachment may have told the shell otherwise, so a resumed program that asked hears the current
     // appearance, and one that hasn't asked hears nothing.
-    try #require(await client.actor.attach())
-    #expect(try await client.actor.nextChange() == .ready(resumed: false))
+    try await peer.attach(client.actor)
     await client.actor.setPalette(light.palette, cursor: light.cursor)
     try await resume(replaying: "\(esc)[?2031h")
     try await expectWrites(["\(esc)[?997;2n"], through: "1")
@@ -429,12 +347,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 /// lifetime it began, so whichever of the two shows and hides first, the client stays attached and keeps reading for
 /// the view that has it now.
 @MainActor @Test func aDetachNamingAnEarlierViewsLifetimeLeavesTheClientAttached() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
+    let client = peer.client()
     let actor = client.actor, theme = TerminalTheme.light
     func shows(_ lifetime: UInt64) async -> Bool {
         await actor.attach(lifetime: lifetime, reclaim: false, palette: theme.palette, cursor: theme.cursor,
@@ -448,8 +363,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     await actor.detach(lifetime: removed)
     #expect(await !shows(removed))
     #expect(await shows(current))
-    try peer.send("still reading", opcode: .binary)
-    #expect(try await actor.nextChange() == .output)
+    try await peer.send("still reading", to: actor)
     #expect(await actor.status == .connected)
 
     await actor.detach(lifetime: current)
@@ -460,12 +374,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 /// A view that shows the client while the view it replaces still waits on the shell hears the shell's next output,
 /// and the replaced view's read ends.
 @MainActor @Test func anAttachWhileAnotherViewReadsTakesTheShellsNextOutput() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
+    let client = peer.client()
     defer { await client.close() }
     let theme = TerminalTheme.light
     _ = await client.actor.attach(lifetime: client.actor.beginViewLifetime(), reclaim: false,
@@ -492,28 +403,19 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     var changes: [ClientActor.Change] = []
     let current = Task { changes.append(try await client.actor.nextChange()) }
     defer { current.cancel() }
-    try peer.send("after the second show", opcode: .binary)
+    try peer.send("after the second show")
     try await waitFor("The second view must read the output.") { changes == [.output] && ended }
     #expect(await client.actor.text(inRow: 0).hasPrefix("after the second show"))
-}
-
-@MainActor private func endpoint(of peer: ShellTestPeer) async throws -> URL {
-    try await waitFor("The loopback peer must be listening.") { peer.port != nil }
-    let port = try #require(peer.port)
-    return try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
 }
 
 /// Closing returns once the server has heard the exit and closed the socket, so an app that quits right after closing
 /// its terminal leaves no shell running behind it, even when the server takes a while to end the shell.
 @MainActor @Test func closingWaitsForTheServerToEndTheShell() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
     peer.exitDelay = .milliseconds(300)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: sockets)
-    try #require(await client.actor.attach())
-    #expect(try await client.actor.nextChange() == .ready(resumed: false))
+    let client = peer.client()
+    try await peer.attach(client.actor)
 
     await client.close()
     #expect(peer.endedShells == 1 && client.status == .closed)
@@ -522,12 +424,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 /// A server that takes the socket and never answers holds up an app that's dismissing its terminal only for the
 /// close's cap, and the exit keeps trying after close returns.
 @MainActor @Test func closingWaitsOutItsCapWhenTheServerNeverAnswers() async throws {
-    let peer = try ShellTestPeer(answers: false)
+    let peer = try await ShellTestPeer(answers: false)
     defer { peer.stop() }
-    let url = try await endpoint(of: peer)
-    let sockets = URLSession(configuration: .ephemeral)
-    defer { sockets.invalidateAndCancel() }
-    let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
+    let client = peer.client()
 
     let start = ContinuousClock.now
     await client.close()

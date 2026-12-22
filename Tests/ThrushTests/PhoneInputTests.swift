@@ -106,14 +106,14 @@ import UIKit
     let lineStart = try #require(input.keyCommands?.first {
         $0.input == UIKeyCommand.inputLeftArrow && $0.modifierFlags == .command
     })
-    _ = input.perform(try #require(lineStart.action), with: lineStart)
+    _ = input.perform(lineStart.action, with: lineStart)
     #expect(sent.last == [1])
     terminal.write("\(esc)[?1049h")
     view.display(terminal)
     let selectToEnd = try #require(input.keyCommands?.first {
         $0.input == UIKeyCommand.inputRightArrow && $0.modifierFlags == [.command, .shift]
     })
-    _ = input.perform(try #require(selectToEnd.action), with: selectToEnd)
+    _ = input.perform(selectToEnd.action, with: selectToEnd)
     #expect(sent.last == Array("\(esc)[1;2F".utf8))
     let shortcut = try #require(input.keyCommands?.first { $0.input == "a" && $0.modifierFlags == .control })
     #expect(shortcut.wantsPriorityOverSystemBehavior)

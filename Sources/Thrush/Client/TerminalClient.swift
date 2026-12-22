@@ -137,12 +137,6 @@ import UIKit
         return socket.url
     }
 
-    /// Opens a socket the app's code supplies on each attachment, for tests that script the server.
-    convenience init(command: String? = nil,
-                     makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) {
-        self.init { ClientActor(connection: WebSocketConnection(makeSocket: makeSocket), command: command, observer: $0) }
-    }
-
     /// Creates a client on a PTY the app opens, such as a local pseudoterminal or an SSH channel.
     ///
     /// `pty` opens the program at the view’s first measured grid size. The client

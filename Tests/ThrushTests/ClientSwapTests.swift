@@ -3,13 +3,6 @@ import Testing
 import ThrushFixtures
 @testable import Thrush
 
-#if os(macOS)
-/// An offscreen test window still represents the selected, visible tab.
-@MainActor private final class SelectedTabWindow: NSWindow {
-    override var occlusionState: OcclusionState { .visible }
-}
-#endif
-
 @MainActor @Observable private final class SelectedClient {
     var client: TerminalClient
     init(_ client: TerminalClient) { self.client = client }
@@ -39,11 +32,9 @@ import ThrushFixtures
     }
     let rect = CGRect(x: 0, y: 0, width: 440, height: 300)
     #if os(macOS)
-    _ = NSApplication.shared
     let host = NSHostingView(rootView: tab)
     host.sizingOptions = []
-    let window = SelectedTabWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(rect, uncovered: true)
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }

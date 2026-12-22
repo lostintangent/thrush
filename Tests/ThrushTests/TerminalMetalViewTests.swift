@@ -182,10 +182,8 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 }
 
 @MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
-    _ = NSApplication.shared
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
-    let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(view.frame, style: [.titled, .closable])
     window.contentView = view
     window.orderFront(nil)
     view.layoutSubtreeIfNeeded()
@@ -222,9 +220,7 @@ func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     // Its renderer is ready as it lays out, as every view's after the first is.
     _ = try await MetalContext.make()
     #if os(macOS)
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(view.frame)
     window.contentView = view
     window.orderFront(nil)
     defer { window.close() }

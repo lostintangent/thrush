@@ -29,31 +29,19 @@ import ThrushCore
     }
 }
 
-/// A client whose shell is the loopback peer's.
-@MainActor private func peerClient(_ peer: ShellTestPeer, _ urlSession: URLSession) async throws -> TerminalClient {
-    try await waitFor("the loopback peer") { peer.port != nil }
-    let port = try #require(peer.port)
-    let address = try #require(URL(string: "ws://127.0.0.1:\(port)/socket"))
-    return TerminalClient { _ in urlSession.webSocketTask(with: address) }
-}
-
 // A tab that starts hidden attaches at its first grid, keeps its terminal current and draws nothing, and the
 // client marks what it missed. It shows the newest screen as it shows, and only removing it lets the shell go.
 @MainActor @Test func aHiddenViewKeepsItsShellUntilSwiftUIRemovesIt() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = try await peerClient(peer, urlSession)
+    let client = peer.client()
     // A client still open when the test's URL session is invalidated would make its next socket there.
     defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
     // Its renderer is ready as it lays out, as every view's after the first is, as when 20 tabs are restored.
     _ = try await MetalContext.make()
     let host = NSHostingView(rootView: VisibilityHost(client: client, metalView: metalView, selected: false))
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 0, y: 0, width: 440, height: 240))
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }
@@ -64,7 +52,7 @@ import ThrushCore
     }
 
     try await waitFor("the hidden tab's shell") { await client.actor.status == .connected && peer.opens == 1 }
-    try peer.send("written while hidden", opcode: .binary)
+    try peer.send("written while hidden")
     try await waitFor("the unseen output") { client.hasUnseenOutput }
     #expect(await client.actor.snapshot().rows.first?.text == "written while hidden")
     #expect(metalView.submissionCount == 0)
@@ -76,21 +64,21 @@ import ThrushCore
 
     // A tab hidden after it showed lets go of its copy, so the shell's writes don't keep its old rows alive.
     update(selected: false)
-    try peer.send("\r\nwritten after hiding", opcode: .binary)
+    try peer.send("\r\nwritten after hiding")
     try await waitFor("the unseen output") { client.hasUnseenOutput }
     #expect(metalView.viewport.terminal == nil)
     // An app that clears the mark, as one that mutes the tab does, hears the program's next write.
     client.hasUnseenOutput = false
     try await Task.sleep(for: .milliseconds(200))
     #expect(!client.hasUnseenOutput)
-    try peer.send("\r\nwritten after clearing", opcode: .binary)
+    try peer.send("\r\nwritten after clearing")
     try await waitFor("the unseen output") { client.hasUnseenOutput }
     update()
     #expect(metalView.viewport.shown.contains { $0.text == "written after hiding" })
 
     update(selected: false)
     update(visible: false)
-    try peer.send("\r\nwritten before removal", opcode: .binary)
+    try peer.send("\r\nwritten before removal")
     try await waitFor("the unseen output") { client.hasUnseenOutput }
     try await Task.sleep(for: .milliseconds(350))
     #expect(await client.actor.status == .connected)
@@ -109,16 +97,12 @@ import ThrushCore
 /// Showing it again draws what the shell wrote meanwhile, whether it comes to the front without the keyboard or
 /// opens behind another window.
 @MainActor @Test func aClosedWindowKeepsItsShellAndDrawsNothing() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = try await peerClient(peer, urlSession)
+    let client = peer.client()
     defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
-    let window = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                                 styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 0, y: 0, width: 440, height: 240), uncovered: true)
     window.contentView = NSHostingView(rootView: TerminalView(client)
         .environment(\.terminalProbe, .init(metalView: metalView)))
     window.orderFront(nil)
@@ -128,7 +112,7 @@ import ThrushCore
     for (index, open) in [{ window.orderFront(nil) }, { window.order(.below, relativeTo: 0) }].enumerated() {
         window.close()
         let drawn = metalView.submissionCount
-        try peer.send("written while closed \(index)", opcode: .binary)
+        try peer.send("written while closed \(index)")
         try await waitFor("the unseen output") { client.hasUnseenOutput }
         #expect(metalView.submissionCount == drawn)
         open()
@@ -144,17 +128,13 @@ import ThrushCore
 /// A hidden tab keeps its terminal's size as its window resizes, so the resize lays out only the terminals a person
 /// sees. As it shows, its first frame draws at the window's new size.
 @MainActor @Test func aHiddenTabKeepsItsSizeUntilItShows() async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = try await peerClient(peer, urlSession)
+    let client = peer.client()
     defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
     let host = NSHostingView(rootView: VisibilityHost(client: client, metalView: metalView))
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                          styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 0, y: 0, width: 440, height: 240))
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }
@@ -187,8 +167,7 @@ import ThrushCore
 /// frame, and the frame shows the keyboard the app gave it in that turn.
 @MainActor @Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
-    let window = UncoveredWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(view.frame, uncovered: true)
     let tab = NSView(frame: view.frame)
     tab.addSubview(view)
     window.contentView = tab
@@ -391,20 +370,16 @@ struct WindowMove: Sendable, CustomTestStringConvertible {
     WindowMove(opens: true, leavesFirst: false, width: 440), WindowMove(opens: true, leavesFirst: true, width: 640),
 ])
 func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
-    let peer = try ShellTestPeer()
+    let peer = try await ShellTestPeer()
     defer { peer.stop() }
-    let urlSession = URLSession(configuration: .ephemeral)
-    defer { urlSession.invalidateAndCancel() }
-    let client = try await peerClient(peer, urlSession)
+    let client = peer.client()
     defer { await client.close() }
     let old = TerminalMetalView(frame: .zero), new = TerminalMetalView(frame: .zero)
     let oldHost = NSHostingView(rootView: VisibilityHost(client: client, metalView: old, visible: nil))
     let newHost = NSHostingView(rootView: VisibilityHost(client: client, metalView: new, shown: false, visible: nil))
     oldHost.sizingOptions = []
     newHost.sizingOptions = []
-    let oldWindow = UncoveredWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
-                                    styleMask: .borderless, backing: .buffered, defer: false)
-    oldWindow.isReleasedWhenClosed = false
+    let oldWindow = testWindow(CGRect(x: 0, y: 0, width: 440, height: 240), uncovered: true)
     oldWindow.contentView = oldHost
     oldWindow.orderFront(nil)
     defer { oldWindow.close() }
@@ -418,7 +393,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
         newWindow.orderFront(nil)
     }
     try await waitFor("the old window's shell") { await client.actor.status == .connected && peer.opens == 1 }
-    try peer.send("prompt $ ", opcode: .binary)
+    try peer.send("prompt $ ")
     try await waitFor("the prompt") { old.viewport.shown.first?.text.hasPrefix("prompt") == true }
 
     struct Frame {
@@ -455,7 +430,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
     #expect(first.text.hasPrefix("prompt $"))
     #expect(first.size != nil && first.size == new.gridSize)
 
-    try peer.send("\r\nafter the move", opcode: .binary)
+    try peer.send("\r\nafter the move")
     if move.opens {
         // Until AppKit reports the window uncovered, the shell's output draws nothing.
         try await waitFor("the shell's output") { await client.actor.text(inRow: 1).hasPrefix("after the move") }
@@ -470,8 +445,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
 /// A terminal laid out in a window made with no size, which is on no screen, draws at the screen's scale once the window
 /// has a size and shows, rather than presenting frames its layer scales to nothing.
 @MainActor @Test func aTerminalLaidOutBeforeItsWindowHasAScreenDrawsAtTheScreensScale() async throws {
-    let window = UncoveredWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(.zero, uncovered: true)
     let view = TerminalMetalView(frame: .zero)
     window.contentView = view
     view.layoutSubtreeIfNeeded()

@@ -10,18 +10,13 @@ enum MacWindowLayout: CaseIterable {
 
 @MainActor @Test(arguments: MacWindowLayout.allCases)
 func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
-    _ = NSApplication.shared
-    let client = TerminalClient { _ in
-        throw URLError(.cannotConnectToHost)
-    }
+    let client = TerminalClient.unreachable()
     let metalView = TerminalMetalView(frame: .zero)
     let terminalView = TerminalView(client, isActive: false, theme: .dark)
         .environment(\.terminalProbe, .init(metalView: metalView))
     var style: NSWindow.StyleMask = [.titled, .closable, .resizable]
     if layout != .window { style.insert(.fullSizeContentView) }
-    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 720, height: 480),
-                          styleMask: style, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 100, y: 100, width: 720, height: 480), style: style)
     if layout != .window {
         window.toolbar = NSToolbar(identifier: "Shell")
         window.toolbarStyle = .unified
@@ -67,11 +62,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// A SwiftUI window can lay a reopened terminal out under its toolbar before the safe area settles. AppKit insets a
 /// scroll view there, but the history takes no inset, so the terminal stays at the latest.
 @MainActor @Test func macToolbarLeavesTheHistoryAtTheLatest() throws {
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
-                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                          backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 100, y: 100, width: 480, height: 360), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.toolbar = NSToolbar(identifier: "Shell")
     window.toolbarStyle = .unified
     let host = NSView()
@@ -100,11 +91,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// moves under the toolbar, and keeps the terminal inside it. A terminal that holds its size keeps its top-leading
 /// corner there as its split grows, and a canvas that held through a move takes the new safe area as it shows.
 @MainActor @Test func macTerminalFollowsTheSafeAreaAsItsSplitMoves() throws {
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
-                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                          backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 100, y: 100, width: 480, height: 360), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.toolbar = NSToolbar(identifier: "Shell")
     window.toolbarStyle = .unified
     let host = NSView()
@@ -167,20 +154,16 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// that shows there keeps its history scroll view in the window, so its canvas shows beneath the toolbar from the
 /// start, before any scroll, and again at once as a terminal that held its size shows.
 @MainActor @Test(arguments: [true, false]) func macCanvasShowsBeneathAnOpaqueTitleBarBeforeAnyScroll(swiftUI: Bool) throws {
-    _ = NSApplication.shared
     var theme = TerminalTheme.dark
     theme.palette = .init(foreground: theme.palette.foreground, background: .init(red: 0xc8, green: 0x3c, blue: 0x28),
                           ansi: theme.palette.ansi)
-    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 670, height: 470),
-                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                          backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 100, y: 100, width: 670, height: 470), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.appearance = NSAppearance(named: .darkAqua)
     window.toolbarStyle = .unifiedCompact
     defer { window.close() }
     let metalView = TerminalMetalView(frame: .zero)
     if swiftUI {
-        let client = TerminalClient { _ in throw URLError(.cannotConnectToHost) }
+        let client = TerminalClient.unreachable()
         let hosting = NSHostingView(rootView: NavigationStack {
             TerminalView(client, theme: theme)
                 .environment(\.terminalProbe, .init(metalView: metalView, isVisible: true))
@@ -214,11 +197,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// lay it out, and the next scroll finds it where the person left it.
 /// VoiceOver skips the hidden terminal, whose parent no longer lists it.
 @MainActor @Test func aTerminalsHistoryJoinsTheWindowOnlyForAScroll() throws {
-    _ = NSApplication.shared
-    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 480, height: 360),
-                          styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                          backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 100, y: 100, width: 480, height: 360), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.titlebarAppearsTransparent = true
     let metalView = TerminalMetalView(frame: .zero)
     let canvas = CanvasView(metalView: metalView)
@@ -275,8 +254,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     (120, [], false),
 ])
 func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String], showsCount: Bool) throws {
-    _ = NSApplication.shared
-    let client = TerminalClient { _ in throw URLError(.cannotConnectToHost) }
+    let client = TerminalClient.unreachable()
     let metalView = TerminalMetalView(frame: .zero)
     let root = HStack(spacing: 0) {
         TerminalView(client, isActive: false, theme: .dark)
@@ -284,9 +262,7 @@ func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]
             .frame(width: width)
         Color.clear
     }
-    let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 600, height: 300),
-                          styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = testWindow(CGRect(x: 100, y: 100, width: 600, height: 300), style: [.titled, .closable, .resizable])
     let hosting = NSHostingView(rootView: root)
     hosting.sizingOptions = []
     window.contentView = hosting
