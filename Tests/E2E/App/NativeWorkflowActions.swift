@@ -160,23 +160,19 @@ enum NativeWorkflowActions {
         }
     }
 
+    /// Turns the phone when the workflow does, and waits for the keyboard and grid to hold still.
     static func resize(_ requested: Terminal.Size, view: TerminalMetalView, landscape: Bool = false) async throws {
-        try await settleKeyboard(view: view, landscape: landscape)
-    }
-
-    private static func settleKeyboard(view: TerminalMetalView, landscape: Bool?) async throws {
         guard let window = view.window, let scene = window.windowScene, let host = window.rootViewController else {
             throw Failure("The terminal is missing its native iPhone window scene.")
         }
         // The driver knows which operation is a rotation even when a different source grid
         // records the same workflow. UIKit supplies the actual safe areas and keyboard size.
         func requestedOrientation() -> Bool {
-            guard let landscape else { return true }
             let orientation = scene.effectiveGeometry.interfaceOrientation
             return landscape ? orientation.isLandscape : orientation.isPortrait
         }
         var rejected: Error?
-        if let landscape, !requestedOrientation() {
+        if !requestedOrientation() {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscapeLeft : .portrait)) { rejected = $0 }
         }
         let clock = ContinuousClock()

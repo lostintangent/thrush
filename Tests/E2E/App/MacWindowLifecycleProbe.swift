@@ -11,21 +11,8 @@ import Thrush
 @MainActor
 final class MacWindowLifecycleProbe {
     private struct Marker { let pid, tick: Int }
-    /// What the shell wrote and the window drew while it was minimized.
-    private struct Minimized: Encodable {
-        let shellPID, firstTick, finalTick, framesWhileMinimized: Int
-    }
-    /// What the view drew after the window closed and opened again.
-    private struct Reopen: Encodable {
-        let sameWindow: Bool
-        let scrolledRows, framesAfterScroll, framesAfterTyping, blinkFrames, outlineFrames, framesWhileOutlined: Int
-        let latestGridTop, scrolledGridTop: Double
-    }
-    private struct Report: Encodable {
-        let socketAttempts, readyEvents: Int
-        let minimized: Minimized
-        let reopen: Reopen
-    }
+    /// The shell the window showed throughout, which the runner looks for among those the server started.
+    private struct Report: Encodable { let shellPID: Int }
     /// What the view showed in its latest submitted frame.
     private struct Drawn { let offset: Int, focused: Bool, gridTop: Double }
     /// The window the runner captures, in points.
@@ -44,30 +31,11 @@ final class MacWindowLifecycleProbe {
     private var lastCompleted: UInt64?
     private var drawn: Drawn?
 
-    private init(_ host: E2EHost, _ window: NSWindow, folder: URL) {
+    init(_ host: E2EHost, _ window: NSWindow, folder: URL) {
         self.host = host
         self.window = window
         self.folder = folder
-    }
-
-    static func startIfRequested(host: E2EHost, window: NSWindow) {
-        let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: "--window-lifecycle"), index + 1 < arguments.count else { return }
-        let destination = URL(fileURLWithPath: arguments[index + 1])
-        let check = Self(host, window, folder: destination.deletingLastPathComponent())
-        check.observe()
-        Task {
-            do {
-                let report = try await check.run()
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                try encoder.encode(report).write(to: destination, options: .atomic)
-                NSApp.terminate(nil)
-            } catch {
-                FileHandle.standardError.write(Data("Window lifecycle check failed: \(error)\n".utf8))
-                exit(EXIT_FAILURE)
-            }
-        }
+        observe()
     }
 
     private func observe() {
@@ -84,47 +52,41 @@ final class MacWindowLifecycleProbe {
         }
     }
 
-    private var frontmost: String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
-    private var visible: Bool { window.isVisible && !window.isMiniaturized && !NSApp.isHidden }
-
-    /// Waits for `predicate`, failing only once a minute passes, as a hang.
-    private func wait(_ description: String, until predicate: () async -> Bool) async throws {
-        let deadline = CACurrentMediaTime() + 60
-        while !(await predicate()) {
-            guard CACurrentMediaTime() < deadline else {
-                throw Failure("\(description); frontmost=\(frontmost ?? "none"), windowVisible=\(visible), windowKey=\(window.isKeyWindow), ready=\(readyEvents), submitted=\(submitted), nativeGeneration=\(String(describing: host.view.viewport.terminal?.generation)), completedGeneration=\(String(describing: lastCompleted)), offset=\(host.view.viewport.offset), drawnOffset=\(String(describing: drawn?.offset)), focused=\(host.view.drawsFocused).")
-            }
-            try await Task.sleep(for: .milliseconds(60))
-        }
+    /// Whether the GPU has drawn all the view's terminal holds.
+    private var isDrawn: Bool {
+        guard let shown = host.view.viewport.terminal else { return false }
+        return (lastCompleted ?? 0) >= shown.generation
     }
 
-    private func run() async throws -> Report {
+    private func wait(_ description: String, until predicate: () async -> Bool) async throws {
+        try await host.wait(description, detail: "ready=\(readyEvents), submitted=\(submitted), "
+            + "completed=\(String(describing: lastCompleted)), drawn=\(String(describing: drawn))", until: predicate)
+    }
+
+    func run() async throws -> some Encodable {
         guard let client = host.client else { throw Failure("Missing terminal client.") }
         let actor = client.actor
-        try await wait("The terminal must have a usable shell") { readyEvents == 1 && visible }
+        try await wait("The terminal must have a usable shell") { readyEvents == 1 && window.isVisible }
         // A new window gives its terminal the keyboard before anyone clicks it.
-        try await wait("The new window must give the terminal the keyboard") {
-            (window.firstResponder as? NSView)?.isDescendant(of: host.view) == true
-        }
+        try await wait("The new window must give the terminal the keyboard") { host.hasKeyboard(in: window) }
         // The terminal itself must be a tty, and the shell supplies its own PID and a tick each second.
         let command = #"if test -t 0; then i=0; while test "$i" -lt 12; do printf 'thrush-tick %s %s\n' "$$" "$i"; i=$((i+1)); sleep 1; done; fi"#
         try NativeWorkflowActions.input(.text(command + "\r"), view: host.view)
         try await wait("The window must draw the shell's first tick") {
-            guard let shown = host.view.viewport.terminal, marker(in: shown) != nil else { return false }
-            return (lastCompleted ?? 0) >= shown.generation
+            marker(in: host.view.viewport.terminal) != nil && isDrawn
         }
         try await captureBeforeScrolling()
-        let minimized = try await minimize(actor: actor)
+        let shellPID = try await minimize(actor: actor)
         // Minimizing keeps the shell's one socket. Reopening the window later attaches it again.
-        let attempts = await actor.socketAttempts, ready = readyEvents
-        guard attempts == 1, ready == 1 else {
-            throw Failure("Expected one socket and one ready, observed \(attempts) and \(ready).")
+        let attempts = await actor.socketAttempts
+        guard attempts == 1, readyEvents == 1 else {
+            throw Failure("Expected one socket and one ready, observed \(attempts) and \(readyEvents).")
         }
         try await wait("The shell's ticks must finish") { marker(in: host.view.viewport.terminal)?.tick == 11 }
         host.keepsRunningWithoutWindows = true
-        let reopened = try await reopen()
+        try await reopen()
         await host.client?.close()
-        return Report(socketAttempts: attempts, readyEvents: ready, minimized: minimized, reopen: reopened)
+        return Report(shellPID: shellPID)
     }
 
     /// Asks the runner to capture the window before anything has scrolled, and waits for the capture. The sample's
@@ -140,8 +102,8 @@ final class MacWindowLifecycleProbe {
     }
 
     /// Minimizes the window while the shell writes, then restores it. The window draws nothing while minimized, and
-    /// once restored it draws what the shell wrote.
-    private func minimize(actor: ClientActor) async throws -> Minimized {
+    /// once restored it draws what the shell wrote. Returns the shell's PID.
+    private func minimize(actor: ClientActor) async throws -> Int {
         window.performMiniaturize(nil)
         try await wait("The window must minimize") { window.isMiniaturized }
         let before = submitted
@@ -151,28 +113,27 @@ final class MacWindowLifecycleProbe {
         }
         let parsed = await actor.snapshot()
         guard let final = marker(in: parsed), final.pid == first.pid else { throw Failure("The shell changed.") }
-        let framesWhileMinimized = submitted - before
+        guard submitted == before else { throw Failure("The minimized window drew \(submitted - before) frames.") }
         window.deminiaturize(nil)
-        try await takeKeyboard()
+        try await host.bringForward(window)
         try await wait("The restored window must draw what the shell wrote while it was minimized") {
-            visible && (lastCompleted ?? 0) >= parsed.generation
+            !window.isMiniaturized && (lastCompleted ?? 0) >= parsed.generation
         }
         progress("The window minimized and restored with the shell's latest output.")
-        return Minimized(shellPID: final.pid, firstTick: first.tick, finalTick: final.tick,
-                         framesWhileMinimized: framesWhileMinimized)
+        return final.pid
     }
 
     /// Closes the window and opens it again, as an app's terminal window does beside its main window. Then scrolling,
     /// typing, the cursor's blink and its outline must each draw. A view that only draws new output, or that waits
     /// for the window to display it, fails here.
-    private func reopen() async throws -> Reopen {
+    private func reopen() async throws {
         // The app's main window stays open, so closing the terminal's leaves the app active.
         let other = NSWindow(contentRect: NSRect(x: window.frame.maxX + 20, y: window.frame.minY, width: 240, height: 120),
                              styleMask: [.titled], backing: .buffered, defer: false)
         other.isReleasedWhenClosed = false
         other.title = "Other"
         defer { other.close() }
-        try await takeKeyboard()
+        try await host.bringForward(window)
         other.orderFront(nil)
         guard let input = host.view.subviews.first(where: { $0 is NSTextInputClient }) else {
             throw Failure("The view had no input.")
@@ -182,7 +143,7 @@ final class MacWindowLifecycleProbe {
         try await wait("The window must close") { !window.isVisible }
         guard let openWindow = host.openWindow else { throw Failure("The window scene had no way to open again.") }
         openWindow()
-        try await takeKeyboard()
+        try await host.bringForward(window)
         // A window scene shows the window it kept, which no longer passes needsDisplay on to its views.
         guard host.view.window === window else { throw Failure("SwiftUI opened a new window instead of the one it kept.") }
         try await wait("The reopened window's shell must answer") { host.hasUsableClient }
@@ -191,10 +152,9 @@ final class MacWindowLifecycleProbe {
         // The shell fills history.
         try NativeWorkflowActions.input(.text("i=0; while [ $i -lt 90 ]; do echo fill-$i; i=$((i+1)); done\r"), view: host.view)
         try await wait("The shell's output must fill history and draw") {
-            guard let shown = host.view.viewport.terminal, shown.rows.contains(where: { $0.text == "fill-89" }) else { return false }
-            return (lastCompleted ?? 0) >= shown.generation
+            host.view.viewport.terminal?.rows.contains { $0.text == "fill-89" } == true && isDrawn
         }
-        try await settle()
+        try await host.settle()
         guard let latestTop = drawn?.gridTop else { throw Failure("The view drew no frame of its history.") }
 
         // A wheel scrolls up through history, and the view draws the rows it scrolled to.
@@ -204,10 +164,8 @@ final class MacWindowLifecycleProbe {
         input.scrollWheel(with: event)
         try await wait("A scroll into history must draw the rows it shows") {
             host.view.viewport.offset > 0 && submitted > beforeScroll && drawn?.offset == host.view.viewport.offset
+                && drawn?.gridTop != latestTop
         }
-        let scrolled = host.view.viewport.offset
-        let framesAfterScroll = submitted - beforeScroll
-        let scrolledTop = drawn?.gridTop ?? latestTop
         progress("A scroll into history drew the rows it showed.")
 
         // Typing returns to the latest.
@@ -216,20 +174,18 @@ final class MacWindowLifecycleProbe {
         try await wait("Typing must return the view to the latest and draw it") {
             host.view.viewport.offset == 0 && submitted > beforeTyping && drawn?.offset == 0
         }
-        let framesAfterTyping = submitted - beforeTyping
         progress("Typing returned to the latest and drew it.")
-        try await settle()
+        try await host.settle()
 
         // The cursor blinks while the window takes typing, drawing frames with no output. The app holds it still for
         // the other checks' frame counts.
         host.view.prefersNonBlinkingCursor = false
         defer { host.view.prefersNonBlinkingCursor = true }
-        try await takeKeyboard()
+        try await host.bringForward(window)
         try await wait("The window must take typing") { host.view.drawsFocused }
         try await Task.sleep(for: .milliseconds(300))
         let beforeBlink = submitted
         try await wait("The cursor must blink in the key window") { submitted - beforeBlink >= 3 }
-        let blinkFrames = submitted - beforeBlink
         progress("The cursor blinked in the key window.")
 
         // The other window taking the keyboard leaves the cursor outlined and steady.
@@ -238,57 +194,18 @@ final class MacWindowLifecycleProbe {
         try await wait("The cursor must draw outlined once its window loses the keyboard") {
             !window.isKeyWindow && !host.view.drawsFocused && submitted > beforeOutline && drawn?.focused == false
         }
-        let outlineFrames = submitted - beforeOutline
         try await Task.sleep(for: .milliseconds(300))
         let beforeSteady = submitted
         try await Task.sleep(for: .seconds(1.5))
-        let framesWhileOutlined = submitted - beforeSteady
-        guard framesWhileOutlined == 0 else {
-            throw Failure("The outlined cursor drew \(framesWhileOutlined) frames in 1.5 s with no output, so it kept blinking.")
+        guard submitted == beforeSteady else {
+            throw Failure("The outlined cursor drew \(submitted - beforeSteady) frames in 1.5 s with no output, so it kept blinking.")
         }
         progress("The cursor drew outlined and steady once its window lost the keyboard.")
         window.makeKeyAndOrderFront(nil)
-        return Reopen(sameWindow: true, scrolledRows: scrolled,
-                      framesAfterScroll: framesAfterScroll, framesAfterTyping: framesAfterTyping, blinkFrames: blinkFrames,
-                      outlineFrames: outlineFrames, framesWhileOutlined: framesWhileOutlined,
-                      latestGridTop: latestTop, scrolledGridTop: scrolledTop)
     }
 
     private func progress(_ step: String) {
         FileHandle.standardError.write(Data("Window lifecycle: \(step)\n".utf8))
-    }
-
-    /// Brings the app forward with the terminal's window key. A hosted Mac can hand activation to Finder after the
-    /// app closes or minimizes its window and refuse it back to `activate()`, so the app then opens its own bundle,
-    /// which Launch Services brings forward as it does any app it opens.
-    private func takeKeyboard() async throws {
-        let deadline = CACurrentMediaTime() + 60
-        var reopened = false
-        while !(window.isVisible && window.isKeyWindow && NSApp.isActive && host.view.window != nil) {
-            guard CACurrentMediaTime() < deadline else {
-                throw Failure("The window must open and take the keyboard; frontmost=\(frontmost ?? "none"), "
-                              + "active=\(NSApp.isActive), visible=\(window.isVisible), key=\(window.isKeyWindow).")
-            }
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate()
-            if !reopened, CACurrentMediaTime() > deadline - 58, !NSApp.isActive {
-                reopened = true
-                let configuration = NSWorkspace.OpenConfiguration()
-                configuration.activates = true
-                _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
-            }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-    }
-
-    /// Waits until the view's terminal has held still for a second.
-    private func settle() async throws {
-        var last = host.view.viewport.terminal?.generation, since = CACurrentMediaTime()
-        try await wait("The shell's output must settle") {
-            let now = host.view.viewport.terminal?.generation
-            if now != last { (last, since) = (now, CACurrentMediaTime()) }
-            return CACurrentMediaTime() - since >= 1
-        }
     }
 
     private func marker(in terminal: Terminal?) -> Marker? {

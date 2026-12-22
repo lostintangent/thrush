@@ -18,19 +18,17 @@ final class WorkflowDriver {
         let outputBytes: Int
         let attachments: Int
         let error: String?
-        let capture: Bool?
     }
-    private struct Entry: Codable {
+    private struct Entry: Encodable {
         let name: String, eventIndex: Int
         let columns: Int, rows: Int, receivedBytes: Int, attachments: Int
         let generation: UInt64, acceptedGeneration: UInt64, renderedGeneration: UInt64
-        let synchronized: Bool, hasPresentationTime: Bool
         let copiedText: String?
         /// Whether the iPhone keyboard was up, so the grid fit the canvas above it. Nil on Mac.
         let keyboard: Bool?
     }
     private struct Report: Encodable {
-        let workflow: String, sourceSHA256: String?
+        let workflow: String
         let completed: Bool
         let checkpoints: [Entry]
     }
@@ -38,8 +36,6 @@ final class WorkflowDriver {
     private struct SubmittedFrame {
         let submittedAt: Double
         let generation: UInt64
-        let drawableSize: CGSize
-        let drawableGrid: CGRect
         let layout: WorkflowCapture.Layout
     }
 
@@ -51,13 +47,11 @@ final class WorkflowDriver {
     private var lastFrame: SubmittedFrame?
     private var inFlight: [Double: SubmittedFrame] = [:]
     private var submittedGeneration: UInt64?
-    private var lastTimedSubmission = -Double.infinity
     private var firstSubmission = -Double.infinity
     private var entries: [Entry] = []
     private var lastCheckpoint: Recording.Event?
 
-    private init(control: URL, output: URL, view: TerminalMetalView, client: TerminalClient,
-                 setActive: @escaping (Bool) -> Void) {
+    init(control: URL, output: URL, view: TerminalMetalView, client: TerminalClient, setActive: @escaping (Bool) -> Void) {
         self.control = control
         self.output = output
         self.view = view
@@ -65,24 +59,15 @@ final class WorkflowDriver {
         self.setActive = setActive
     }
 
-    static func startIfRequested(view: TerminalMetalView, client: TerminalClient, setActive: @escaping (Bool) -> Void) {
-        let args = CommandLine.arguments
-        guard let i = args.firstIndex(of: "--workflow-driver"), i + 1 < args.count,
-              let j = args.firstIndex(of: "--workflow-output"), j + 1 < args.count else { return }
-        let folder = URL(fileURLWithPath: args[j + 1], isDirectory: true)
+    /// Runs the workflow the controller holds, and leaves a failure where the runner looks for one.
+    func start() {
         Task {
             do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                guard let url = URL(string: args[i + 1]), url.scheme == "http",
-                      ["127.0.0.1", "localhost", "[::1]"].contains(url.host ?? "") else {
-                    throw Failure("The fixture control listener must use a loopback HTTP address.")
-                }
-                let driver = WorkflowDriver(control: url, output: folder, view: view, client: client, setActive: setActive)
-                try await driver.run()
+                try await run()
             } catch {
                 let detail = String(describing: error) + "\n"
                 FileHandle.standardError.write(Data(detail.utf8))
-                try? detail.write(to: folder.appending(path: "workflow-error.txt"), atomically: true, encoding: .utf8)
+                try? detail.write(to: output.appending(path: "workflow-error.txt"), atomically: true, encoding: .utf8)
             }
         }
     }
@@ -119,33 +104,21 @@ final class WorkflowDriver {
         try Data().write(to: trace, options: .withoutOverwriting)
         let log = try FileHandle(forWritingTo: trace)
         defer { try? log.close() }
-        let originalSubmitHook = view.onFrameSubmitted
         view.onFrameSubmitted = { [weak self] time, size, grid in
-            originalSubmitHook?(time, size, grid)
             guard let self, size != nil, let shown = view.viewport.terminal,
                   let layout = WorkflowCapture.Layout(view: view, drawableGrid: grid) else { return }
             submittedGeneration = shown.generation
-            inFlight[time] = SubmittedFrame(submittedAt: time, generation: shown.generation,
-                                            drawableSize: view.metalLayer.drawableSize, drawableGrid: grid, layout: layout)
+            inFlight[time] = SubmittedFrame(submittedAt: time, generation: shown.generation, layout: layout)
         }
-        let originalCompletionHook = view.onFrameCompleted
         view.onFrameCompleted = { [weak self] measurement in
-            originalCompletionHook?(measurement)
             let time = measurement.submittedAt
             guard let self, let frame = inFlight.removeValue(forKey: time), measurement.gpuCompleted,
                   time >= firstSubmission, time >= (lastFrame?.submittedAt ?? -Double.infinity) else { return }
             lastFrame = frame
         }
-        let originalFrameHook = view.onFrame
-        view.onFrame = { [weak self] frame in
-            originalFrameHook?(frame)
-            guard let self, frame.presentedTime != nil else { return }
-            lastTimedSubmission = max(lastTimedSubmission, frame.submittedAt)
-        }
         defer {
-            view.onFrame = originalFrameHook
-            view.onFrameCompleted = originalCompletionHook
-            view.onFrameSubmitted = originalSubmitHook
+            view.onFrameCompleted = nil
+            view.onFrameSubmitted = nil
             http.invalidateAndCancel()
         }
 
@@ -184,7 +157,7 @@ final class WorkflowDriver {
             case .completed:
                 let names = fixture.events.filter { $0.checkpoint != nil }.map(\.name)
                 guard entries.map(\.name) == names else { throw Failure("The controller completed with missing checkpoints.") }
-                let report = Report(workflow: fixture.name, sourceSHA256: fixture.sha256, completed: true, checkpoints: entries)
+                let report = Report(workflow: fixture.name, completed: true, checkpoints: entries)
                 try save(report, as: "workflow-report.json")
                 return
             case .input, .resize, .detach, .resume, .checkpoint:
@@ -216,7 +189,7 @@ final class WorkflowDriver {
                     let entry = try await inspect(expected, state: state)
                     entries.append(entry)
                     lastCheckpoint = expected
-                    if state.capture ?? shouldCapture(event.name) { try await capture(entry) }
+                    if shouldCapture(event.name) { try await capture(entry) }
                     let (status, body) = try await request("ack", post: JSONEncoder().encode(entry))
                     guard status == 204 else { throw httpFailure("ack", status, body) }
                     try log.write(contentsOf: Data("ack \(state.eventIndex) \(entry.receivedBytes) bytes\n".utf8))
@@ -288,7 +261,6 @@ final class WorkflowDriver {
                                  rows: live.size.rows, receivedBytes: received,
                                  attachments: state.attachments, generation: live.generation,
                                  acceptedGeneration: accepted.generation, renderedGeneration: frame.generation,
-                                 synchronized: live.modes.synchronizedOutput, hasPresentationTime: lastTimedSubmission == frame.submittedAt,
                                  copiedText: copied, keyboard: NativeWorkflowActions.keyboardIsUp(view))
                 } catch {
                     detail = "\(error) (client cursor row \(live.cursorRow), displayed \(accepted?.cursorRow ?? -1), history offset \(view.viewport.offset))"

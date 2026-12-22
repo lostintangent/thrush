@@ -80,7 +80,7 @@ enum PhoneCapture {
 
     #if os(iOS)
     static func observe(_ host: E2EHost, view: TerminalMetalView, in root: UIView) -> (() -> Void)? {
-        guard CommandLine.arguments.contains("--capture-state") else { return nil }
+        guard host.options.capturesState else { return nil }
         let destination = URL.documentsDirectory.appending(path: "capture-state.json")
         let layout: () -> (state: State, drawing: Drawing?)? = { [weak host, weak view, weak root] in
             guard let host, let view, let root, let scene = root.window?.windowScene, !root.bounds.isEmpty else { return nil }
@@ -153,9 +153,8 @@ enum PhoneCapture {
     /// Darwin notification, which leaves the keyboard up through the turn.
     static let turnNotification = "app.thrush.e2e.turn"
 
-    static func orient(_ scene: UIScene) {
-        guard let window = scene as? UIWindowScene else { return }
-        if CommandLine.arguments.contains("--capture-state") {
+    static func orient(_ scene: UIWindowScene, _ options: E2EOptions) {
+        if options.capturesState {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
                 Task { @MainActor in
                     guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
@@ -163,7 +162,7 @@ enum PhoneCapture {
                 }
             }, turnNotification as CFString, nil, .deliverImmediately)
         }
-        if CommandLine.arguments.contains("--capture-landscape") { turn(window, landscape: true) }
+        if options.startsInLandscape { turn(scene, landscape: true) }
     }
 
     private static func turn(_ scene: UIWindowScene, landscape: Bool) {

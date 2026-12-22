@@ -46,29 +46,10 @@ final class MacEchoProbe {
     private var ready = false
     private var pending: Pending?
 
-    private init(_ host: E2EHost, _ window: NSWindow) {
+    init(_ host: E2EHost, _ window: NSWindow) {
         self.host = host
         self.window = window
-    }
-
-    static func startIfRequested(host: E2EHost, window: NSWindow) {
-        let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: "--echo"), index + 1 < arguments.count else { return }
-        let destination = URL(fileURLWithPath: arguments[index + 1])
-        let check = Self(host, window)
-        check.observe()
-        Task {
-            do {
-                let report = try await check.run()
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                try encoder.encode(report).write(to: destination, options: .atomic)
-                NSApp.terminate(nil)
-            } catch {
-                FileHandle.standardError.write(Data("Echo check failed: \(error)\n".utf8))
-                exit(EXIT_FAILURE)
-            }
-        }
+        observe()
     }
 
     private func observe() {
@@ -106,88 +87,53 @@ final class MacEchoProbe {
         return (0..<shown.size.rows).contains { shown.text(inRow: $0).contains(text) }
     }
 
-    /// Waits for `predicate`, failing once `seconds` pass.
-    private func wait(_ description: String, seconds: Double = 30, until predicate: () -> Bool) async throws {
-        let deadline = CACurrentMediaTime() + seconds
-        while !predicate() {
-            guard CACurrentMediaTime() < deadline else {
-                throw Failure("\(description); the cursor's row reads \(String(beforeCursor).debugDescription).")
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
-    /// Waits until the screen hasn't changed for `seconds`.
-    private func settle(_ seconds: Double = 1) async throws {
-        var generation = host.view.viewport.terminal?.generation
-        var since = CACurrentMediaTime()
-        try await wait("The screen must settle", seconds: 60) {
-            let now = host.view.viewport.terminal?.generation
-            if now != generation { (generation, since) = (now, CACurrentMediaTime()) }
-            return CACurrentMediaTime() - since >= seconds
-        }
-    }
-
-    private func run() async throws -> Report {
-        try await wait("The terminal must have a usable shell") { ready && window.isVisible }
-        // A person types into the key window of the app in front. macOS can refuse a background launch the front, and
-        // then lets the app have it once it opens its own bundle.
-        var reopened = false
-        let start = CACurrentMediaTime()
-        try await wait("The window must take the keyboard") {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate()
-            if !reopened, CACurrentMediaTime() - start > 2, !NSApp.isActive {
-                reopened = true
-                let configuration = NSWorkspace.OpenConfiguration()
-                configuration.activates = true
-                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
-            }
-            return window.isKeyWindow && NSApp.isActive
-                && (window.firstResponder as? NSView)?.isDescendant(of: host.view) == true
-        }
+    func run() async throws -> some Encodable {
+        try await host.wait("The terminal must have a usable shell") { ready && window.isVisible }
+        // A person types into the key window of the app in front.
+        try await host.bringForward(window)
+        try await host.wait("The terminal must have the keyboard") { host.hasKeyboard(in: window) }
         var programs: [Program] = []
 
-        try await wait("The shell must show its prompt") { beforeCursor == "thrush$ " }
+        try await host.wait("The shell must show its prompt") { beforeCursor == "thrush$ " }
         var echoes: [Echo] = []
         for _ in 0..<Self.lines {
-            try await settle(Self.pause)
+            try await host.settle(Self.pause)
             echoes += try await type()
             try press("u", control: true)
-            try await wait("Ctrl-U must clear the shell's line") { beforeCursor == "thrush$ " }
+            try await host.wait("Ctrl-U must clear the shell's line") { beforeCursor == "thrush$ " }
         }
         programs.append(Program(name: "shell", echoes: echoes))
 
         try NativeWorkflowActions.input(.text("vim\r"), view: host.view)
-        try await wait("Vim must start") { host.view.viewport.terminal?.isAlternate == true && screenContains("~") }
-        try await settle()
+        try await host.wait("Vim must start") { host.view.viewport.terminal?.isAlternate == true && screenContains("~") }
+        try await host.settle()
         try press("i")
         echoes = []
         for line in 0..<Self.lines {
             if line > 0 {
                 try press("\r")
-                try await wait("Vim must start a new line") { host.view.viewport.terminal?.cursorRow == line }
+                try await host.wait("Vim must start a new line") { host.view.viewport.terminal?.cursorRow == line }
             }
-            try await settle(Self.pause)
+            try await host.settle(Self.pause)
             echoes += try await type()
         }
         programs.append(Program(name: "vim", echoes: echoes))
         try press("\u{1b}")
         try NativeWorkflowActions.input(.text(":q!\r"), view: host.view)
-        try await wait("Vim must quit to the prompt") {
+        try await host.wait("Vim must quit to the prompt") {
             host.view.viewport.terminal?.isAlternate == false && beforeCursor.hasSuffix("thrush$ ")
         }
 
         try NativeWorkflowActions.input(.text("codex\r"), view: host.view)
-        try await wait("Codex must start", seconds: 150) {
+        try await host.wait("Codex must start", seconds: 150) {
             screenContains("OpenAI Codex") && screenContains("Ask Codex to do anything")
         }
         echoes = []
         for _ in 0..<Self.lines {
-            try await settle(Self.pause)
+            try await host.settle(Self.pause)
             echoes += try await type()
             try press("u", control: true)
-            try await wait("Ctrl-U must clear Codex's composer") { !screenContains(Self.line) }
+            try await host.wait("Ctrl-U must clear Codex's composer") { !screenContains(Self.line) }
         }
         programs.append(Program(name: "codex", echoes: echoes))
 
@@ -213,7 +159,7 @@ final class MacEchoProbe {
             pending = Pending(typed: typed, time: time)
             try press(character, at: time)
             let sent = CACurrentMediaTime()
-            try await wait("The key \(String(character).debugDescription) must show", seconds: 5) { pending?.shown == true }
+            try await host.wait("The key \(String(character).debugDescription) must show", seconds: 5) { pending?.shown == true }
             guard let key = pending, let arrived = key.arrived, let submitted = key.submitted else {
                 throw Failure("The key \(String(character).debugDescription) showed in no frame.")
             }

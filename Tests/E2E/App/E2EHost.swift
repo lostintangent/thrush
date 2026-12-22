@@ -28,7 +28,12 @@ struct E2EOptions {
     let test: Test
     let appearance: Appearance
     let keyboard: Bool
-    let runsWorkflowDriver: Bool
+    /// The iPhone writes what it shows to its Documents folder, and starts in landscape when asked.
+    let capturesState, startsInLandscape: Bool
+    /// The live controller's address, and the folder the driver writes to.
+    let workflow: (driver: URL, output: URL)?
+    /// Where a Mac check writes what it found.
+    let windowLifecycle, echo: URL?
 
     init(_ arguments: [String] = CommandLine.arguments) {
         func value(after key: String) -> String? {
@@ -36,14 +41,19 @@ struct E2EOptions {
                   !arguments[index + 1].hasPrefix("--") else { return nil }
             return arguments[index + 1]
         }
-        runsWorkflowDriver = value(after: "--workflow-driver") != nil && value(after: "--workflow-output") != nil
         let testName = value(after: "--test")
         test = testName.flatMap(Test.init(rawValue:)) ?? .shell
         // A test alone plays from the mock server on the sample's default port.
         endpoint = (value(after: "--endpoint") ?? testName.map { _ in "http://127.0.0.1:9138" })
             .map { Self.endpoint($0, test: testName) }
         appearance = value(after: "--appearance").flatMap(Appearance.init(rawValue:)) ?? .system
-        keyboard = arguments.contains("--keyboard") || !arguments.contains("--hide-keyboard")
+        keyboard = !arguments.contains("--hide-keyboard")
+        capturesState = arguments.contains("--capture-state")
+        startsInLandscape = arguments.contains("--capture-landscape")
+        let driver = value(after: "--workflow-driver").flatMap(URL.init(string:))
+        workflow = driver.flatMap { driver in value(after: "--workflow-output").map { (driver, URL(filePath: $0)) } }
+        windowLifecycle = value(after: "--window-lifecycle").map { URL(filePath: $0) }
+        echo = value(after: "--echo").map { URL(filePath: $0) }
     }
 
     /// The runners pass an HTTP base address like http://127.0.0.1:9138, which the sample reads as a WebSocket origin.
@@ -97,7 +107,7 @@ final class E2EHost: ObservableObject {
     }
 
     var probe: TerminalView.Probe {
-        TerminalView.Probe(metalView: view, isVisible: options.runsWorkflowDriver ? true : nil,
+        TerminalView.Probe(metalView: view, isVisible: options.workflow == nil ? nil : true,
                            isInForeground: isDetached ? false : nil,
                            observe: { [weak self] in self?.observe($0) },
                            prepare: { [weak self] in await self?.prepare($0) })
@@ -114,7 +124,7 @@ final class E2EHost: ObservableObject {
                 if capture == nil { capture = PhoneCapture.observe(self, view: view, in: root) ?? {} }
                 capture?()
                 if scene.activationState == .foregroundActive {
-                    if !oriented { PhoneCapture.orient(scene) }
+                    if !oriented { PhoneCapture.orient(scene, options) }
                     oriented = true
                     if !focused, hasUsableClient {
                         focused = view.focusInput()
@@ -146,15 +156,13 @@ final class E2EHost: ObservableObject {
         client = next
         hasUsableClient = false
         guard first else { return }
-        if options.runsWorkflowDriver {
-            WorkflowDriver.startIfRequested(view: view, client: next) { [weak self] in self?.isDetached = !$0 }
+        if let (control, output) = options.workflow {
+            WorkflowDriver(control: control, output: output, view: view, client: next) { [weak self] in self?.isDetached = !$0 }
+                .start()
         }
         #if os(macOS)
         while view.window == nil { try? await Task.sleep(for: .milliseconds(10)) }
-        if let window = view.window {
-            MacWindowLifecycleProbe.startIfRequested(host: self, window: window)
-            MacEchoProbe.startIfRequested(host: self, window: window)
-        }
+        if let window = view.window { startCheck(of: window) }
         #endif
     }
 

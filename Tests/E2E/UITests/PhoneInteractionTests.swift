@@ -194,7 +194,7 @@ final class PhoneInteractionTests: XCTestCase {
 
     private func launch(test: String) throws {
         let address = try XCTUnwrap(ProcessInfo.processInfo.environment["THRUSH_CAPTURE_ENDPOINT"])
-        app.launchArguments = ["--endpoint", address, "--test", test, "--keyboard", "--capture-state"]
+        app.launchArguments = ["--endpoint", address, "--test", test, "--capture-state"]
         app.launch()
         launched = true
     }
