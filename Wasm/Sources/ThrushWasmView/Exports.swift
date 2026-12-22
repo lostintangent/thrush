@@ -11,8 +11,8 @@ import ThrushCore
 
 nonisolated(unsafe) private var terminals: [Terminal?] = []
 #if VIEW
-/// What a browser's view keeps beside each terminal it shows.
-nonisolated(unsafe) private var views: [View?] = []
+/// Each terminal's view, by the terminal's handle.
+nonisolated(unsafe) private var views: [View] = []
 #endif
 nonisolated(unsafe) private var input = Bytes()
 nonisolated(unsafe) private var output = Bytes()
@@ -28,7 +28,7 @@ func newTerminal(columns: Int, rows: Int, historyLimit: Int) -> Int {
     }
     terminals.append(terminal)
     #if VIEW
-    views.append(nil)
+    views.append(View())
     #endif
     return terminals.count - 1
 }
@@ -37,7 +37,7 @@ func newTerminal(columns: Int, rows: Int, historyLimit: Int) -> Int {
 func dispose(handle: Int) {
     terminals[handle] = nil
     #if VIEW
-    views[handle] = nil
+    views[handle] = View()
     #endif
 }
 
@@ -129,8 +129,7 @@ func characterKey(handle: Int, scalar: Int, shifted: Int, modifiers: Int) -> Int
 /// Encodes ⌘←, or ⌘→ with `end`, and either with ⇧ when `shift`, as `Viewport.lineKey` finds it.
 @_expose(wasm, "thrush_line_key")
 func lineKey(handle: Int, end: Bool, shift: Bool) -> Int {
-    guard let view = views[handle] else { return 0 }
-    return type(handle, view.viewport.lineKey(end: end, shift: shift))
+    type(handle, withViewport(handle) { $0.lineKey(end: end, shift: shift) })
 }
 
 /// Encodes the first `count` bytes of the input buffer as typed text, or as a paste.
@@ -150,7 +149,7 @@ func focus(handle: Int, focused: Bool) -> Int {
 /// and every scroll are the reader's.
 @_expose(wasm, "thrush_program_listens")
 func programListens(handle: Int, listens: Bool) {
-    views[handle]?.viewport.programListens = listens
+    views[handle].viewport.programListens = listens
 }
 
 // Out of line, so the exports that send input share one copy.
@@ -162,11 +161,11 @@ private func encode(_ handle: Int, _ action: Terminal.Input, times: Int = 1) -> 
 private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
     let view = views[handle]
     if let pages = Viewport.pages(for: action) {
-        view?.viewport.scrollPage(by: pages)
+        view.viewport.scrollPage(by: pages)
         return -1
     }
     let count = encode(handle, action)
-    if count > 0, let view { view.redraws = view.viewport.prepareForInput(action) || view.redraws }
+    if count > 0 { view.redraws = view.viewport.prepareForInput(action) || view.redraws }
     return count
 }
 
@@ -231,14 +230,14 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
         case .none: break
         }
         return result
-    } ?? 0
+    }
 }
 
 /// Leaves the shape the program gave the pointer with OSC 22 in the output buffer, as a CSS cursor name, and returns its
 /// length, which is 0 while the view's own shows.
 @_expose(wasm, "thrush_pointer_shape")
 func pointerShape(handle: Int) -> Int {
-    withViewport(handle) { output.store($0.source?.pointerShape ?? "") } ?? 0
+    withViewport(handle) { output.store($0.source?.pointerShape ?? "") }
 }
 
 /// A wheel turns `distance` device pixels toward newer lines at a point, with `modifiers` as `thrush_key` takes
@@ -261,7 +260,7 @@ func wheel(handle: Int, distance: Int, modifiers: Int, x: Double, y: Double) -> 
             output.put(withTerminal(handle) { $0.encode(.pointer(step)) })
         }
         return output.count
-    } ?? -1
+    }
 }
 
 /// The web or app link under a point, which the view covers with a link of the page's own. Leaves the left, top, width
@@ -288,7 +287,7 @@ func link(handle: Int, x: Double, y: Double) -> Int {
         output.put(Float(viewport.rowHeight))
         output.put(hit.link.uri)
         return output.count - 16
-    } ?? 0
+    }
 }
 
 /// Leaves the selected text in the output buffer as UTF-8, and returns its length, which is 0 with no selection.
@@ -297,13 +296,13 @@ func selectedText(handle: Int) -> Int {
     withViewport(handle) { viewport in
         guard let selection = viewport.selection, let source = viewport.source else { return 0 }
         return output.store(source.text(in: selection))
-    } ?? 0
+    }
 }
 
 /// Glows the selection from the next frame, as a copy does.
 @_expose(wasm, "thrush_glow_copy")
 func glowCopy(handle: Int) {
-    views[handle]?.viewport.copyGlow.start()
+    views[handle].viewport.copyGlow.start()
 }
 
 /// Leaves the terminal's last `lines` lines in the output buffer as UTF-8, as a copy of them reads, and returns
@@ -321,9 +320,8 @@ private func withTerminal<Result>(_ handle: Int, _ body: (inout Terminal) -> Res
 
 /// Works on a view's viewport in place. Reading a member that doesn't change it straight from the view copies the
 /// whole viewport first.
-private func withViewport(_ handle: Int, _ body: (inout Viewport) -> Int) -> Int? {
-    guard let view = views[handle] else { return nil }
-    return body(&view.viewport)
+private func withViewport<Result>(_ handle: Int, _ body: (inout Viewport) -> Result) -> Result {
+    body(&views[handle].viewport)
 }
 
 // MARK: Finding
@@ -336,18 +334,16 @@ private func withViewport(_ handle: Int, _ body: (inout Viewport) -> Int) -> Int
 @_expose(wasm, "thrush_find")
 func find(handle: Int, count: Int, flags: Int) {
     let query = String(decoding: UnsafeBufferPointer(start: input.base, count: count), as: UTF8.self)
-    views[handle]?.viewport.find(query, matchCase: flags & 1 != 0, next: flags & 2 == 0)
+    views[handle].viewport.find(query, matchCase: flags & 1 != 0, next: flags & 2 == 0)
 }
 
 /// Clears the query and selects the current match.
 @_expose(wasm, "thrush_end_find")
 func endFind(handle: Int) {
-    views[handle]?.viewport.endFind()
+    views[handle].viewport.endFind()
 }
 
 // MARK: Drawing
-
-// `thrush_layout` gives a terminal its view, and until then the calls below do nothing.
 
 /// Lays out a view of the terminal on a canvas `width` × `height` device pixels, whose bottom `inset` pixels
 /// something covers, with the padding and font numbers `GridMetrics` takes, and tells the terminal a cell's size in
@@ -369,10 +365,8 @@ func layout(handle: Int, width: Int, height: Int, inset: Int, scale: Double, pad
                               underline: underlinePosition.isNaN || underlineThickness.isNaN
                                   ? nil : (underlinePosition, underlineThickness),
                               boxStroke: boxStroke.isNaN ? nil : boxStroke)
-    let view = views[handle] ?? View()
-    view.width = width
-    view.viewport.layout(height: height, metrics: metrics, inset: inset)
-    views[handle] = view
+    views[handle].width = width
+    views[handle].viewport.layout(height: height, metrics: metrics, inset: inset)
     terminals[handle]!.cellPixels = metrics.cellPixels
     let fits = metrics.size(width: width, height: height, inset: inset)
     let canvas = metrics.canvas(for: terminals[handle]!.size)
@@ -415,8 +409,7 @@ func theme(handle: Int) -> Int {
         match: derived(22), currentMatch: derived(23),
         backgroundOpacity: Double(words.loadUnaligned(fromByteOffset: 24 * 4, as: Float.self))
     )
-    if views[handle] == nil { views[handle] = View() }
-    views[handle]!.theme = theme
+    views[handle].theme = theme
     let report = terminals[handle]!.setPalette(theme.palette, cursor: theme.cursor).map { encode(handle, $0) } ?? 0
     return report << 1 | (terminals[handle]!.appearance == .dark ? 1 : 0)
 }
@@ -443,7 +436,7 @@ func defaultTheme(dark: Bool) -> Int {
 /// Returns the color of the view's selected text, `0xrrggbb`, which the key row's chosen modifier takes too.
 @_expose(wasm, "thrush_selection_foreground")
 func selectionForeground(handle: Int) -> UInt32 {
-    word(views[handle]!.theme.resolvedSelectionForeground)
+    word(views[handle].theme.resolvedSelectionForeground)
 }
 
 /// Takes the terminal's latest output into the view, scrolls history under a selection dragged past the rows' top or
@@ -458,7 +451,8 @@ func selectionForeground(handle: Int) -> UInt32 {
 @_expose(wasm, "thrush_frame")
 func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time: Double, cursorBlinks: Bool,
            cursorShape: Int, reducesMotion: Bool, accent: Int) -> Int {
-    guard let view = views[handle], let metrics = view.viewport.metrics else { return 0 }
+    let view = views[handle]
+    guard let metrics = view.viewport.metrics else { return 0 }
     view.display(terminals[handle]!.snapshot(), at: time)
     _ = view.viewport.scrollSelection(at: time)
     let accent = accent < 0 ? nil : rgb(UInt32(truncatingIfNeeded: accent))
@@ -475,7 +469,7 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
 /// output or a selection dragged past the rows' top or bottom makes it, or NaN when nothing waits.
 @_expose(wasm, "thrush_next_frame")
 func nextFrame(handle: Int, time: Double) -> Double {
-    guard let view = views[handle] else { return .nan }
+    let view = views[handle]
     if view.viewport.scrollsSelection { return 0 }
     let next = min(view.viewport.nextFrame(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
@@ -486,7 +480,7 @@ func nextFrame(handle: Int, time: Double) -> Double {
 /// draws again at once. Otherwise the picture is the one already drawn.
 @_expose(wasm, "thrush_restart_cursor_blink")
 func restartCursorBlink(handle: Int, time: Double) -> Int {
-    guard let view = views[handle] else { return 0 }
+    let view = views[handle]
     defer { view.redraws = false }
     return view.viewport.rows.restartCursorBlink(at: time) || view.redraws ? 1 : 0
 }
@@ -505,7 +499,7 @@ func reset(handle: Int, columns: Int, rows: Int, newShell: Bool, historyLimit: I
     } else {
         terminals[handle]!.prepareForReplay(at: size, historyLimit: limit)
     }
-    views[handle]?.replaces = newShell ? .newShell : .replay
+    views[handle].replaces = newShell ? .newShell : .replay
 }
 
 /// Leaves the terminal's progress, title and working directory in the output buffer when any of them changed since
@@ -513,8 +507,7 @@ func reset(handle: Int, columns: Int, rows: Int, newShell: Bool, historyLimit: I
 /// and its percent, then the title and the working directory follow as UTF-8 with a NUL between, which neither holds.
 @_expose(wasm, "thrush_changes")
 func changes(handle: Int) -> Int {
-    guard let view = views[handle] else { return 0 }
-    let progress = terminals[handle]!.progress
+    let view = views[handle], progress = terminals[handle]!.progress
     output.reset()
     output.put(byte: UInt8(progress?.state.number ?? 0))
     output.put(byte: UInt8(progress?.percent ?? 0))
@@ -572,7 +565,7 @@ func report(handle: Int) -> Int {
 /// starts over.
 @_expose(wasm, "thrush_reset_rows")
 func resetRows(handle: Int) {
-    views[handle]?.viewport.rows.reset()
+    views[handle].viewport.rows.reset()
 }
 
 /// Starts the terminal's view state over as its view goes, so a view that shows it next starts at the latest with
@@ -586,7 +579,7 @@ func forgetView(handle: Int) {
 /// to play.
 @_expose(wasm, "thrush_stop_blinking")
 func stopBlinking(handle: Int) {
-    views[handle]?.viewport.stopAnimating()
+    views[handle].viewport.stopAnimating()
 }
 
 // MARK: Scrolling
@@ -598,7 +591,7 @@ func stopBlinking(handle: Int) {
 /// Moves the view to `position`, beginning a scroll or joining the one in progress.
 @_expose(wasm, "thrush_scroll_to")
 func scroll(handle: Int, to position: Int) {
-    guard let view = views[handle] else { return }
+    let view = views[handle]
     if !view.viewport.isScrolling { view.viewport.beginScroll() }
     view.viewport.scroll(to: position)
 }
@@ -607,25 +600,25 @@ func scroll(handle: Int, to position: Int) {
 /// of it. One that was carried there already goes no further.
 @_expose(wasm, "thrush_rest")
 func rest(handle: Int) -> Int {
-    withViewport(handle) { $0.heading == nil ? $0.head(for: $0.position) - $0.position : 0 } ?? 0
+    withViewport(handle) { $0.heading == nil ? $0.head(for: $0.position) - $0.position : 0 }
 }
 
 /// Ends the scroll in progress, as `Viewport.land` does.
 @_expose(wasm, "thrush_end_scroll")
 func endScroll(handle: Int) {
-    views[handle]?.viewport.land()
+    views[handle].viewport.land()
 }
 
 @_expose(wasm, "thrush_scroll_to_latest")
 func scrollToLatest(handle: Int) {
-    views[handle]?.viewport.scrollToLatest()
+    views[handle].viewport.scrollToLatest()
 }
 
 /// Where ⌘↑ goes, or ⌘↓ unless `older`, as `Viewport.landOnCommand` finds it. The command it lands on shows its bar
 /// from the next frame. Returns the position to scroll to, or -1 when there's nowhere to go.
 @_expose(wasm, "thrush_land_on_command")
 func landOnCommand(handle: Int, older: Bool) -> Int {
-    withViewport(handle) { $0.landOnCommand(older: older) ?? -1 } ?? -1
+    withViewport(handle) { $0.landOnCommand(older: older) ?? -1 }
 }
 
 /// The viewport onto a terminal's lines, which draws them with the metrics and theme a browser gives.

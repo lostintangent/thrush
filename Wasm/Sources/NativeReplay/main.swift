@@ -74,7 +74,7 @@ for path in CommandLine.arguments.dropFirst() {
     let terminal = newTerminal(columns: capture.columns, rows: capture.rows, historyLimit: capture.history ?? 1_000)
     // The core's module keeps its own terminal, with no view or theme, as a server does.
     let server = newTerminal(columns: capture.columns, rows: capture.rows, historyLimit: capture.history ?? 1_000)
-    // A terminal has no view to draw until its first layout.
+    // A view draws nothing until its first layout.
     draw(terminal)
     // The canvas fits the terminal's grid, as the browser's view fits the grid to its canvas.
     var canvas = layout(terminal, 0, 0)
