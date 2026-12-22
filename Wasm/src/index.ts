@@ -142,6 +142,16 @@ export type CursorShape = "block" | "underline" | "bar";
 /** The shapes in the order the core counts them. */
 const cursorShapes: readonly CursorShape[] = ["block", "underline", "bar"];
 
+/** What a pointer event did, as `thrush_pointer` numbers it. */
+const enum PointerOutcome {
+    none,
+    report,
+    select,
+    menu,
+    open,
+    click,
+}
+
 export interface TerminalViewOptions {
     /**
      * The element the view fills, padding included, which it shows in as it's made. The grid lies inside the element's
@@ -328,7 +338,18 @@ export class TerminalView {
         checkFont(this.#font);
         this.#setCursorShape(options.cursorShape ?? "block");
         this.#renderer = new Renderer(core, this.#handle, this.#canvas, this.#font, () => this.#requestFrame());
-        const signal = this.#listening.signal;
+        const { signal } = this.#listening;
+        /** Listens until the view is disposed. */
+        const on = <Type extends keyof HTMLElementEventMap>(
+            target: EventTarget,
+            types: Type | Type[],
+            listener: (event: HTMLElementEventMap[Type]) => void,
+            options?: AddEventListenerOptions,
+        ) => {
+            for (const type of [types].flat()) {
+                target.addEventListener(type, listener as EventListener, { ...options, signal });
+            }
+        };
         const [element, scroller, canvas, textarea, anchor] = [
             this.#element,
             this.#scroller,
@@ -380,76 +401,49 @@ export class TerminalView {
 
         // Each pointer event names its device, and the mouse events a browser makes for a tap follow the tap's own, so
         // they go by the finger too. Links show their marks only to a finger, so a change of device redraws them.
-        for (const type of ["pointerdown", "pointermove"] as const) {
-            element.addEventListener(
-                type,
-                (event) => {
-                    const mouse = event.pointerType === "mouse";
-                    if (mouse === this.#mouse) return;
-                    this.#mouse = mouse;
-                    this.#requestFrame();
-                },
-                { signal },
-            );
-        }
-        element.addEventListener("mousedown", (event) => this.#press(event), { signal });
-        element.addEventListener(
-            "mousemove",
-            (event) => {
-                this.#over = event;
-                if (!event.buttons) this.#pointer(3, event);
-            },
-            { signal },
-        );
-        element.addEventListener(
-            "mouseleave",
-            (event) => {
-                this.#pointer(4, event, 0, false);
-                this.#over = undefined;
-            },
-            { signal },
-        );
-        // A drag goes on outside the view, until its buttons come up.
-        window.addEventListener(
-            "mousemove",
-            (event) => {
-                const { buttons } = event;
-                if (this.#pressing && buttons) this.#pointer(1, event, buttons & 1 ? 0 : buttons & 4 ? 1 : 2);
-            },
-            { signal },
-        );
-        window.addEventListener(
-            "mouseup",
-            (event) => {
-                if (!this.#pressing) return;
-                const result = this.#pointer(2, event, event.button);
-                this.#pressing = event.buttons !== 0;
-                // A double click selects a word instead, as a press while it waits says.
-                if (this.#displaced && (result & 7) === 5 && event.timeStamp - this.#pressed < 500) {
-                    this.#reclaiming = setTimeout(() => this.#driver.reclaim(), 500);
-                }
-                // No mouse rests over the link a finger taps, so the tap opens it through the anchor itself.
-                if (this.#opens && !this.#mouse && !this.#anchor.hidden) this.#anchor.click();
-            },
-            { signal },
-        );
-        // The link modifier engages the link under a resting pointer, even while another view has focus.
-        for (const type of ["keydown", "keyup"] as const) {
-            window.addEventListener(type, (event) => event.key === linkKey && this.#over && this.#pointer(4, event), {
-                signal,
-            });
-        }
-        window.addEventListener("blur", () => this.#over && this.#pointer(4, new KeyboardEvent("keyup")), { signal });
-        element.addEventListener("contextmenu", (event) => this.#menu(event), { signal });
-        // A click opens the link only where the core's rule does, and a middle click unless the program takes it.
-        anchor.addEventListener("click", (event) => this.#openLink(event, this.#opens), { signal });
-        anchor.addEventListener("auxclick", (event) => event.button === 1 && this.#openLink(event, !this.#reported), {
-            signal,
+        on(element, ["pointerdown", "pointermove"], (event) => {
+            const mouse = event.pointerType === "mouse";
+            if (mouse === this.#mouse) return;
+            this.#mouse = mouse;
+            this.#requestFrame();
         });
-        element.addEventListener("wheel", (event) => this.#wheel(event), { signal });
+        on(element, "mousedown", (event) => this.#press(event));
+        on(element, "mousemove", (event) => {
+            this.#over = event;
+            if (!event.buttons) this.#pointer(3, event);
+        });
+        on(element, "mouseleave", (event) => {
+            this.#pointer(4, event, 0, false);
+            this.#over = undefined;
+        });
+        // A drag goes on outside the view, until its buttons come up.
+        on(window, "mousemove", (event) => {
+            const { buttons } = event;
+            if (this.#pressing && buttons) this.#pointer(1, event, buttons & 1 ? 0 : buttons & 4 ? 1 : 2);
+        });
+        on(window, "mouseup", (event) => {
+            if (!this.#pressing) return;
+            const outcome = this.#pointer(2, event, event.button) & 7;
+            this.#pressing = event.buttons !== 0;
+            // A double click selects a word instead, as a press while it waits says.
+            if (this.#displaced && outcome === PointerOutcome.click && event.timeStamp - this.#pressed < 500) {
+                this.#reclaiming = setTimeout(() => this.#driver.reclaim(), 500);
+            }
+            // No mouse rests over the link a finger taps, so the tap opens it through the anchor itself.
+            if (this.#opens && !this.#mouse && !this.#anchor.hidden) this.#anchor.click();
+        });
+        // The link modifier engages the link under a resting pointer, even while another view has focus.
+        on(window, ["keydown", "keyup"], (event) => event.key === linkKey && this.#over && this.#pointer(4, event));
+        on(window, "blur", () => this.#over && this.#pointer(4, new KeyboardEvent("keyup")));
+        on(element, "contextmenu", (event) => this.#menu(event));
+        // A click opens the link only where the core's rule does, and a middle click unless the program takes it.
+        on(anchor, "click", (event) => this.#openLink(event, this.#opens));
+        on(anchor, "auxclick", (event) => event.button === 1 && this.#openLink(event, !this.#reported));
+        on(element, "wheel", (event) => this.#wheel(event));
         // A swipe goes to the program as a wheel does, and glides on once the finger lifts. A touch during the glide
         // stops it and joins its scroll. A swipe follows its first finger until a finger lifts.
-        element.addEventListener(
+        on(
+            element,
             "touchstart",
             (event) => {
                 const [touch, another] = event.touches;
@@ -460,89 +454,62 @@ export class TerminalView {
                     moves: [[event.timeStamp, touch!.clientY]],
                 };
             },
-            { passive: true, signal },
+            { passive: true },
         );
-        element.addEventListener("touchmove", (event) => this.#swiped(event), { passive: false, signal });
-        for (const type of ["touchend", "touchcancel"] as const) {
-            element.addEventListener(type, (event) => this.#lifted(event), { signal });
-        }
+        on(element, "touchmove", (event) => this.#swiped(event), { passive: false });
+        on(element, ["touchend", "touchcancel"], (event) => this.#lifted(event));
         // The scroller takes focus from a press on its scroll bar, and passes it on, so keys still reach the program.
-        scroller.addEventListener("focus", () => textarea.focus({ preventScroll: true }), { signal });
-        scroller.addEventListener("scroll", () => this.#scrolled(), { signal });
-        scroller.addEventListener("scrollend", () => this.#scrollEnded(), { signal });
-        textarea.addEventListener("keydown", (event) => this.#key(event), { signal });
-        textarea.addEventListener(
-            "compositionstart",
-            () => {
-                // A composition goes to the latest, as typing does, and shows at the cursor there at once.
-                this.#composing = true;
-                this.#stopGlide();
-                core.thrush_scroll_to_latest(this.#handle);
-                this.#draw();
-                this.#placeTextarea();
-            },
-            { signal },
-        );
-        textarea.addEventListener(
-            "compositionend",
-            () => {
-                this.#takeText();
-                this.#placeTextarea();
-            },
-            { signal },
-        );
-        textarea.addEventListener("input", () => (this.#composing ? this.#placeTextarea() : this.#takeText()), {
-            signal,
+        on(scroller, "focus", () => textarea.focus({ preventScroll: true }));
+        on(scroller, "scroll", () => this.#scrolled());
+        on(scroller, "scrollend", () => this.#scrollEnded());
+        on(textarea, "keydown", (event) => this.#key(event));
+        on(textarea, "compositionstart", () => {
+            // A composition goes to the latest, as typing does, and shows at the cursor there at once.
+            this.#composing = true;
+            this.#stopGlide();
+            core.thrush_scroll_to_latest(this.#handle);
+            this.#draw();
+            this.#placeTextarea();
         });
-        // Safari and Chrome offer Copy with nothing selected in the textarea only when its beforecopy is cancelled.
-        for (const type of ["beforecopy", "copy"]) {
-            textarea.addEventListener(
-                type,
-                (event) => {
-                    const text = this.#selectedText();
-                    if (!text) return;
-                    event.preventDefault();
-                    (event as ClipboardEvent).clipboardData?.setData("text/plain", text);
-                    if (type === "copy") {
-                        core.thrush_glow_copy(this.#handle);
-                        this.#requestFrame();
-                    }
-                },
-                { signal },
-            );
-        }
-        textarea.addEventListener(
-            "paste",
-            (event) => {
-                event.preventDefault();
-                this.#text(event.clipboardData?.getData("text/plain") ?? "", true);
-            },
-            { signal },
-        );
-        textarea.addEventListener("focus", () => this.#focus(true), { signal });
-        textarea.addEventListener("blur", (event) => event.relatedTarget === scroller || this.#focus(false), {
-            signal,
+        on(textarea, "compositionend", () => {
+            this.#takeText();
+            this.#placeTextarea();
         });
+        on(textarea, "input", () => (this.#composing ? this.#placeTextarea() : this.#takeText()));
+        // Safari and Chrome offer Copy with nothing selected in the textarea only when its beforecopy is cancelled,
+        // which TypeScript's list of events leaves out.
+        on(textarea, ["beforecopy" as "copy", "copy"], (event) => {
+            const text = this.#selectedText();
+            if (!text) return;
+            event.preventDefault();
+            event.clipboardData?.setData("text/plain", text);
+            if (event.type === "copy") {
+                core.thrush_glow_copy(this.#handle);
+                this.#requestFrame();
+            }
+        });
+        on(textarea, "paste", (event) => {
+            event.preventDefault();
+            this.#text(event.clipboardData?.getData("text/plain") ?? "", true);
+        });
+        on(textarea, "focus", () => this.#focus(true));
+        on(textarea, "blur", (event) => event.relatedTarget === scroller || this.#focus(false));
         // A tap on the key row keeps the textarea's focus, and with it the keyboard.
-        keyRow.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
-        keys.addEventListener(
-            "click",
-            (event) => {
-                const button = (event.target as Element).closest("button"),
-                    { key, flag } = button?.dataset ?? {},
-                    flags = this.#armed;
-                if (key) this.sendKey({ key });
-                else if (flag) this.#arm(flags === +flag ? 0 : +flag);
-                else if (button === this.#row.children[1]) this.#arm(flags ? 0 : 4);
-                else if (button) textarea.blur();
-            },
-            { signal },
-        );
-        visualViewport!.addEventListener("resize", () => this.#showKeys(), { signal });
-        visualViewport!.addEventListener("scroll", () => this.#placeKeys(), { signal });
-        dark.addEventListener("change", () => this.#theme ?? this.#applyTheme(undefined), { signal });
-        opaque.addEventListener("change", () => this.#theme && this.#applyTheme(this.#theme), { signal });
-        reducedMotion.addEventListener("change", () => this.#placeSpinner(), { signal });
+        on(keyRow, "mousedown", (event) => event.preventDefault());
+        on(keys, "click", (event) => {
+            const button = (event.target as Element).closest("button"),
+                { key, flag } = button?.dataset ?? {},
+                flags = this.#armed;
+            if (key) this.sendKey({ key });
+            else if (flag) this.#arm(flags === +flag ? 0 : +flag);
+            else if (button === this.#row.children[1]) this.#arm(flags ? 0 : 4);
+            else if (button) textarea.blur();
+        });
+        on(visualViewport!, "resize", () => this.#showKeys());
+        on(visualViewport!, "scroll", () => this.#placeKeys());
+        on(dark, "change", () => this.#theme ?? this.#applyTheme(undefined));
+        on(opaque, "change", () => this.#theme && this.#applyTheme(this.#theme));
+        on(reducedMotion, "change", () => this.#placeSpinner());
         this.#observe();
         this.#watchScale();
         this.#loadFont();
@@ -1262,8 +1229,8 @@ export class TerminalView {
         this.#pressed = event.timeStamp;
         this.#controlClick = apple && event.button === 0 && event.ctrlKey;
         const result = this.#pointer(this.#mouse ? 0 : 5, event, event.button);
-        this.#reported = (result & 7) === 1;
-        if ((result & 7) === 0 && result & 16) return;
+        this.#reported = (result & 7) === PointerOutcome.report;
+        if ((result & 7) === PointerOutcome.none && result & 16) return;
         this.#textarea.focus({ preventScroll: true });
     }
 
@@ -1290,7 +1257,7 @@ export class TerminalView {
             y,
         );
         if (result & 8) this.#requestFrame();
-        this.#opens = (result & 7) === 4;
+        this.#opens = (result & 7) === PointerOutcome.open;
         this.#driver.input(result >> 6);
         // The program's shape replaces the I-beam, unless the browser can't draw it.
         const shape = outputText(core, core.thrush_pointer_shape(this.#handle));
@@ -1300,7 +1267,7 @@ export class TerminalView {
         const cursor = result & 16 ? "pointer" : result & 32 ? "default" : this.#pointerShape[1];
         if (this.#element.style.cursor !== cursor) this.#element.style.cursor = cursor;
         // A plain click's arrows walk the shell's cursor, as typed ones do.
-        if ((result & 7) === 5 && result >> 6) this.#followInput();
+        if ((result & 7) === PointerOutcome.click && result >> 6) this.#followInput();
         this.#cover(x, y);
         return result;
     }
