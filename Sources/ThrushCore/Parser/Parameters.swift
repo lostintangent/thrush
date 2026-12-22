@@ -48,7 +48,6 @@ struct Parameters: Sendable {
 
     @inline(__always)
     private static func value(_ index: Int, in bytes: Span<UInt8>, default fallback: Int) -> Int {
-        guard index < limit else { return fallback }
         var position = 0
         for _ in 0..<index {
             while position < bytes.count, bytes[position] != semicolon { position += 1 }
