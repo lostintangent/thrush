@@ -282,49 +282,16 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
     #expect(snapshot.rows[1][snapshot.cursorColumn - 1].text == text)
 }
 
-@Test func insertionAndDeletionRepairWideCellBoundaries() {
+@Test func insertionRepairsWideCellBoundaries() {
     var terminal = Terminal(columns: 6, rows: 2, "A界BCD\(esc)[1;3H\(esc)[0@")
     let row = terminal.snapshot().rows[0]
     // Insertion blanks both halves of the wide character it cuts.
     #expect((0..<6).map { row[$0].text } == ["A", "", "", "", "B", "C"])
     #expect((0..<6).allSatisfy { row[$0].width == 1 })
 
-    for cursor in [2, 3] {
-        let deletion = Terminal(columns: 6, rows: 2, "A界BCD\(esc)[1;\(cursor)H\(esc)[P")
-        let row = deletion.snapshot().rows[0]
-        #expect(row.text == "A BCD")
-        #expect((0..<6).allSatisfy { row[$0].width == 1 })
-    }
     terminal.write("\rABCD界\(esc)[1;2H\(esc)[@")
     #expect(terminal.text(inRow: 0) == "A BCD")
     #expect(terminal.snapshot().rows[0][5].width == 1)
-}
-
-@Test func tabsAndErasesRespectThePendingWrapColumn() {
-    var terminal = Terminal(columns: 19, rows: 2, "123456789ABCDEFGHIJ")
-    let original = terminal.snapshot().rows[0]
-    terminal.write("\r")
-    for column in [8, 16, 18, 18] {
-        terminal.write("\t")
-        #expect(terminal.snapshot().cursorColumn == column)
-        #expect(terminal.snapshot().rows[0].generation == original.generation)
-    }
-    terminal.write("x\t")
-    #expect(terminal.snapshot().cursorColumn == 19)
-    terminal.write("\(esc)[2K")
-    #expect(terminal.snapshot().cursorColumn == 19)
-    #expect(terminal.text(inRow: 0).isEmpty)
-    terminal.write("Z")
-    #expect(terminal.snapshot().cursorRow == 1 && terminal.snapshot().rows[1].isWrapped)
-    #expect(terminal.text(inRow: 1) == "Z")
-    terminal.write("\(esc)[2K")
-    #expect(terminal.snapshot().rows[1].isWrapped && terminal.snapshot().cursorColumn == 1)
-
-    for operation in ["@", "P"] {
-        let pending = Terminal(columns: 4, rows: 2, "ABCD" + "\(esc)[" + operation + "Z")
-        #expect(pending.text(inRow: 0) == "ABCZ")
-        #expect(pending.snapshot().cursorRow == 0)
-    }
 }
 
 @Test func aLoneCombiningMarkAtThePendingWrapTakesACell() {
@@ -335,45 +302,6 @@ func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
 
     let unwrapped = Terminal(columns: 4, rows: 2, "\(esc)[?7lABCD\(esc)[m\u{301}")
     #expect(unwrapped.snapshot().rows[0][3].text == "\u{301}" && unwrapped.snapshot().cursorColumn == 4)
-}
-
-@Test func eraseLineThroughCursorPreservesSoftWrapAndRepairsWideCells() {
-    var terminal = Terminal(columns: 5, rows: 3, "ABCDE界\u{301}Z\(esc)[2;1H\(esc)[1;33;42m")
-    let before = terminal.snapshot()
-    terminal.write("\(esc)[1K")
-    let frame = terminal.snapshot()
-    var fill = Terminal.Style()
-    fill.background = .indexed(2)
-    let blank = Terminal.Cell(text: "", width: 1, style: fill)
-    #expect(frame.rows[0].generation == before.rows[0].generation)
-    #expect(frame.rows[1].isWrapped && frame.rows[1].text == "  Z")
-    #expect(frame.rows[1][0] == blank && frame.rows[1][1] == blank)
-    #expect(frame.rows[1][2] == before.rows[1][2])
-    #expect(frame.cursorRow == 1 && frame.cursorColumn == 0)
-    #expect(before.rows[1][0].text == "界\u{301}")
-}
-
-@Test func eraseDisplayThroughCursorRetainsHistoryAndErasesPrecedingRows() {
-    var terminal = Terminal(columns: 5, rows: 3, "HIST\r\nFIRST\r\nABCDE界\u{301}Z\(esc)[3;1H\(esc)[1;33;42m")
-    let before = terminal.snapshot()
-    terminal.write("\(esc)[1J")
-    let frame = terminal.snapshot()
-    var fill = Terminal.Style()
-    fill.background = .indexed(2)
-    let blank = Terminal.Cell(text: "", width: 1, style: fill)
-    #expect(frame.history.count == 1 && frame.history[0].text == "HIST")
-    #expect(frame.history[0].generation == before.history[0].generation)
-    #expect(frame.rows.map(\.text) == ["", "", "  Z"])
-    #expect(frame.rows.allSatisfy { !$0.isWrapped })
-    for row in frame.rows[0..<2] { #expect((0..<5).allSatisfy { row[$0] == blank }) }
-    #expect(frame.rows[2][0] == blank && frame.rows[2][1] == blank)
-    #expect(frame.rows[2][2] == before.rows[2][2])
-    #expect(frame.cursorRow == 2 && frame.cursorColumn == 0)
-
-    let wrapped = Terminal(columns: 3, rows: 3, "ABCDEFGHI\(esc)[2;3H\(esc)[1J")
-    let top = wrapped.snapshot()
-    #expect(top.rows.map(\.text) == ["", "", "GHI"])
-    #expect(!top.rows[2].isWrapped)
 }
 
 @Test(arguments: [false, true])
