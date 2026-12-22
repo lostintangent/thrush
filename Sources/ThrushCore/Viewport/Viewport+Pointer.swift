@@ -120,7 +120,6 @@ extension Viewport {
         if button == .left { endPress() }
         if button == .left, linkModifier, let hit = link(at: point) {
             press = Press(anchor: cell, clicks: clicks, link: hit.number, plain: false)
-            engage(press?.engaged)
             return .none
         }
         if reportsPointer, !modifiers.contains(.shift) || captured & button.bit != 0 {
@@ -153,11 +152,9 @@ extension Viewport {
     /// pointer. Past the rows' top or bottom, history scrolls as ``scrollSelection(at:)`` says.
     package mutating func drag(_ button: Terminal.Input.Pointer.Button, modifiers: Terminal.Input.Modifiers,
                                at point: (x: Double, y: Double)) -> PointerOutcome {
-        if button == .left, var press {
-            if let number = press.link {
-                press.onLink = link(at: point)?.number == number
-                self.press = press
-                engage(press.engaged)
+        if button == .left, let press {
+            if press.link != nil {
+                engageLink(at: point, linkModifier: false)
                 return .none
             }
             dragged = (point.x, point.y - Double(lift), dragged?.scrolled)
@@ -197,7 +194,7 @@ extension Viewport {
             endPress()
             if let number = press.link {
                 let hit = cancelled ? nil : link(at: point)
-                engage(linkModifier ? hit.map { .init(number: $0.number, pressed: false) } : nil)
+                pointedLink = linkModifier ? hit?.number : nil
                 guard let hit, hit.number == number, press.clicks <= 1 else { return .none }
                 return .open(number: number, link: hit.link)
             }
@@ -272,15 +269,9 @@ extension Viewport {
     /// pressed while the pointer is over it. The program never hears of it.
     package mutating func engageLink(at point: (x: Double, y: Double)?, linkModifier: Bool) {
         // Only a press or the modifier asks what's under the pointer, so output under a resting pointer doesn't.
-        if var press, let number = press.link {
-            press.onLink = point.flatMap { link(at: $0) }?.number == number
-            self.press = press
-            engage(press.engaged)
-        } else if linkModifier, let hit = point.flatMap({ link(at: $0) }) {
-            engage(.init(number: hit.number, pressed: false))
-        } else {
-            engage(nil)
-        }
+        let pressed = press?.link
+        let hit = pressed != nil || linkModifier ? point.flatMap { link(at: $0) }?.number : nil
+        if pressed != nil { press?.onLink = hit == pressed } else { pointedLink = hit }
     }
 
     // MARK: Touches and menus
@@ -291,29 +282,19 @@ extension Viewport {
     package mutating func pressLink(at point: (x: Double, y: Double)) -> Bool {
         guard !reportsPointer, let cell = cell(at: point), let hit = link(at: point) else { return false }
         press = Press(anchor: cell, clicks: 1, link: hit.number, plain: true)
-        engage(press?.engaged)
         return true
     }
 
     /// A menu opens over a link, which stays engaged and pressed until the menu closes, with its cells lifted into the
     /// menu if `lifted`. One menu shows at a time, and while it does the press and the pointer leave the link alone.
     package mutating func holdLink(_ number: UInt32, lifted: Bool = false) {
-        menuLink = (number, lifted)
-        engage(nil)
+        (menuLink, pointedLink) = ((number, lifted), nil)
     }
 
     /// The menu over a link closes, and the press shows its link again. A menu that closes after another opened has
     /// nothing to let go.
     package mutating func releaseLink(_ number: UInt32) {
-        guard menuLink?.number == number else { return }
-        menuLink = nil
-        engage(press?.engaged)
-    }
-
-    /// Engages a link, unless a menu holds one. Out of line, so its callers share one copy.
-    @inline(never)
-    private mutating func engage(_ link: EngagedLink?) {
-        engagedLink = menuLink.map { .init(number: $0.number, pressed: true, lifted: $0.lifted) } ?? link
+        if menuLink?.number == number { menuLink = nil }
     }
 
     /// Rows of scrolling for the program at a point, toward newer lines when positive, as ``pass(_:)`` measures them.
@@ -386,9 +367,8 @@ extension Viewport {
     /// Drops the reader's press in progress, and the link it holds down. Out of line, so its callers share one copy.
     @inline(never)
     package mutating func endPress() {
-        let link = press?.link
+        if press?.link != nil { pointedLink = nil }
         (press, dragged) = (nil, nil)
-        if link != nil { engage(nil) }
     }
 
     /// History drops its oldest rows, so the press's cells move up with their text, and a press whose text is gone ends.

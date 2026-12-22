@@ -579,14 +579,15 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     #expect(found.map(\.link.uri) == ["https://a.io/x"])
     #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18]), RowLinks()]))
 
-    viewport.engagedLink = .init(number: found[0].number, pressed: true)
+    viewport.holdLink(found[0].number)
     #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18], engaged: [4..<18], engagedMark: .pressed),
                                                  RowLinks()]))
     // A program's link is engaged through its cells, which carry its number.
-    viewport.engagedLink = .init(number: snapshot.rows[1][0].style.link, pressed: false, lifted: true)
+    viewport.holdLink(snapshot.rows[1][0].style.link, lifted: true)
     #expect(draw() == expected(snapshot, links: [RowLinks(found: [4..<18]),
                                                  RowLinks(engaged: [0..<4], engagedMark: .lifted)]))
-    viewport.engagedLink = .init(number: found[0].number, pressed: false)
+    viewport.releaseLink(snapshot.rows[1][0].style.link)
+    viewport.pointedLink = found[0].number
     #expect(draw(marksLinks: false) == expected(snapshot, links: [RowLinks(engaged: [4..<18], restingMark: .none),
                                                                  unmarked]))
 }
@@ -602,9 +603,9 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
         viewport.frame(width: canvas.width, height: canvas.height, theme: .dark, marksLinks: false)?.rowsBuilt
     }
     #expect(built() == 2)
-    viewport.engagedLink = .init(number: viewport.foundLinks[0].number, pressed: false)
+    viewport.pointedLink = viewport.foundLinks[0].number
     #expect(built() == 1)
-    viewport.engagedLink = nil
+    viewport.pointedLink = nil
     #expect(built() == 1)
 }
 
@@ -621,7 +622,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     let source = try #require(viewport.source)
     #expect(viewport.top == 2 && viewport.shown.count == 3 && viewport.rowsAround == 1)
     viewport.selection = source.line(through: 2)
-    viewport.engagedLink = .init(number: viewport.foundLinks[0].number, pressed: false)
+    viewport.pointedLink = viewport.foundLinks[0].number
 
     // A row above and below the shown ones, so the held rows start at row 1 of the content and end on the cursor's,
     // on a canvas the held grid's 2 rows and the 2 around them fill.

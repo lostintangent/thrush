@@ -49,18 +49,18 @@ package struct Viewport {
     /// shows past the held grid are drawn before the program answers. There are as many above as below, so a host
     /// that centers the frame on the held grid keeps it in place. They only grow while the hold lasts.
     package private(set) var rowsAround = 0
-    package private(set) var isScrolling = false
-    /// Whether the scroll in progress goes to the program. A scroll picks when it begins.
-    package private(set) var passes = false
-    /// Whether the scroll in progress stays within the screen.
-    private var staysOnScreen = false
+    /// What the reader's scroll in progress moves, which it picks when it begins.
+    private var scrolling: Scroll?
+    /// A scroll moves the position through history. One that begins on the screen while the program takes scrolling
+    /// goes to the program, or toward the latest it already shows, where it has nowhere to go and stays.
+    private enum Scroll { case history, program, nothing }
+    package var isScrolling: Bool { scrolling != nil }
+    /// Whether the scroll in progress goes to the program.
+    package var passes: Bool { scrolling == .program }
     /// Travel the program hasn't had yet as whole rows.
     private var unpassed = 0
     /// The selected cells, in absolute rows so the selection stays on its text.
     package var selection: Selection?
-    /// The link the frame shows engaged: the one under the pointer while the link modifier is held, the one a press
-    /// holds down, or the one a menu holds, which only the menu's close lets go.
-    package internal(set) var engagedLink: EngagedLink?
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
     var finder = LinkFinder()
@@ -90,6 +90,8 @@ package struct Viewport {
     /// pointer as the rows move, and when history last scrolled toward it past the rows' top or bottom, with the part
     /// of a row that scroll still owes.
     var dragged: (x: Double, y: Double, scrolled: (time: Double, due: Double)?)?
+    /// The link under the pointer while the link modifier is held.
+    var pointedLink: UInt32?
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
     package internal(set) var hoveredCommand: HoveredCommand?
@@ -284,9 +286,8 @@ package struct Viewport {
         finder.reset()
         forgetPointer()
         // It numbers its links afresh too, so a link held or engaged here could name a different one there.
-        menuLink = nil
+        (menuLink, pointedLink) = (nil, nil)
         endPress()
-        engagedLink = nil
         clearOverlays()
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
@@ -327,25 +328,22 @@ package struct Viewport {
     /// Begins a reader's scroll, or joins the one in progress. A gesture offers its first travel to the program
     /// unless the reader holds Shift. The viewport decides whether the program takes it.
     package mutating func beginScroll(offering distance: Int? = nil) {
-        guard !isScrolling else { return }
-        isScrolling = true
-        // A scroll that begins in history stays on the position.
-        staysOnScreen = distance != nil && programTakesScrolling && isOnScreen
-        guard staysOnScreen, let distance else { return }
+        guard scrolling == nil else { return }
+        scrolling = .history
+        guard let distance, programTakesScrolling, isOnScreen else { return }
         let room = distance < 0 ? position - latest : distance > 0 ? latest - position : .max
         // A pixel of room is the rounding of a native offset onto the edge.
-        passes = room <= 1
+        scrolling = room <= 1 ? .program : .nothing
     }
 
     /// Begins a scroll that goes to the program without picking, for the momentum of a gesture that passed.
     package mutating func beginPass() {
-        guard !isScrolling else { return }
-        (isScrolling, passes, staysOnScreen) = (true, true, true)
+        if scrolling == nil { scrolling = .program }
     }
 
     package mutating func scroll(to target: Int) {
-        guard isScrolling, !passes else { return }
-        position = staysOnScreen ? latest : clamp(target)
+        guard let scrolling, scrolling != .program else { return }
+        position = scrolling == .history ? clamp(target) : latest
         holdRowsAround()
     }
 
@@ -363,7 +361,7 @@ package struct Viewport {
     /// Whole rows of travel for the program, toward newer lines when positive. The remainder waits for the
     /// next call. Nothing goes once the program no longer takes scrolling.
     package mutating func pass(_ distance: Int) -> Int {
-        guard isScrolling, passes, box?.terminal.programTakesScrolling == true else { return 0 }
+        guard passes, box?.terminal.programTakesScrolling == true else { return 0 }
         if unpassed != 0, (unpassed < 0) != (distance < 0) { unpassed = 0 }
         unpassed += distance
         let rows = unpassed / rowHeight
@@ -373,7 +371,7 @@ package struct Viewport {
 
     /// Where a scroll that stops at `target` settles: within half a row of the latest, there.
     package func resting(at target: Int) -> Int {
-        if isScrolling && staysOnScreen { return latest }
+        if let scrolling, scrolling != .history { return latest }
         let target = clamp(target)
         return abs(target - latest) <= rowHeight / 2 ? latest : target
     }
@@ -381,13 +379,13 @@ package struct Viewport {
     /// Does nothing when no scroll is in progress.
     package mutating func endScroll() {
         guard isScrolling else { return }
-        (isScrolling, passes) = (false, false)
+        scrolling = nil
         settle(holdingPlace: !isAtLatest)
     }
 
     /// Typing, the Latest button and a scroll that rests at the latest: ends any scroll, then goes to the latest.
     package mutating func scrollToLatest() {
-        (isScrolling, passes) = (false, false)
+        scrolling = nil
         settle(holdingPlace: false)
     }
 
@@ -398,7 +396,7 @@ package struct Viewport {
         guard let band = shownBand(barHeight: barHeight), box?.terminal.isAlternate == false,
               rows.lowerBound * rowHeight < band.top || (rows.upperBound + 1) * rowHeight > band.bottom
         else { return }
-        (isScrolling, passes) = (false, false)
+        scrolling = nil
         position = resting(at: position + rows.lowerBound * rowHeight + rowHeight / 2 - (band.top + band.bottom) / 2)
         holdRowsAround()
     }
@@ -468,9 +466,8 @@ package struct Viewport {
         selection = nil
         currentMatchStart = nil
         findMatches()
-        menuLink = nil
+        (menuLink, pointedLink) = (nil, nil)
         endPress()
-        engagedLink = nil
         clearOverlays()
         unpassed = 0
         position = screenTop

@@ -17,6 +17,14 @@ extension Viewport {
         package var mark: LinkMark { lifted ? .lifted : pressed ? .pressed : .engaged }
     }
 
+    /// The link the frame shows engaged: the one a menu holds, which only the menu's close lets go, or else the one a
+    /// press holds down, or else the one under the pointer while the link modifier is held.
+    package var engagedLink: EngagedLink? { @inline(never) get {
+        if let menuLink { return EngagedLink(number: menuLink.number, pressed: true, lifted: menuLink.lifted) }
+        if let press, press.link != nil { return press.engaged }
+        return pointedLink.map { EngagedLink(number: $0, pressed: false) }
+    } }
+
     /// The content's rows in `range` as a frame takes them, which stay taken until the content or the range changes.
     /// Blank rows stand in for rows above history and below the screen, which a turn's frame can reach.
     private mutating func take(_ range: Range<Int>, from terminal: borrowing Terminal) -> [Terminal.Row] {
@@ -140,17 +148,18 @@ extension Viewport {
     /// columns and looks for URLs only while one is engaged.
     private mutating func rowLinks(in drawn: Range<Int>, marked: Bool) -> [RowLinks] {
         var links = Array(repeating: RowLinks(restingMark: marked ? .resting : .none), count: drawn.count)
-        guard let box, marked || engagedLink != nil else { return links }
+        let engaged = engagedLink
+        guard let box, marked || engaged != nil else { return links }
         // The rows held around the shown ones read on from the same lines, so the shown rows' links keep their numbers.
         let found = drawn == rowsShown ? foundLinks
             : finder.find(in: box.terminal, rows: drawn.clamped(to: 0..<box.terminal.rowCount))
         for link in found {
             for run in link.runs {
                 if marked { links[run.row - drawn.lowerBound].found.append(run.columns) }
-                if link.number == engagedLink?.number { links[run.row - drawn.lowerBound].engaged.append(run.columns) }
+                if link.number == engaged?.number { links[run.row - drawn.lowerBound].engaged.append(run.columns) }
             }
         }
-        guard let engaged = engagedLink else { return links }
+        guard let engaged else { return links }
         if !LinkFinder.isFound(engaged.number) {
             for run in programLinkRuns(in: drawn) where run.number == engaged.number {
                 links[run.row - drawn.lowerBound].engaged.append(run.columns)
