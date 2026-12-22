@@ -26,7 +26,8 @@ for await (const line of createInterface({ input: process.stdin })) {
   for (const [index, write] of writes.entries()) {
     const error = perform(t, { write: Buffer.from(write, 'base64') });
     const each = state(t, live[index].name, index ? 'visible' : undefined, sent());
-    if (!index) each.replies = '';
+    // Turning focus reporting on reports focus, and the resumed reference isn't focused. A replay asks nothing else.
+    if (!index && each.replies === (each.modes.sendFocus ? '\x1b[O' : '')) each.replies = '';
     reference.push(...(error ? [error] : []), ...differences(withoutReplayIDs(live[index]), withoutReplayIDs(each), live[index].name));
     if (reference.length) break;
   }
@@ -36,7 +37,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (reference.length && defects.has(name)) unmatched.delete(name);
   else if (reference.length) fail(name, step, 'the reference', reference);
 }
-for (const [name, message] of failures) console.error(`${name}, ${message}`);
+for (const [name, message] of [...failures].sort(([a], [b]) => a.localeCompare(b))) console.error(`${name}, ${message}`);
 for (const name of unmatched) console.error(`${name} resumes in the reference now, so take it off the list in replays.mjs`);
 if (failures.size || unmatched.size || !replays) process.exit(1);
 console.error(`${replays} replays resume in ThrushCore and the reference as the live terminal shows`);
