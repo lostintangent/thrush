@@ -466,32 +466,12 @@ import ThrushCore
         private func start(_ client: TerminalClient, reclaim: Bool, stamp: UInt64) async {
             guard lifetime == stamp, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
-            guard let showing = await client.actor.attach(lifetime: clientLifetime, reclaim: reclaim,
-                                                          palette: theme.palette, cursor: theme.cursor,
-                                                          cellPixels: metalView.metrics?.cellPixels),
-                  lifetime == stamp else { return }
-            shellRevision = showing.shellRevision
-            switch showing.status {
-            case .closed:
-                if let final = showing.screen { await finishClose(final, stamp: stamp) }
-                return
-            case .displaced:
-                restore(showing.screen)
-                phase = .displaced
-                return
-            case .connected:
-                // The shell stayed connected while this view wasn't reading, as an app's PTY does while hidden.
-                if let screen = showing.screen {
-                    metalView.replaceDisplayedTerminal(screen)
-                    hasScreen = true
-                }
-                phase = .connected
-            case .idle, .connecting, .resuming, .waiting, .closing:
-                restore(showing.screen)
-                phase = .connecting
-            }
+            guard let first = await client.actor.attach(lifetime: clientLifetime, reclaim: reclaim,
+                                                        palette: theme.palette, cursor: theme.cursor,
+                                                        cellPixels: metalView.metrics?.cellPixels),
+                  lifetime == stamp, await apply(first, stamp: stamp) else { return }
 
-            let mailbox = OutputMailbox(screen: showing.screen)
+            let mailbox = OutputMailbox(screen: first.hasScreen ? first.screen : nil)
             output = mailbox
             client.output = mailbox
             // The producer keeps only the client actor and this attachment's mailbox while waiting.
@@ -536,6 +516,7 @@ import ThrushCore
 
         private func apply(_ update: TerminalClient.Update, stamp: UInt64) async -> Bool {
             let screen = update.screen
+            shellRevision = update.shellRevision
             switch update.change {
             case .ready(resumed: false):
                 metalView?.reset()
@@ -544,7 +525,6 @@ import ThrushCore
                 phase = .connected
                 probe.observe?(.ready(resumed: false))
             case .replaced:
-                shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
                 metalView?.replaceDisplayedTerminal(screen, as: .newShell)
                 hasScreen = true
@@ -560,11 +540,15 @@ import ThrushCore
                 hasScreen = true
                 phase = .connected
                 if update.carriesBytes { probe.observe?(.output) }
-            case .reconnecting:
-                phase = .connecting
-            case .displaced:
-                phase = .displaced
-                return false
+            case .reconnecting, .displaced:
+                // A view without a screen shows the one the client kept, so a parked shell reattaches under its last
+                // output. Replacing one it shows would drop captured buttons, the pointer and held synchronized output.
+                if !hasScreen, update.hasScreen {
+                    metalView?.replaceDisplayedTerminal(screen)
+                    hasScreen = true
+                }
+                phase = update.change == .displaced ? .displaced : .connecting
+                return phase != .displaced
             case .closed:
                 await finishClose(screen, stamp: stamp)
                 return false
@@ -583,14 +567,6 @@ import ThrushCore
             hasScreen = true
             metalView?.dismissKeyboard()
             if announces, shown { metalView?.announce("Shell closed") }
-        }
-
-        /// A view without a screen shows the one the client kept, so a parked shell reattaches under its last output.
-        /// Replacing a screen already on display would drop captured buttons, the pointer and held synchronized output.
-        private func restore(_ screen: Terminal?) {
-            guard !hasScreen, let screen else { return }
-            metalView?.replaceDisplayedTerminal(screen)
-            hasScreen = true
         }
 
         /// A shown view takes keys while its shell is live. Until its client answers and while it waits for a shell,

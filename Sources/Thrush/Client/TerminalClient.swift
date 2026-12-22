@@ -252,18 +252,12 @@ extension TerminalClient {
     /// A change and the screen from the same turn of the client actor.
     struct Update: Sendable {
         let change: ClientActor.Change
+        /// The terminal, blank until a shell has drawn in it.
         let screen: Terminal
+        /// Whether there's a screen to show. A closed client always has its final one.
+        let hasScreen: Bool
         /// Whether this update includes bytes from the wire, as a resize answer doesn't.
         let carriesBytes: Bool
-        /// The shell that input typed over this screen belongs to.
-        let shellRevision: UInt64
-    }
-
-    /// What the client is when a view attaches it, from one turn of the client actor.
-    struct Showing: Sendable {
-        let status: ClientActor.Status
-        /// The screen the client kept, nil until a shell has drawn. A closed client always has its final screen.
-        let screen: Terminal?
         /// The shell that input typed over this screen belongs to.
         let shellRevision: UInt64
     }
@@ -299,22 +293,30 @@ extension ClientActor {
         }
     }
 
-    /// Attaches the client to the view whose `lifetime` this is, or returns nil once another view attached it since.
+    /// Attaches the client to the view whose `lifetime` this is, and returns the update that brings the view to where
+    /// the client is, or nil once another view attached it since.
     func attach(lifetime: UInt64, reclaim: Bool, palette: Terminal.Palette, cursor: Terminal.RGB,
-              cellPixels: (width: Int, height: Int)?) async -> TerminalClient.Showing? {
+                cellPixels: (width: Int, height: Int)?) async -> TerminalClient.Update? {
         guard isNewest(lifetime) else { return nil }
         let report = terminal.setPalette(palette, cursor: cursor)
         terminal.cellPixels = cellPixels
         attach(reclaim: reclaim)
-        let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
-        let showing = TerminalClient.Showing(status: status, screen: screen, shellRevision: shellRevision)
+        let change: Change = switch status {
+        // The shell stayed connected while no view read it, as an app's PTY does, so the view takes its screen whole.
+        case .connected: .replay
+        case .displaced: .displaced
+        case .closed: .closed
+        case .idle, .connecting, .resuming, .waiting, .closing: .reconnecting
+        }
+        let first = update(change)
         // An app's PTY kept its shell while the view was hidden, so that shell hears a new appearance now.
         if let report { try? await send(report) }
-        return showing
+        return first
     }
 
     private func update(_ change: Change) -> TerminalClient.Update {
         defer { pendingBytes = false }
-        return .init(change: change, screen: snapshot(), carriesBytes: pendingBytes, shellRevision: shellRevision)
+        return .init(change: change, screen: snapshot(), hasScreen: hasScreen || status == .closed,
+                     carriesBytes: pendingBytes, shellRevision: shellRevision)
     }
 }
