@@ -1,5 +1,6 @@
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 /// Cells 10 px square, from the canvas's top-left corner.
 private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 0), advance: 10, ascent: 8,
@@ -15,8 +16,7 @@ private func mac(_ terminal: Terminal) -> Viewport {
 
 /// The matches of `query` in `text` written to a terminal `columns` wide, as the cells each covers.
 private func matches(of query: String, in text: String, columns: Int = 5, matchCase: Bool = false) -> [Selection] {
-    var terminal = Terminal(size: .init(columns: columns, rows: 4))
-    _ = terminal.write(text.utf8)
+    let terminal = Terminal(columns: columns, rows: 4, text)
     var viewport = mac(terminal)
     viewport.find(query, matchCase: matchCase, next: true)
     return viewport.matches
@@ -38,8 +38,8 @@ private func currentLine(_ viewport: Viewport) -> String? {
     #expect(matches(of: "aa", in: "aaa") == [cells(0, 0, 0, 1)])
     #expect(matches(of: "aa", in: "aaaa") == [cells(0, 0, 0, 1), cells(0, 2, 0, 3)])
     // A blank cell reads as a space, and the blanks after a line's last character never match.
-    #expect(matches(of: "a  b", in: "a\u{1b}[2Cb") == [cells(0, 0, 0, 3)])
-    #expect(matches(of: "b ", in: "a\u{1b}[2Cb") == [])
+    #expect(matches(of: "a  b", in: "a\(esc)[2Cb") == [cells(0, 0, 0, 3)])
+    #expect(matches(of: "b ", in: "a\(esc)[2Cb") == [])
     // A wide character's match covers both of its columns.
     #expect(matches(of: "漢字", in: "漢字") == [cells(0, 0, 0, 3)])
     #expect(matches(of: "字", in: "x漢字") == [cells(0, 3, 0, 4)])
@@ -68,8 +68,8 @@ private func currentLine(_ viewport: Viewport) -> String? {
 /// A terminal 20 × 4 whose rows read "error a", "x", "error b", "x", "error c", "x", "x", "x", "error d", "$", so six
 /// rows are in history.
 private func fourErrors() -> Terminal {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("error a\r\nx\r\nerror b\r\nx\r\nerror c\r\nx\r\nx\r\nx\r\nerror d\r\n$".utf8)
+    let terminal = Terminal(columns: 20, rows: 4,
+                            "error a\r\nx\r\nerror b\r\nx\r\nerror c\r\nx\r\nx\r\nx\r\nerror d\r\n$")
     return terminal
 }
 
@@ -128,8 +128,8 @@ private func fourErrors() -> Terminal {
 }
 
 @Test func revealCentersAMatchOffTheCanvasBelowTheBarAndMovesNothingForOneShown() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((0..<30).map { $0 == 5 ? "needle" : "line \($0)" }.joined(separator: "\r\n").utf8)
+    var terminal = Terminal(columns: 20, rows: 4)
+    terminal.write((0..<30).map { $0 == 5 ? "needle" : "line \($0)" }.joined(separator: "\r\n"))
     var viewport = mac(terminal)
     #expect(viewport.position == 260)
     viewport.find("needle", matchCase: false, next: true)
@@ -142,31 +142,30 @@ private func fourErrors() -> Terminal {
     #expect(viewport.position == 25)
     // Shown below the bar, it moves nothing, and output away from the latest leaves the place where it is.
     viewport.find("needle", matchCase: false, next: true, barHeight: 20)
-    _ = terminal.write("\r\nmore".utf8)
+    terminal.write("\r\nmore")
     viewport.display(terminal.snapshot())
     #expect(viewport.position == 25)
     // The alternate screen has no history to move through.
-    _ = terminal.write("\u{1b}[?1049hneedle".utf8)
+    terminal.write("\(esc)[?1049hneedle")
     viewport.display(terminal.snapshot())
     viewport.find("needle", matchCase: false, next: true, barHeight: 20)
     #expect(viewport.currentMatch == 0 && viewport.position == 0)
 }
 
 @Test func matchesFollowOutputAsItArrivesAndHistoryEvictsAndClears() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 4))
-    _ = terminal.write("error 0".utf8)
+    var terminal = Terminal(columns: 8, rows: 4, "error 0")
     var viewport = mac(terminal)
     viewport.find("error", matchCase: false, next: true)
     // A match that arrives in pieces, then one that crosses a soft wrap from history into the screen.
-    for piece in ["\r\nerr", "or 1", "\r\nxxxxxerro\r\n\r\n\r\n", "\u{1b}[1;2Hr"] {
-        _ = terminal.write(piece.utf8)
+    for piece in ["\r\nerr", "or 1", "\r\nxxxxxerro\r\n\r\n\r\n", "\(esc)[1;2Hr"] {
+        terminal.write(piece)
         viewport.display(terminal.snapshot())
     }
     #expect(viewport.matches == [cells(0, 0, 0, 4), cells(1, 0, 1, 4), cells(2, 5, 3, 1)])
     // History keeps 1,000 rows, so the oldest go, and with them the current match.
     #expect(currentLine(viewport) == "error 0")
     for line in 0..<1_100 {
-        _ = terminal.write("\r\nerror".utf8)
+        terminal.write("\r\nerror")
         if line % 7 == 0 { viewport.display(terminal.snapshot()) }
     }
     viewport.display(terminal.snapshot())
@@ -178,15 +177,15 @@ private func fourErrors() -> Terminal {
     // Find starts again from what the canvas shows.
     viewport.find("error", matchCase: false, next: true)
     #expect(viewport.currentMatch == 1_003)
-    _ = terminal.write("\u{1b}[3J".utf8)
+    terminal.write("\(esc)[3J")
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.count == 4 && viewport.currentMatch == 3)
 }
 
 @Test func theCurrentMatchFollowsItsTextThroughAResizeAndAReplayButNotASwitchOrAReset() {
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    var terminal = Terminal(columns: 12, rows: 4)
     // A resize leaves the cursor's line for the program to repaint, so the prompt keeps it apart.
-    _ = terminal.write(((1...8).map { "say error \($0)" } + ["$"]).joined(separator: "\r\n").utf8)
+    terminal.write(((1...8).map { "say error \($0)" } + ["$"]).joined(separator: "\r\n"))
     var viewport = mac(terminal)
     viewport.find("error", matchCase: false, next: true)
     viewport.find("error", matchCase: false, next: true)
@@ -196,23 +195,21 @@ private func fourErrors() -> Terminal {
     #expect(viewport.matches.count == 8 && currentLine(viewport) == "say error 7")
     #expect(viewport.matches.allSatisfy { viewport.terminal?.text(in: $0) == "error" })
 
-    var replayed = Terminal(size: terminal.size)
-    _ = replayed.write(terminal.replay())
+    let replayed = Terminal(resuming: terminal)
     viewport.replace(replayed.snapshot())
     #expect(viewport.matches.count == 8 && currentLine(viewport) == "say error 7")
 
-    _ = terminal.write("\u{1b}[?1049hsay error".utf8)
+    terminal.write("\(esc)[?1049hsay error")
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.count == 1 && viewport.currentMatch == nil)
     viewport.find("error", matchCase: false, next: true)
-    _ = terminal.write("\u{1b}cerror".utf8)
+    terminal.write("\(esc)cerror")
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.last.map { viewport.terminal?.text(in: $0) } == "error" && viewport.currentMatch == nil)
 }
 
 @Test func eachMatchFindShowsPopsAndSettlesUnlessTheViewReducesMotion() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 2))
-    _ = terminal.write("an error, an error".utf8)
+    let terminal = Terminal(columns: 20, rows: 2, "an error, an error")
     for reducesMotion in [false, true] {
         var viewport = mac(terminal)
         // The scale of the match in a frame at each refresh of a 120 Hz display from `start` while it plays, which

@@ -1,5 +1,6 @@
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 // Parameters are read where they arrived when their header came whole, and stored when it came in pieces.
 // These tests read each run of parameters the way its definition does, field by field, and expect every
@@ -55,7 +56,7 @@ private func randomParameters(length: Int, using random: inout SplitMix) -> [UIn
 
 /// Reads `ESC [ parameters m` in two reads split at `split`, and returns the parameters the SGR reads.
 private func readSplit(_ parameters: [UInt8], at split: Int) -> [UInt8] {
-    let sequence = Array("\u{1B}[".utf8) + parameters + Array("m".utf8)
+    let sequence = Array("\(esc)[".utf8) + parameters + Array("m".utf8)
     var parser = Parser()
     var read: [UInt8] = []
     for chunk in [Array(sequence[..<split]), Array(sequence[split...])] {

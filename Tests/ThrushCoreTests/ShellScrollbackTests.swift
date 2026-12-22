@@ -1,15 +1,15 @@
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 @Test(arguments: [false, true])
 func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
-    var terminal = Terminal(size: .init(columns: 6, rows: 4))
-    _ = terminal.write("one\r\ntwo\r\n\r\n\u{1b}[1;31mred\u{1b}[0m\r\n ".utf8)
+    var terminal = Terminal(columns: 6, rows: 4, "one\r\ntwo\r\n\r\n\(esc)[1;31mred\(esc)[0m\r\n ")
     let normal = terminal.snapshot()
     #expect(normal.history.map(\.text) == ["one"])
     #expect(normal.rows.map(\.text) == ["two", "", "red", " "])
     if inAlternateScreen {
-        _ = terminal.write("\u{1b}[?1049hVim".utf8)
+        terminal.write("\(esc)[?1049hVim")
     }
 
     terminal.startNewShell(at: terminal.size)
@@ -21,7 +21,7 @@ func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
     #expect(!first.isAlternate && first.cursorRow == 0 && first.cursorColumn == 0)
 
     // A line erased to a color is visible content even though its text is empty.
-    _ = terminal.write("B\r\n\u{1b}[44m\u{1b}[2K\u{1b}[0m".utf8)
+    terminal.write("B\r\n\(esc)[44m\(esc)[2K\(esc)[0m")
     terminal.startNewShell(at: terminal.size)
     terminal.startNewShell(at: terminal.size)
     let second = terminal.snapshot()
@@ -31,7 +31,7 @@ func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
     #expect(normal.rows[2][0] == first.history[3][0])
 
     // Erasing the only glyph with ECH leaves an empty continuation of the preceding row.
-    _ = terminal.write("123456Z\r\u{1b}[X".utf8)
+    terminal.write("123456Z\r\(esc)[X")
     terminal.startNewShell(at: terminal.size)
     let end = terminal.snapshot().history.suffix(2)
     #expect(end.map(\.text) == ["123456", ""])
@@ -40,8 +40,7 @@ func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
 
 // Clearing a row keeps its old cells in storage, and a new shell's history leaves them out.
 @Test func newShellKeepsNothingBelowTheLastLineAfterAClear() {
-    var terminal = Terminal(size: .init(columns: 6, rows: 4))
-    _ = terminal.write("one\r\ntwo\r\nthree\r\nfour\u{1b}[2J\u{1b}[Hhi".utf8)
+    var terminal = Terminal(columns: 6, rows: 4, "one\r\ntwo\r\nthree\r\nfour\(esc)[2J\(esc)[Hhi")
     terminal.startNewShell(at: terminal.size)
     #expect(terminal.snapshot().history.map(\.text) == ["hi"])
 }
@@ -54,10 +53,10 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     let size = Terminal.Size(columns: 8, rows: 3)
     var terminal = Terminal(size: size, palette: palette, cursorColor: cursor)
     terminal.isFocused = true
-    _ = terminal.write("\u{1b}]2;editor\u{7}\u{1b}]11;#abc\u{7}\u{1b}[?25l\u{1b}[?2004h\u{1b}[4h\u{1b}[31m\u{1b}(0q".utf8)
+    terminal.write("\(esc)]2;editor\u{7}\(esc)]11;#abc\u{7}\(esc)[?25l\(esc)[?2004h\(esc)[4h\(esc)[31m\(esc)(0q")
     #expect(!terminal.programColors.isEmpty && terminal.title == "editor")
     // The title collector and UTF-8 decoder each need the other half of this chunk.
-    _ = terminal.write(Array("\u{1b}]2;unfinished".utf8) + [0xe7, 0x95])
+    _ = terminal.write(Array("\(esc)]2;unfinished".utf8) + [0xe7, 0x95])
 
     if replaying { terminal.prepareForReplay(at: size) } else { terminal.startNewShell(at: size) }
     let fresh = terminal.snapshot()
@@ -68,18 +67,18 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     _ = terminal.write([0x8c, 0x07, UInt8(ascii: "q")])
     #expect(terminal.title.isEmpty && terminal.text(inRow: 0) == "q")
     #expect(terminal.snapshot().rows[0][0].style == .init())
-    #expect(terminal.write("\u{1b}[?1004h".utf8) == Array("\u{1b}[I".utf8))
+    #expect(terminal.write("\(esc)[?1004h") == "\(esc)[I")
 }
 
 @Test func repeatedReplayKeepsOnlyPreviousShellsAndHonorsErasedHistory() {
     let size = Terminal.Size(columns: 8, rows: 3)
     var local = Terminal(size: size)
-    _ = local.write("old".utf8)
+    local.write("old")
     local.startNewShell(at: size)
     var server = Terminal(size: size)
     let output = "a\r\nb\r\nc\r\nd\r\ne"
-    _ = server.write(output.utf8)
-    _ = local.write(output.utf8)
+    server.write(output)
+    local.write(output)
     let replay = server.replay()
     #expect(local.replay() == replay)
     for _ in 0..<2 {
@@ -91,8 +90,8 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
         _ = local.write(replay)
         #expect(local.snapshot().rows.map(\.text) == ["c", "d", "e"])
     }
-    _ = local.write("\u{1b}[3J".utf8)
-    _ = server.write("\u{1b}[3J".utf8)
+    local.write("\(esc)[3J")
+    server.write("\(esc)[3J")
     #expect(local.snapshot().history.isEmpty)
     local.prepareForReplay(at: size)
     _ = local.write(server.replay())
@@ -101,8 +100,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
 }
 
 @Test func previousShellWrapsReflowAtTheNextGridWidth() throws {
-    var terminal = Terminal(size: .init(columns: 4, rows: 4))
-    _ = terminal.write("\u{1b}[1mABCDEF\u{1b}[0m\r\n-".utf8)
+    var terminal = Terminal(columns: 4, rows: 4, "\(esc)[1mABCDEF\(esc)[0m\r\n-")
     let wide = Terminal.Size(columns: 6, rows: 3)
     terminal.startNewShell(at: wide)
     let first = terminal.snapshot()
@@ -110,7 +108,7 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     try #require(first.history.map(\.text) == ["ABCDEF", "-"])
     #expect(first.history[0][5].style.bold)
 
-    _ = terminal.write("a\r\nb\r\nc".utf8)
+    terminal.write("a\r\nb\r\nc")
     terminal.resize(to: .init(columns: 6, rows: 5))
     let taller = terminal.snapshot()
     #expect(taller.history.map(\.text) == ["ABCDEF", "-"])
@@ -129,15 +127,15 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
 @Test func replacementAndLiveOutputShareTheThousandRowLimit() {
     let size = Terminal.Size(columns: 8, rows: 2)
     var terminal = Terminal(size: size)
-    _ = terminal.write((0..<1006).map(String.init).joined(separator: "\r\n").utf8)
+    terminal.write((0..<1006).map(String.init).joined(separator: "\r\n"))
     terminal.startNewShell(at: size)
     #expect(terminal.snapshot().history.map(\.text) == (6..<1006).map(String.init))
     // The saved cursor belongs to B. When A scrolls out, B becomes the top live row.
-    let output = "A\r\nB\u{1b}7\r\nC\u{1b}8\u{1b}[6n"
+    let output = "A\r\nB\(esc)7\r\nC\(esc)8\(esc)[6n"
     var server = Terminal(size: size)
-    let expected = Array("\u{1b}[1;2R".utf8)
-    #expect(server.write(output.utf8) == expected)
-    #expect(terminal.write(output.utf8) == expected)
+    let expected = "\(esc)[1;2R"
+    #expect(server.write(output) == expected)
+    #expect(terminal.write(output) == expected)
     #expect(terminal.snapshot().history.map(\.text) == (7..<1006).map(String.init) + ["A"])
     #expect(terminal.snapshot().rows.map(\.text) == ["B", "C"])
 }
@@ -164,14 +162,14 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
 @Test func erasingHistoryKeepsTheSavedCursorOnItsRow() {
     let size = Terminal.Size(columns: 8, rows: 4)
     var terminal = Terminal(size: size)
-    _ = terminal.write("1\r\n2\r\n3".utf8)
+    terminal.write("1\r\n2\r\n3")
     terminal.startNewShell(at: size)
-    #expect(terminal.write("a\r\nb\r\nc\u{1b}7\r\nd\r\ne\u{1b}[3J\u{1b}8\u{1b}[6n".utf8) == Array("\u{1b}[2;2R".utf8))
+    #expect(terminal.write("a\r\nb\r\nc\(esc)7\r\nd\r\ne\(esc)[3J\(esc)8\(esc)[6n") == "\(esc)[2;2R")
     #expect(terminal.snapshot().history.isEmpty)
     #expect(terminal.snapshot().rows.map(\.text) == ["b", "c", "d", "e"])
 
-    let output = "\u{1b}[4;1H\nf\u{1b}[1;2H\u{1b}7\u{1b}[4;1H\n\n\u{1b}[3J\u{1b}8\u{1b}[6n"
-    #expect(terminal.write(output.utf8) == Array("\u{1b}[1;2R".utf8))
+    let output = "\(esc)[4;1H\nf\(esc)[1;2H\(esc)7\(esc)[4;1H\n\n\(esc)[3J\(esc)8\(esc)[6n"
+    #expect(terminal.write(output) == "\(esc)[1;2R")
 }
 
 /// A view puts the old grid where the resized screen will show its rows, by the rule the resize follows, so the
@@ -181,21 +179,21 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     let size = Terminal.Size(columns: 10, rows: 8)
     func shell(_ lines: Int, prefix: String = "L", then: String = "") -> Terminal {
         var terminal = Terminal(size: size)
-        _ = terminal.write(((1...lines).map { "\(prefix)\($0)" }.joined(separator: "\r\n") + then).utf8)
+        terminal.write((1...lines).map { "\(prefix)\($0)" }.joined(separator: "\r\n") + then)
         return terminal
     }
     var previousShell = shell(20)
     previousShell.startNewShell(at: size)
-    _ = previousShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n").utf8)
+    previousShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n"))
     let rows = [2, 5, 10, 13]
     let cases: [(name: String, terminal: Terminal, moved: [Int])] = [
         ("no history", shell(8), [6, 3, 0, 0]),
         ("some history", shell(11), [6, 3, -2, -3]),
         ("full history", shell(1_010), [6, 3, -2, -5]),
-        ("cursor higher up", shell(20, then: "\u{1b}[4;1H"), [2, 0, 0, 0]),
-        ("cursor on the top row", shell(20, then: "\u{1b}[H"), [0, 0, 0, 0]),
+        ("cursor higher up", shell(20, then: "\(esc)[4;1H"), [2, 0, 0, 0]),
+        ("cursor on the top row", shell(20, then: "\(esc)[H"), [0, 0, 0, 0]),
         ("after a previous shell", previousShell, [6, 3, -2, -2]),
-        ("alternate page", shell(20, then: "\u{1b}[?1049h" + (1...8).map { "A\($0)" }.joined(separator: "\r\n")), [6, 3, 0, 0]),
+        ("alternate page", shell(20, then: "\(esc)[?1049h" + (1...8).map { "A\($0)" }.joined(separator: "\r\n")), [6, 3, 0, 0]),
     ]
     for item in cases {
         let before = item.terminal.snapshot()
@@ -220,18 +218,18 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     let mixed = lines { 1 + $0 * 37 % 80 }
     func shell(_ lines: String = mixed, then: String = "") -> Terminal {
         var terminal = Terminal(size: size)
-        _ = terminal.write((lines + then).utf8)
+        terminal.write(lines + then)
         return terminal
     }
     var previousShell = shell()
     previousShell.startNewShell(at: size)
-    _ = previousShell.write(String(mixed.suffix(300)).utf8)
+    previousShell.write(String(mixed.suffix(300)))
     let cases: [(name: String, terminal: Terminal, history: Bool)] = [
         ("long history", shell(), true),
         ("four-row lines", shell(lines { 61 + $0 % 20 }), true),
-        ("cursor higher up", shell(then: "\u{1b}[3;5H"), true),
+        ("cursor higher up", shell(then: "\(esc)[3;5H"), true),
         ("after a previous shell", previousShell, true),
-        ("alternate page", shell(then: "\u{1b}[?1049hA\r\nB"), false),
+        ("alternate page", shell(then: "\(esc)[?1049hA\r\nB"), false),
     ]
     let sizes = [(19, 8), (7, 8), (21, 8), (39, 8), (200, 8), (20, 13), (20, 3), (41, 16), (200, 16), (9, 2)]
     for item in cases {

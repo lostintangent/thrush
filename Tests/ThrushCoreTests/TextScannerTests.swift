@@ -1,5 +1,6 @@
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 @Test(arguments: [0, 1, 7, 8, 15, 16, 17, 31, 32, 33, 64])
 func scannerStopsAtTheFirstNonPrintableByte(length: Int) {
@@ -28,7 +29,7 @@ func scannerStopsAtTheFirstNonPrintableByte(length: Int) {
     for length in 0...17 {
         stream += [0xc3, 0xa9] + Array(repeating: UInt8(ascii: "x"), count: length) + [0xe7, 0x95, 0x8c, 0x0d, 0x0a]
     }
-    var whole = Terminal(size: .init(columns: 12, rows: sequences.count * sequences.count + 37))
+    var whole = Terminal(columns: 12, rows: sequences.count * sequences.count + 37)
     var single = whole
     _ = whole.write(stream.span)
     for byte in stream { _ = single.write([byte].span) }

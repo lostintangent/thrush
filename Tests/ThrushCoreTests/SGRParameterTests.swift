@@ -1,10 +1,11 @@
 import Testing
 import ThrushCore
+import ThrushFixtures
 
 @Test func sgrColonColorsPreserveIndependentRenditions() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    let bytes = "\u{1b}[38:5:300;48:2::10:20:30;1mA\u{1b}[38:7:1;92;22mB"
-        + "\u{1b}[48:2:9:256:257:511;7mC\u{1b}[58;2;2;7;31;101mD"
+    var terminal = Terminal(columns: 8, rows: 2)
+    let bytes = "\(esc)[38:5:300;48:2::10:20:30;1mA\(esc)[38:7:1;92;22mB"
+        + "\(esc)[48:2:9:256:257:511;7mC\(esc)[58;2;2;7;31;101mD"
     for byte in bytes.utf8 { _ = terminal.write(CollectionOfOne(byte)) }
     let row = terminal.snapshot().rows[0]
     #expect(row[0].style.foreground == .indexed(44))
@@ -21,9 +22,9 @@ import ThrushCore
 }
 
 @Test func sgrColorSeparatorsPreserveTheColorSpaceField() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    let bytes = "\u{1b}[38;2;10;20;30;48;5;201mA\u{1b}[38:2:10:20:30mB\u{1b}[38:5;48:2::;1mC"
-    _ = terminal.write(bytes.utf8)
+    var terminal = Terminal(columns: 8, rows: 2)
+    let bytes = "\(esc)[38;2;10;20;30;48;5;201mA\(esc)[38:2:10:20:30mB\(esc)[38:5;48:2::;1mC"
+    terminal.write(bytes)
     let row = terminal.snapshot().rows[0]
     #expect(row[0].style.foreground == .rgb(10, 20, 30))
     #expect(row[0].style.background == .indexed(201))
@@ -36,13 +37,13 @@ import ThrushCore
 @Test func sgrColorComponentsSaturateAtEverySplit() {
     // Both decimal readers stop at 65,535, whose low byte is 255. Twenty digits would
     // overflow an Int without the clamp at every digit, and 2^32 would wrap to zero.
-    let bytes = Array("\u{1b}[38;5;99999999999999999999;48:2::1:4294967296:2147483647mA".utf8)
+    let bytes = Array("\(esc)[38;5;99999999999999999999;48:2::1:4294967296:2147483647mA".utf8)
     var expected = Terminal.Style()
     expected.foreground = .indexed(255)
     expected.background = .rgb(1, 255, 255)
 
     for split in 0...bytes.count {
-        var terminal = Terminal(size: .init(columns: 8, rows: 2))
+        var terminal = Terminal(columns: 8, rows: 2)
         _ = terminal.write(bytes[..<split])
         let remaining = sequence(state: bytes[split...].makeIterator()) { $0.next() }
         _ = terminal.write(remaining)
@@ -51,10 +52,9 @@ import ThrushCore
 }
 
 @Test func sgrParameterLimitsAndCancellationMatchAtEverySplit() {
-    let csi = "\u{1b}["
-    let text = csi + "1;4;38:2::9:8:7;48;5;42mA" + csi + "0;31;7\u{18}B"
-        + csi + "3" + String(repeating: ":1", count: 31) + ";4:0;7mC"
-        + csi + String(repeating: "3;", count: 31) + "22;0mD" + csi + "mE"
+    let text = "\(esc)[1;4;38:2::9:8:7;48;5;42mA\(esc)[0;31;7\u{18}B"
+        + "\(esc)[3" + String(repeating: ":1", count: 31) + ";4:0;7mC"
+        + "\(esc)[" + String(repeating: "3;", count: 31) + "22;0mD\(esc)[mE"
     let bytes = Array(text.utf8)
 
     var initial = Terminal.Style()
@@ -72,7 +72,7 @@ import ThrushCore
     let expected = [initial, initial, changed, unbold, .init()]
 
     for split in 0...bytes.count {
-        var terminal = Terminal(size: .init(columns: 8, rows: 2))
+        var terminal = Terminal(columns: 8, rows: 2)
         _ = terminal.write(bytes[..<split])
         let remaining = sequence(state: bytes[split...].makeIterator()) { $0.next() }
         _ = terminal.write(remaining)

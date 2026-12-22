@@ -1,10 +1,9 @@
 import Testing
 import ThrushCore
-
-private let esc = "\u{1b}"
+import ThrushFixtures
 
 private func write(_ text: String, to terminal: inout Terminal) {
-    #expect(terminal.write(Array(text.utf8)).isEmpty)
+    #expect(terminal.write(text).isEmpty)
 }
 
 @Test func theWorkingDirectoryIsTheURLTheShellSentAtEverySplit() {
@@ -13,14 +12,14 @@ private func write(_ text: String, to terminal: inout Terminal) {
     let cd = "\(esc)]7;file://mac/tmp/capture/a%20b/%C3%BC\u{07}\(esc)]0;~/a/ü\u{07}$ "
     let bytes = Array((start + cd).utf8)
     for split in 0...bytes.count {
-        var terminal = Terminal(size: .init(columns: 20, rows: 2))
+        var terminal = Terminal(columns: 20, rows: 2)
         #expect(terminal.write(bytes.prefix(split)).isEmpty)
         #expect(terminal.write(bytes.dropFirst(split)).isEmpty)
         #expect(terminal.workingDirectory == "file://mac/tmp/capture/a%20b/%C3%BC", "byte split \(split)")
         #expect(terminal.title == "~/a/ü")
     }
 
-    var terminal = Terminal(size: .init(columns: 20, rows: 2))
+    var terminal = Terminal(columns: 20, rows: 2)
     write(start, to: &terminal)
     #expect(terminal.workingDirectory == "file://mac/private/tmp/capture")
     // An empty report, with or without its semicolon, says the shell doesn't know.
@@ -36,7 +35,7 @@ private func write(_ text: String, to terminal: inout Terminal) {
     let build = ["0;", "0;", "0;", "1;0", "1;14", "1;28", "1;42", "1;57", "1;71", "1;85", "0;", "0;"]
     let failedBuild = ["0;", "0;", "0;", "1;0", "1;0", "1;0", "2;14", "2;28", "2;42", "2;71", "2;100", "2;100"]
     for (reports, ends) in [(build, nil), (failedBuild, TerminalProgress(state: .error, percent: 100))] {
-        var terminal = Terminal(size: .init(columns: 80, rows: 4))
+        var terminal = Terminal(columns: 80, rows: 4)
         for report in reports {
             write("\(esc)[1m\(esc)[96m    Building\(esc)[0m [===>   ] 1/7: c1  \(esc)]9;4;\(report)\(esc)\\\r", to: &terminal)
             let percent = report.split(separator: ";").last.flatMap { Int($0) }
@@ -53,7 +52,7 @@ private func write(_ text: String, to terminal: inout Terminal) {
 }
 
 @Test func progressReadsWhatAProgramLeavesOutAndIgnoresWhatIsntProgress() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var terminal = Terminal(columns: 8, rows: 2)
     func report(_ payload: String) -> TerminalProgress? {
         write("\(esc)]9;\(payload)\u{07}", to: &terminal)
         return terminal.progress
@@ -79,14 +78,13 @@ private func write(_ text: String, to terminal: inout Terminal) {
 
 /// DA2 answers as xterm does, so XTVERSION is how a program such as toy learns it can post notifications here.
 @Test func xtversionNamesThrush() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    func reply(_ text: String) -> String { String(decoding: terminal.write(Array(text.utf8)), as: UTF8.self) }
-    #expect(reply("\(esc)[>q\(esc)[>0q") == "\(esc)P>|Thrush\(esc)\\\(esc)P>|Thrush\(esc)\\")
-    #expect(reply("\(esc)[>1q").isEmpty)
+    var terminal = Terminal(columns: 8, rows: 2)
+    #expect(terminal.write("\(esc)[>q\(esc)[>0q") == "\(esc)P>|Thrush\(esc)\\\(esc)P>|Thrush\(esc)\\")
+    #expect(terminal.write("\(esc)[>1q").isEmpty)
 }
 
 @Test func aResetKeepsTheWorkingDirectoryButEndsTheProgressAndANewShellStartsWithout() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var terminal = Terminal(columns: 8, rows: 2)
     write("\(esc)]7;file://mac/Users/me\u{07}\(esc)]9;4;3\u{07}\(esc)c", to: &terminal)
     #expect(terminal.workingDirectory == "file://mac/Users/me")
     #expect(terminal.progress == nil)

@@ -18,7 +18,7 @@ func handsetVimResumeRecording(delivery: Delivery) throws {
 }
 
 private func verifyRecording(_ fixture: Recording, delivery: Delivery) throws {
-    var terminal = Terminal(size: .init(columns: fixture.columns, rows: fixture.rows))
+    var terminal = Terminal(columns: fixture.columns, rows: fixture.rows)
     var pending: [UInt8] = []
     var expectedReplies: [UInt8] = []
 

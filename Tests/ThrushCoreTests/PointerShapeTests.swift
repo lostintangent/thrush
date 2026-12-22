@@ -1,12 +1,11 @@
 import Testing
 import ThrushCore
-
-private let esc = "\u{1b}"
+import ThrushFixtures
 
 @Test func aProgramShapesThePointerByItsCSSNameUntilItGivesItBack() {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var terminal = Terminal(columns: 8, rows: 2)
     func shape(_ payload: String) -> String {
-        #expect(terminal.write(Array("\(esc)]22;\(payload)\(esc)\\".utf8)).isEmpty)
+        #expect(terminal.write("\(esc)]22;\(payload)\(esc)\\").isEmpty)
         return terminal.pointerShape
     }
     // What toy sends as the pointer reaches a pane's edge and leaves it.
@@ -26,8 +25,8 @@ private let esc = "\u{1b}"
     }
 
     // DECSTR keeps the shape, and RIS gives the view back its pointer.
-    _ = terminal.write(Array("\(esc)[!p".utf8))
+    terminal.write("\(esc)[!p")
     #expect(terminal.pointerShape == "not-allowed")
-    _ = terminal.write(Array("\(esc)c".utf8))
+    terminal.write("\(esc)c")
     #expect(terminal.pointerShape.isEmpty)
 }

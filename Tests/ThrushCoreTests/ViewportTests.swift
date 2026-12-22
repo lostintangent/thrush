@@ -3,8 +3,7 @@ import Testing
 import ThrushFixtures
 
 @Test func copyIncludesWholeAndConcealedGlyphsAndJoinsOnlySoftWraps() {
-    var terminal = Terminal(size: .init(columns: 5, rows: 5))
-    _ = terminal.write("abcd\u{1b}[8m翼🐦\u{1b}[28me\u{301}Z\r\nnext  ".utf8)
+    let terminal = Terminal(columns: 5, rows: 5, "abcd\(esc)[8m翼🐦\(esc)[28me\u{301}Z\r\nnext  ")
     let snapshot = terminal.snapshot()
     #expect(snapshot.text(in: .init(anchor: .init(row: 1, column: 1), head: .init(row: 1, column: 2))) == "翼🐦")
     #expect(snapshot.text(in: .init(anchor: .init(row: 4, column: 0), head: .init(row: 0, column: 0)))
@@ -14,20 +13,29 @@ import ThrushFixtures
 }
 
 @Test func lastLinesCountWrappedLinesOnceAndSkipBlankRowsBelow() {
-    var terminal = Terminal(size: .init(columns: 5, rows: 6))
-    _ = terminal.write("one\r\n\r\nwrapped on\r\n$ \r\n\r\n".utf8)
+    let terminal = Terminal(columns: 5, rows: 6, "one\r\n\r\nwrapped on\r\n$ \r\n\r\n")
     let snapshot = terminal.snapshot()
     #expect(snapshot.text(lastLines: 2) == "wrapped on\n$ ")
     #expect(snapshot.text(lastLines: 9) == "one\n\nwrapped on\n$ ")
     #expect(snapshot.text(lastLines: 0) == "")
 }
 
+/// Lines a program prints that say which they are.
+private func numbered(_ lines: Range<Int>) -> String { lines.map { "row \($0)\r\n" }.joined() }
+
+private extension Viewport {
+    /// A program writes `output`, and the view shows it.
+    mutating func display(_ output: String, from terminal: inout Terminal) {
+        terminal.write(output)
+        display(terminal.snapshot())
+    }
+}
+
 /// The text under a viewport's selection, whose rows count from the oldest in history.
 private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.flatMap { viewport.terminal?.text(in: $0) } }
 
 @Test func scrollingAndSelectionStayOnTheSameRowsThroughRingEviction() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<1_100 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var terminal = Terminal(columns: 20, rows: 4, numbered(0..<1_100))
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -5)
@@ -37,27 +45,25 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     let selectedLine = selectedText(viewport)
     #expect(firstLine == "row 1092")
     #expect(selectedLine == "row 1093")
-    for i in 1_100..<1_112 { _ = terminal.write("row \(i)\r\n".utf8) }
+    terminal.write(numbered(1_100..<1_112))
     viewport.display(terminal.snapshot())
     #expect(viewport.offset == 17)
     #expect(viewport.shown[0].text == firstLine)
     #expect(selectedText(viewport) == selectedLine)
     viewport.scroll(by: viewport.offset)
     #expect(selectedText(viewport) == selectedLine)
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1049h", from: &terminal)
     #expect(viewport.selection == nil)
     #expect(viewport.historyCount == 0)
 }
 
 @Test func aReleasedViewportShowsTheNextContentAtTheLatestUnlessAPlaceASelectionOrFindIsInIt() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<20 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var terminal = Terminal(columns: 20, rows: 4, numbered(0..<20))
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.release()
     #expect(viewport.terminal == nil)
-    for i in 20..<40 { _ = terminal.write("row \(i)\r\n".utf8) }
+    terminal.write(numbered(20..<40))
     viewport.display(terminal.snapshot())
     #expect(viewport.isAtLatest && viewport.shown[0].text == "row 37")
 
@@ -76,8 +82,8 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
 }
 
 @Test func reflowPreservesPlaceAndCopyAcrossTheNewWraps() {
-    var terminal = Terminal(size: .init(columns: 18, rows: 4))
-    _ = terminal.write("build log\r\n0128  units/café/界/long-source-path\r\nok\r\nnext\r\ndone\r\n$ ".utf8)
+    var terminal = Terminal(columns: 18, rows: 4,
+                            "build log\r\n0128  units/café/界/long-source-path\r\nok\r\nnext\r\ndone\r\n$ ")
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -(viewport.historyCount - 1))
@@ -91,8 +97,7 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
 }
 
 private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -> Terminal {
-    var terminal = Terminal(size: .init(columns: columns, rows: rows))
-    _ = terminal.write(lines.joined(separator: "\r\n").utf8)
+    let terminal = Terminal(columns: columns, rows: rows, lines.joined(separator: "\r\n"))
     return terminal.snapshot()
 }
 
@@ -155,7 +160,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 @Test func adoptingNewShellKeepsRepeatedScreenRowsAndDropsUnusedSelection() {
     let size = Terminal.Size(columns: 12, rows: 10)
     var terminal = Terminal(size: size)
-    _ = terminal.write("one\r\nsame\r\nend\r\none\r\nsame\r\nend".utf8)
+    terminal.write("one\r\nsame\r\nend\r\none\r\nsame\r\nend")
     var selected = Viewport()
     selected.display(terminal.snapshot())
     selected.selection = .init(anchor: .init(row: 4, column: 0), head: .init(row: 4, column: 3))
@@ -172,10 +177,8 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 
 @Test func anotherTerminalsURLsAreFoundAfreshAndNumberedPastHeldOnes() throws {
     func replayed(_ text: String) -> Terminal {
-        var original = Terminal(size: .init(columns: 32, rows: 2))
-        _ = original.write(text.utf8)
-        var resumed = Terminal(size: original.size)
-        _ = resumed.write(original.replay())
+        let original = Terminal(columns: 32, rows: 2, text)
+        let resumed = Terminal(resuming: original)
         return resumed.snapshot()
     }
     let (old, plain, new) = (replayed("https://old.example.com/a"), replayed("completely harmless plain text"),
@@ -236,18 +239,16 @@ private extension Viewport {
 }
 
 private func shell(rows: Int = 21, lines: Int = 60) -> Terminal {
-    var terminal = Terminal(size: .init(columns: 20, rows: rows))
-    for i in 0..<lines { _ = terminal.write("row \(i)\r\n".utf8) }
-    _ = terminal.write("$ ".utf8)
+    var terminal = Terminal(columns: 20, rows: rows, numbered(0..<lines))
+    terminal.write("$ ")
     return terminal
 }
 
 /// A coding agent's page: its conversation, an input box holding the cursor, a footer and a model line.
 private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
-    var terminal = Terminal(size: .init(columns: 20, rows: rows))
-    _ = terminal.write("\u{1b}[?1049h\(mouse ? "\u{1b}[?1000h" : "")".utf8)
-    for row in 0..<rows - 3 { _ = terminal.write("\u{1b}[\(row + 1);1Hturn \(row)".utf8) }
-    _ = terminal.write("\u{1b}[\(rows - 1);1Hfooter\u{1b}[\(rows);1Hmodel\u{1b}[\(rows - 2);1H> ".utf8)
+    var terminal = Terminal(columns: 20, rows: rows, "\(esc)[?1049h\(mouse ? "\(esc)[?1000h" : "")")
+    for row in 0..<rows - 3 { terminal.write("\(esc)[\(row + 1);1Hturn \(row)") }
+    terminal.write("\(esc)[\(rows - 1);1Hfooter\(esc)[\(rows);1Hmodel\(esc)[\(rows - 2);1H> ")
     return terminal
 }
 
@@ -264,20 +265,17 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 }
 
 @Test func aMovingCursorOrACompletionListAtTheLatestMovesNothing() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 21))
-    _ = terminal.write("\u{1b}[?1049h\u{1b}[?25l".utf8)
-    for row in 0..<21 { _ = terminal.write("\u{1b}[\(row + 1);1Hcpu \(row)".utf8) }
+    var terminal = Terminal(columns: 20, rows: 21, "\(esc)[?1049h\(esc)[?25l")
+    for row in 0..<21 { terminal.write("\(esc)[\(row + 1);1Hcpu \(row)") }
     var viewport = phone(terminal)
     for row in [16, 0, 16, 0] {
-        _ = terminal.write("\u{1b}[\(row + 1);1H".utf8)
-        viewport.display(terminal.snapshot())
+        viewport.display("\(esc)[\(row + 1);1H", from: &terminal)
         #expect(viewport.position == 0 && viewport.isAtLatest, "Cursor at row \(row)")
     }
 
     terminal = shell(lines: 10)
     viewport = phone(terminal)
-    _ = terminal.write("\r\ncd\r\nls\u{1b}[2A\u{1b}[3G".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\r\ncd\r\nls\(esc)[2A\(esc)[3G", from: &terminal)
     #expect(viewport.position == 0 && viewport.canvasLines[10...12] == ["$ ", "cd", "ls"])
 }
 
@@ -297,16 +295,14 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 
 @Test func aShorterGridsWaitFollowsTheCursorOnAFullScreenPage() {
     // Vim on the whole canvas as the keyboard rises.
-    var terminal = Terminal(size: .init(columns: 20, rows: 40))
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    for row in 0..<39 { _ = terminal.write("\u{1b}[\(row + 1);1Hline \(row)".utf8) }
-    _ = terminal.write("\u{1b}[40;1Hfile\u{1b}[H".utf8)
+    var terminal = Terminal(columns: 20, rows: 40, "\(esc)[?1049h")
+    for row in 0..<39 { terminal.write("\(esc)[\(row + 1);1Hline \(row)") }
+    terminal.write("\(esc)[40;1Hfile\(esc)[H")
     var viewport = phone(terminal, inset: 0)
     viewport.cover(keyboard)
     // The shorter grid keeps the top rows while they hold the cursor, and otherwise the rows that end at its row.
     for (row, position) in [(0, 0), (20, 0), (25, 50), (3, 0), (25, 50)] {
-        _ = terminal.write("\u{1b}[\(row + 1);1H".utf8)
-        viewport.display(terminal.snapshot())
+        viewport.display("\(esc)[\(row + 1);1H", from: &terminal)
         #expect(viewport.position == position && viewport.isAtLatest, "Cursor at row \(row)")
         #expect(viewport.canvasLines.first == "line \(position / 10)", "Cursor at row \(row)")
     }
@@ -320,7 +316,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     // keyboard hides.
     for (lines, rowsUp, top, lift) in [(60, 0, "row 21", 0), (25, 0, "row 0", 0), (60, 4, "row 40", keyboard)] {
         var terminal = shell(lines: lines)
-        if rowsUp > 0 { _ = terminal.write("\u{1b}[\(rowsUp)A".utf8) }
+        if rowsUp > 0 { terminal.write("\(esc)[\(rowsUp)A") }
         var viewport = phone(terminal)
         viewport.cover(0)
         #expect(viewport.isAtLatest && viewport.lift == lift && viewport.canvasLines.first == top, "\(lines) lines")
@@ -333,8 +329,8 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 @Test func aTallerGridsWaitAddsBlankRowsBelowAFullScreenPage() {
     // less starts with the keyboard up and scrolls 5 rows off its page, which a taller grid can't pull back.
     var terminal = shell()
-    _ = terminal.write("\u{1b}[?1049h\u{1b}[H".utf8)
-    _ = terminal.write((0..<26).map { "page \($0)" }.joined(separator: "\r\n").utf8)
+    terminal.write("\(esc)[?1049h\(esc)[H")
+    terminal.write((0..<26).map { "page \($0)" }.joined(separator: "\r\n"))
     var viewport = phone(terminal)
     viewport.cover(0)
     #expect(viewport.isAtLatest && viewport.lift == 0)
@@ -365,8 +361,8 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 @Test func onMacAShorterGridsWaitKeepsTheScreensTopRowUnderThePointer() {
     // The window shrinks under a shell with its cursor on the bottom row, and the latest moves past the screen's top
     // while the old grid still shows from it.
-    var terminal = Terminal(size: .init(columns: 20, rows: 6))
-    _ = terminal.write("see \u{1b}]8;;https://b.io\u{7}the docs\u{1b}]8;;\u{7}\r\n\n\n\n\n$ ".utf8)
+    let terminal = Terminal(columns: 20, rows: 6,
+                            "see \(esc)]8;;https://b.io\u{7}the docs\(esc)]8;;\u{7}\r\n\n\n\n\n$ ")
     var viewport = Viewport()
     viewport.layout(height: 60, metrics: cells, inset: 0)
     viewport.display(terminal.snapshot())
@@ -381,8 +377,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 @Test func aClearedScreenRestsAtItsTopAndClearedHistoryTakesThePlaceWithIt() {
     var terminal = shell()
     var viewport = phone(terminal)
-    _ = terminal.write("\u{1b}[H\u{1b}[2J$ ".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[H\(esc)[2J$ ", from: &terminal)
     let screenTop = viewport.historyCount * 10
     #expect(viewport.position == screenTop && viewport.isAtLatest && viewport.canvasLines.first == "$ ")
     viewport.scroll(by: 50)
@@ -390,8 +385,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport.scroll(by: -50)
     #expect(viewport.position == screenTop - 50 && !viewport.isAtLatest)
 
-    _ = terminal.write("\u{1b}[3J".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[3J", from: &terminal)
     #expect(viewport.position == 0 && viewport.isAtLatest)
 }
 
@@ -401,7 +395,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     #expect(viewport.position == 210)
     viewport.beginScroll()
     viewport.scroll(to: 150)
-    for i in 30..<33 { _ = terminal.write("\r\nrow \(i)".utf8) }
+    for i in 30..<33 { terminal.write("\r\nrow \(i)") }
     viewport.display(terminal.snapshot())
     #expect(viewport.position == 150 && viewport.canvasLines.first == "row 15")
     viewport.endScroll()
@@ -428,7 +422,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 
 @Test func aScrollThatBeginsJustInsideHistoryScrollsHistoryWhileTheProgramTakesScrolling() {
     var terminal = shell()
-    _ = terminal.write("\u{1b}[?1000h".utf8)
+    terminal.write("\(esc)[?1000h")
     var viewport = phone(terminal)
     let latest = viewport.position
     viewport.scroll(by: -7)
@@ -490,7 +484,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     viewport.beginHold()
     viewport.layout(height: 400, metrics: cells, inset: 150)
     #expect(viewport.historyCount == 0 && viewport.lift == 0 && viewport.rowsAround == 20)
-    for i in 0..<10 { _ = terminal.write("\r\nmore \(i)".utf8) }
+    for i in 0..<10 { terminal.write("\r\nmore \(i)") }
     viewport.display(terminal.snapshot())
     #expect(viewport.historyCount == 10 && viewport.lift == 50 && viewport.rowsAround == 25)
 }
@@ -498,7 +492,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 @Test func aGrowingTurnHoldsThePromptWhereTheTallerGridPullsIt() {
     var previousShell = shell(rows: 20)
     previousShell.startNewShell(at: previousShell.size)
-    _ = previousShell.write(((0..<22).map { "fresh \($0)" } + ["new$ "]).joined(separator: "\r\n").utf8)
+    previousShell.write(((0..<22).map { "fresh \($0)" } + ["new$ "]).joined(separator: "\r\n"))
     // A little history all comes back, plenty of it fills the taller grid, and a new shell pulls back only its own.
     for (name, from) in [("19 lines", shell(rows: 20, lines: 19)), ("60 lines", shell(rows: 20)),
                          ("a new shell", previousShell)] {
@@ -542,17 +536,15 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 
 @Test func aPassGoesQuietWhenTheProgramStopsTakingScrollingAndAScrollFromHistoryStaysOnTheView() {
     var terminal = shell(rows: 10, lines: 30)
-    _ = terminal.write("\u{1b}[?1000h".utf8)
+    terminal.write("\(esc)[?1000h")
     var viewport = phone(terminal, inset: 0)
     viewport.beginScroll(offering: 30)
     #expect(viewport.passes && viewport.pass(30) == 3)
-    _ = terminal.write("\u{1b}[?1000l".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000l", from: &terminal)
     #expect(viewport.pass(30) == 0)
     viewport.endScroll()
 
-    _ = terminal.write("\u{1b}[?1000h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000h", from: &terminal)
     viewport.scroll(by: -120)
     #expect(viewport.scroll(by: 40, offeringToProgram: true) == 0)
     #expect(viewport.position == 130)
@@ -563,13 +555,11 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
     var viewport = phone(terminal)
     viewport.beginScroll()
     viewport.scroll(to: 50)
-    _ = terminal.write("\u{1b}[?1049h\u{1b}[H".utf8)
-    for row in 0..<18 { _ = terminal.write("\u{1b}[\(row + 1);1Hturn \(row)".utf8) }
-    _ = terminal.write("\u{1b}[20;1Hfooter\u{1b}[19;1H> ".utf8)
-    viewport.display(terminal.snapshot())
+    terminal.write("\(esc)[?1049h\(esc)[H")
+    for row in 0..<18 { terminal.write("\(esc)[\(row + 1);1Hturn \(row)") }
+    viewport.display("\(esc)[20;1Hfooter\(esc)[19;1H> ", from: &terminal)
     #expect(!viewport.isScrolling && viewport.position == 0 && viewport.canvasLines.first == "turn 0")
-    _ = terminal.write("\u{1b}[?1049l".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1049l", from: &terminal)
     #expect(viewport.lift == keyboard && viewport.isAtLatest)
 }
 
@@ -602,15 +592,15 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
 }
 
 @Test func aResizeThatEditsTheTopLineHoldsThePlaceNearIt() {
-    var old = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<24 { _ = old.write("Line \(i)\r\n".utf8) }
+    var old = Terminal(columns: 20, rows: 4)
+    for i in 0..<24 { old.write("Line \(i)\r\n") }
     var viewport = Viewport()
     viewport.display(old.snapshot())
     viewport.scroll(by: -2)
     #expect(viewport.canvasLines.first == "Line 19")
 
-    var next = Terminal(size: .init(columns: 20, rows: 5))
-    for i in 0..<24 { _ = next.write("\(i == 19 ? "Changed 19" : "Line \(i)")\r\n".utf8) }
+    var next = Terminal(columns: 20, rows: 5)
+    for i in 0..<24 { next.write("\(i == 19 ? "Changed 19" : "Line \(i)")\r\n") }
     viewport.display(next.snapshot())
     // The edited line is gone, so the view rests on the nearest line that remains, not history's oldest.
     #expect(viewport.canvasLines.first == "Line 20")
@@ -648,7 +638,7 @@ private func named(_ outcome: Viewport.PointerOutcome) -> String {
 /// The bytes a reported outcome sends the program.
 private func sent(_ outcome: Viewport.PointerOutcome, to terminal: Terminal) -> String? {
     guard case .report(let pointer) = outcome else { return nil }
-    return String(decoding: terminal.encode(.pointer(pointer)), as: UTF8.self)
+    return terminal.sends(.pointer(pointer))
 }
 
 private extension Viewport {
@@ -670,8 +660,7 @@ private extension Viewport {
 }
 
 @Test func aPointFindsTheCellUnderItAndTheNearestOneBesideOrBelowTheGrid() {
-    var terminal = Terminal(size: .init(columns: 4, rows: 2))
-    _ = terminal.write("\u{1b}]8;;https://a.io\u{7}ab\u{1b}]8;;\u{7}".utf8)
+    let terminal = Terminal(columns: 4, rows: 2, "\(esc)]8;;https://a.io\u{7}ab\(esc)]8;;\u{7}")
     var viewport = mac(terminal)
     #expect(viewport.cell(at: (19.9, 10)) == .init(row: 1, column: 1))
     #expect(viewport.cell(at: (95, 300)) == .init(row: 1, column: 3))
@@ -689,8 +678,7 @@ private extension Viewport {
     // A font's advance is fractional, so the columns' edges round to whole pixels either side of it.
     let metrics = GridMetrics(scale: 2, pointSize: 6.5, lineHeight: 1.2, padding: (5, 4, 3, 4), advance: 3.65, ascent: 6,
                               xHeight: 3.5, ascender: 5)
-    var terminal = Terminal(size: .init(columns: 30, rows: 8))
-    for i in 0..<16 { _ = terminal.write("row \(i)\r\n".utf8) }
+    let terminal = Terminal(columns: 30, rows: 8, numbered(0..<16))
     var viewport = Viewport()
     viewport.layout(height: 8 * metrics.rowHeightPixels + 16, metrics: metrics, inset: 0)
     viewport.display(terminal.snapshot())
@@ -711,8 +699,7 @@ private extension Viewport {
 }
 
 @Test func aDragFromADoubleOrTripleClickKeepsItsFirstWordOrLineWholeEitherWay() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 3))
-    _ = terminal.write("alpha beta gamma\r\ndelta epsilon".utf8)
+    let terminal = Terminal(columns: 20, rows: 3, "alpha beta gamma\r\ndelta epsilon")
     var viewport = mac(terminal)
     #expect(named(viewport.press(2, at(0, 7))) == "select")
     #expect(selectedText(viewport) == "beta")
@@ -735,8 +722,7 @@ private extension Viewport {
 }
 
 @Test func shiftExtendsTheSelectionThereIsAndAClickWithoutOneClearsIt() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 3))
-    _ = terminal.write("alpha beta gamma\r\ndelta epsilon".utf8)
+    let terminal = Terminal(columns: 20, rows: 3, "alpha beta gamma\r\ndelta epsilon")
     var viewport = mac(terminal)
     _ = viewport.press(2, at(0, 7))
     _ = viewport.release(at(0, 7))
@@ -758,8 +744,7 @@ private extension Viewport {
 }
 
 @Test func aSecondaryPressThatSelectsAWordForItsMenuLeavesNoPressToDrag() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 2))
-    _ = terminal.write("alpha beta gamma".utf8)
+    let terminal = Terminal(columns: 20, rows: 2, "alpha beta gamma")
     var viewport = mac(terminal)
     #expect(named(viewport.press(1, at(0, 7), button: .right)) == "menu")
     viewport.selectWord(at: at(0, 7))
@@ -767,43 +752,37 @@ private extension Viewport {
 }
 
 @Test func aDragStaysOnItsTextAsOutputMovesItAndEndsWhenHistoryDropsIt() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<5 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var terminal = Terminal(columns: 20, rows: 4, numbered(0..<5))
     var viewport = mac(terminal)
     _ = viewport.press(1, before(0, 0))
     #expect(viewport.terminal?.row(atAbsoluteIndex: viewport.top).text == "row 2")
-    _ = terminal.write("row 5\r\nrow 6\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("row 5\r\nrow 6\r\n", from: &terminal)
     _ = viewport.drag(at(2, 4))
     #expect(selectedText(viewport) == "row 2\nrow 3\nrow 4\nrow 5\nrow 6")
 
     // A double click's word stays whole as output moves it.
     _ = viewport.press(2, at(0, 0))
     #expect(selectedText(viewport) == "row")
-    _ = terminal.write("row 7\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("row 7\r\n", from: &terminal)
     _ = viewport.drag(at(2, 4))
     #expect(selectedText(viewport) == "row 4\nrow 5\nrow 6\nrow 7")
 
     // At the oldest line, history drops the pressed row's neighbor above, then the row itself.
-    for i in 7..<terminal.history.limit + 10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    terminal.write(numbered(7..<terminal.history.limit + 10))
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -viewport.position)
     #expect(viewport.top == 0)
     let first = viewport.terminal?.row(atAbsoluteIndex: viewport.top + 1).text
     _ = viewport.press(1, before(1, 0))
-    _ = terminal.write("next\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("next\r\n", from: &terminal)
     _ = viewport.drag(at(3, 2))
     #expect(selectedText(viewport)?.hasPrefix(first ?? "?") == true)
-    _ = terminal.write("next\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("next\r\n", from: &terminal)
     #expect(named(viewport.drag(at(3, 3))) == "none")
 }
 
 @Test func aDragEndsWhenTheGridOrTheScreenChanges() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("one two\r\nthree".utf8)
+    var terminal = Terminal(columns: 20, rows: 4, "one two\r\nthree")
     var viewport = mac(terminal)
     _ = viewport.press(1, at(0, 0))
     terminal.resize(to: .init(columns: 20, rows: 3))
@@ -811,37 +790,31 @@ private extension Viewport {
     #expect(named(viewport.drag(at(1, 2))) == "none")
 
     _ = viewport.press(1, at(0, 0))
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1049h", from: &terminal)
     #expect(named(viewport.drag(at(1, 2))) == "none")
 }
 
 @Test func aResetEndsTheSelectionTheDragAndTheLinkItHeld() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var terminal = Terminal(columns: 20, rows: 4, numbered(0..<10))
     var viewport = mac(terminal)
     _ = viewport.press(1, at(0, 0))
     _ = viewport.drag(at(1, 2))
-    _ = terminal.write("\u{1b}cone\r\ntwo\r\nthree\r\nfour".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)cone\r\ntwo\r\nthree\r\nfour", from: &terminal)
     #expect(viewport.selection == nil)
     #expect(named(viewport.drag(at(1, 2))) == "none" && viewport.selection == nil)
 
     // The new screen's first link takes the number of the link the press holds.
-    _ = terminal.write("\u{1b}c\u{1b}]8;;https://old.example\u{7}old\u{1b}]8;;\u{7}".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)c\(esc)]8;;https://old.example\u{7}old\(esc)]8;;\u{7}", from: &terminal)
     let number = viewport.terminal!.rows[0][0].style.link
     _ = viewport.press(1, at(0, 1), linkModifier: true)
-    _ = terminal.write("\u{1b}c\u{1b}]8;;https://new.example\u{7}new\u{1b}]8;;\u{7}".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)c\(esc)]8;;https://new.example\u{7}new\(esc)]8;;\u{7}", from: &terminal)
     #expect(viewport.terminal!.rows[0][0].style.link == number)
     #expect(viewport.engagedLink == nil)
     #expect(named(viewport.release(at(0, 1), linkModifier: true)) == "none")
 }
 
 @Test func aLinkPressedWithTheLinkModifierOpensOnlyWhereItCameUpOnceAndUncancelled() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 2))
-    _ = terminal.write("\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7} more".utf8)
+    var terminal = Terminal(columns: 20, rows: 2, "\(esc)]8;;https://b.io\u{7}docs\(esc)]8;;\u{7} more")
     var viewport = mac(terminal)
     let number = viewport.terminal!.rows[0][0].style.link
     #expect(named(viewport.press(1, at(0, 1), linkModifier: true)) == "none")
@@ -869,8 +842,7 @@ private extension Viewport {
     #expect(selectedText(viewport) == "docs")
 
     // A program that tracks the pointer doesn't hear a press with the modifier on a link, and the selection stays.
-    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000;1006h", from: &terminal)
     #expect(named(viewport.press(1, at(0, 1), linkModifier: true)) == "none")
     #expect(named(viewport.release(at(0, 1), linkModifier: true)) == "open https://b.io")
     #expect(selectedText(viewport) == "docs")
@@ -878,7 +850,7 @@ private extension Viewport {
 }
 
 @Test func aClickIsOnePlainPressAndReleaseThatDidntMoveOrGetCancelled() {
-    let terminal = Terminal(size: .init(columns: 20, rows: 2))
+    let terminal = Terminal(columns: 20, rows: 2)
     var viewport = mac(terminal)
     _ = viewport.press(1, at(0, 1))
     #expect(named(viewport.release(at(0, 1))) == "click")
@@ -898,8 +870,7 @@ private extension Viewport {
 }
 
 @Test func aDragSelectsBetweenEdgesSoAClickThatWobblesWithinHalfACellSelectsNothing() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 3))
-    _ = terminal.write("alpha beta\r\nab翼cd".utf8)
+    let terminal = Terminal(columns: 20, rows: 3, "alpha beta\r\nab翼cd")
     var viewport = mac(terminal)
     // A move that stays nearest the press's edge, or doesn't move at all, selects nothing and ends as a click.
     _ = viewport.press(1, (12, 5))
@@ -924,8 +895,7 @@ private extension Viewport {
 }
 
 @Test func blankCellsPastARowsTextAreItsEnd() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("alpha beta\r\nab\r\n\r\ngamma".utf8)
+    let terminal = Terminal(columns: 20, rows: 4, "alpha beta\r\nab\r\n\r\ngamma")
     var viewport = mac(terminal)
     // A press and a drag that both stay past the end select nothing and end as a click.
     _ = viewport.press(1, at(0, 12))
@@ -953,25 +923,23 @@ private extension Viewport {
 }
 
 @Test func aProgramHearsThePointerOnItsScreenOncePerCellUnlessShiftKeepsItForThePerson() {
-    var terminal = Terminal(size: .init(columns: 30, rows: 10))
-    for i in 0..<12 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var terminal = Terminal(columns: 30, rows: 10, numbered(0..<12))
     var viewport = mac(terminal)
     #expect(named(viewport.press(1, at(2, 3))) == "select")
     _ = viewport.release(at(2, 3))
-    _ = terminal.write("\u{1b}[?1000;1002;1003;1006h".utf8)
-    viewport.display(terminal.snapshot())
-    #expect(sent(viewport.hover(modifiers: [], at: at(2, 3)), to: terminal) == "\u{1b}[<35;4;3M")
+    viewport.display("\(esc)[?1000;1002;1003;1006h", from: &terminal)
+    #expect(sent(viewport.hover(modifiers: [], at: at(2, 3)), to: terminal) == "\(esc)[<35;4;3M")
     #expect(named(viewport.hover(modifiers: [], at: (38, 28))) == "none")
     #expect(named(viewport.press(1, at(2, 3), modifiers: .shift)) == "select")
     _ = viewport.release(at(2, 3), modifiers: .shift)
-    #expect(sent(viewport.press(1, at(1, 4)), to: terminal) == "\u{1b}[<0;5;2M")
-    #expect(sent(viewport.drag(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<36;6;2M")
+    #expect(sent(viewport.press(1, at(1, 4)), to: terminal) == "\(esc)[<0;5;2M")
+    #expect(sent(viewport.drag(at(1, 5), modifiers: .shift), to: terminal) == "\(esc)[<36;6;2M")
     #expect(named(viewport.hover(modifiers: [], at: at(1, 6))) == "none")
-    #expect(sent(viewport.release(at(1, 5), modifiers: .shift), to: terminal) == "\u{1b}[<4;6;2m")
-    #expect(sent(viewport.hover(modifiers: [], at: at(1, 6)), to: terminal) == "\u{1b}[<35;7;2M")
+    #expect(sent(viewport.release(at(1, 5), modifiers: .shift), to: terminal) == "\(esc)[<4;6;2m")
+    #expect(sent(viewport.hover(modifiers: [], at: at(1, 6)), to: terminal) == "\(esc)[<35;7;2M")
 
     // History isn't the program's, so a button it holds goes quiet there.
-    #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\u{1b}[<0;4;3M")
+    #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\(esc)[<0;4;3M")
     viewport.scroll(by: -10)
     #expect(!viewport.reportsPointer && named(viewport.drag(at(1, 5))) == "none")
     #expect(named(viewport.release(at(1, 5))) == "none")
@@ -982,24 +950,22 @@ private extension Viewport {
 }
 
 @Test func aButtonTheProgramHeardPressedAlwaysComesUp() {
-    var terminal = Terminal(size: .init(columns: 30, rows: 10))
-    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    var terminal = Terminal(columns: 30, rows: 10, "\(esc)[?1000;1006h")
     var viewport = mac(terminal)
-    #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\u{1b}[<0;4;3M")
-    #expect(sent(viewport.release(at(2, 3), cancelled: true), to: terminal) == "\u{1b}[<0;4;3m")
+    #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\(esc)[<0;4;3M")
+    #expect(sent(viewport.release(at(2, 3), cancelled: true), to: terminal) == "\(esc)[<0;4;3m")
     _ = viewport.press(1, at(2, 3), button: .right)
-    #expect(sent(viewport.release(at(2, 3), button: .right, modifiers: .shift), to: terminal) == "\u{1b}[<6;4;3m")
+    #expect(sent(viewport.release(at(2, 3), button: .right, modifiers: .shift), to: terminal) == "\(esc)[<6;4;3m")
     // Each button comes up on its own, so the left one stays down while the right one comes up.
     _ = viewport.press(1, at(2, 3))
     _ = viewport.press(1, at(2, 3), button: .right)
     _ = viewport.release(at(2, 3), button: .right)
-    #expect(sent(viewport.release(at(2, 3), modifiers: .shift), to: terminal) == "\u{1b}[<4;4;3m")
+    #expect(sent(viewport.release(at(2, 3), modifiers: .shift), to: terminal) == "\(esc)[<4;4;3m")
 
     // Once the program tracks the pointer another way, or stops hearing it, it holds no buttons, so Shift keeps the
     // release for the person.
     _ = viewport.press(1, at(2, 3))
-    _ = terminal.write("\u{1b}[?1002h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1002h", from: &terminal)
     #expect(named(viewport.release(at(2, 3), modifiers: .shift)) == "none")
     _ = viewport.press(1, at(2, 3))
     viewport.programListens = false
@@ -1008,13 +974,12 @@ private extension Viewport {
 }
 
 @Test func aWheelScrollsTheProgramAtThePointUpToSixtyFourRowsAtATime() {
-    var terminal = Terminal(size: .init(columns: 30, rows: 10))
+    var terminal = Terminal(columns: 30, rows: 10)
     var viewport = mac(terminal)
     #expect(viewport.wheel(-3, modifiers: [], at: at(2, 3)).isEmpty)
-    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000;1006h", from: &terminal)
     let up = viewport.wheel(-3, modifiers: [], at: at(2, 3))
-    #expect(up.count == 3 && up.allSatisfy { String(decoding: terminal.encode(.pointer($0)), as: UTF8.self) == "\u{1b}[<64;4;3M" })
+    #expect(up.count == 3 && up.allSatisfy { terminal.sends(.pointer($0)) == "\(esc)[<64;4;3M" })
     #expect(viewport.wheel(100, modifiers: .alt, at: at(2, 3)).count == 64)
     #expect(viewport.wheel(100, modifiers: .alt, at: at(2, 3)).first?.button == .wheelDown)
     #expect(viewport.wheel(3, modifiers: .shift, at: at(2, 3)).isEmpty)
@@ -1036,11 +1001,11 @@ private extension Viewport {
     // view stays put.
     for mouse in [false, true] {
         var terminal = agent(rows: 6, mouse: mouse)
-        if mouse { _ = terminal.write("\u{1b}[?1006h".utf8) }
+        if mouse { terminal.write("\(esc)[?1006h") }
         var page = phone(terminal, inset: 0)
         let steps = page.scrollPage(by: 1, offeringToProgram: true)
-        let sent = steps.map { String(decoding: terminal.encode(.pointer($0)), as: UTF8.self) }
-        #expect(sent == Array(repeating: mouse ? "\u{1b}[<65;11;4M" : "\u{1b}[B", count: 5))
+        let sent = steps.map { terminal.sends(.pointer($0)) }
+        #expect(sent == Array(repeating: mouse ? "\(esc)[<65;11;4M" : "\(esc)[B", count: 5))
         #expect(page.isAtLatest && page.position == 0)
     }
 }
@@ -1071,14 +1036,12 @@ private extension Viewport {
 // MARK: Long presses, handles and holds
 
 @Test func aLongPressKeepsItsWordAndExtendsByCellEitherWayWhileOutputScrolls() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("one\r\nalpha beta gamma\r\ndelta\r\n".utf8)
+    var terminal = Terminal(columns: 20, rows: 4, "one\r\nalpha beta gamma\r\ndelta\r\n")
     var viewport = mac(terminal)
     let pressed = viewport.pressWord(at: at(1, 7))
     #expect(pressed && selectedText(viewport) == "beta")
     // Output scrolls the word up a row under the finger, and the drag still extends from it.
-    _ = terminal.write("epsilon\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("epsilon\r\n", from: &terminal)
     let outcome = viewport.drag(.left, modifiers: [], at: at(0, 12))
     #expect(named(outcome) == "select" && selectedText(viewport) == "beta ga")
     _ = viewport.drag(.left, modifiers: [], at: before(0, 2))
@@ -1093,8 +1056,7 @@ private extension Viewport {
 }
 
 @Test func aHandleMovesItsEndUntilItCrossesTheOtherAndThenMovesTheOther() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 2))
-    _ = terminal.write("alpha beta gamma\r\ndelta epsilon zeta".utf8)
+    let terminal = Terminal(columns: 20, rows: 2, "alpha beta gamma\r\ndelta epsilon zeta")
     var viewport = mac(terminal)
     viewport.selectWord(at: at(0, 7))
     // The end's handle sits on the boundary after the word, and dragged straight down it keeps its column.
@@ -1121,8 +1083,7 @@ private extension Viewport {
 // MARK: Past the edges
 
 @Test func aSelectionDraggedPastTheTopOrBottomScrollsHistoryFasterTheFurtherPastAndStopsAtEitherEnd() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<100 { _ = terminal.write("row \(i)\r\n".utf8) }
+    var terminal = Terminal(columns: 20, rows: 4, numbered(0..<100))
     var viewport = mac(terminal)
     let latest = viewport.position
     _ = viewport.press(1, at(1, 2))
@@ -1162,8 +1123,7 @@ private extension Viewport {
     #expect(!viewport.scrollsSelection)
 
     // A program that takes scrolling never hears it.
-    _ = terminal.write("\u{1b}[?1000h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000h", from: &terminal)
     viewport.selection = nil
     _ = viewport.press(1, at(1, 2), modifiers: .shift)
     _ = viewport.drag((45, -10))
@@ -1181,8 +1141,7 @@ private extension Viewport {
 }
 
 @Test func aHandleDraggedPastTheTopOrBottomScrollsHistoryAndTheOtherEndHoldsUntilItLifts() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    for i in 0..<10 { _ = terminal.write("row \(i)\r\n".utf8) }
+    let terminal = Terminal(columns: 20, rows: 4, numbered(0..<10))
     var viewport = mac(terminal)
     viewport.selectWord(at: at(1, 1))
     var start = viewport.moveSelectionEnd(movingStart: true, to: (2, -10))
@@ -1228,8 +1187,7 @@ private extension Viewport {
 }
 
 @Test func theSelectionsEdgesTakeWideGlyphsWholeAndOnlyShowOnTheCanvas() {
-    var terminal = Terminal(size: .init(columns: 6, rows: 3))
-    _ = terminal.write("h0\r\nh1\r\ny\r\nab翼cd\r\nz".utf8)
+    let terminal = Terminal(columns: 6, rows: 3, "h0\r\nh1\r\ny\r\nab翼cd\r\nz")
     var viewport = mac(terminal)
     #expect(viewport.top == 2)
     viewport.selection = Selection(anchor: .init(row: 3, column: 3), head: .init(row: 3, column: 3))
@@ -1264,10 +1222,10 @@ private extension Viewport {
 }
 
 @Test func rowsTheLiftRaisesPastTheCanvasHaveNoLinksAndAPointAboveTakesTheFirstRowOnIt() {
-    var terminal = Terminal(size: .init(columns: 40, rows: 21))
-    let named = "\u{1b}]8;;https://x.io/named\u{7}named\u{1b}]8;;\u{7}"
-    for i in 0..<60 { _ = terminal.write("\(i) https://x.io/\(i) \(named)\r\n".utf8) }
-    _ = terminal.write("$ ".utf8)
+    var terminal = Terminal(columns: 40, rows: 21)
+    let named = "\(esc)]8;;https://x.io/named\u{7}named\(esc)]8;;\u{7}"
+    for i in 0..<60 { terminal.write("\(i) https://x.io/\(i) \(named)\r\n") }
+    terminal.write("$ ")
     var viewport = phone(terminal)
     #expect(viewport.rowsOnCanvas.lowerBound == viewport.top + 19)
     #expect(viewport.link(in: Viewport.Cell(row: viewport.top + 5, column: 3)) != nil)
@@ -1277,9 +1235,9 @@ private extension Viewport {
 }
 
 @Test func aFingerPressesALinkAndAMenuHoldsItsLinkUntilThatMenuCloses() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 3))
-    let files = "\u{1b}]8;;file:///a.txt\u{7}a.txt\u{1b}]8;;\u{7} \u{1b}]8;;file:///b.txt\u{7}b.txt\u{1b}]8;;\u{7}"
-    _ = terminal.write(files.utf8)
+    var terminal = Terminal(columns: 20, rows: 3)
+    let files = "\(esc)]8;;file:///a.txt\u{7}a.txt\(esc)]8;;\u{7} \(esc)]8;;file:///b.txt\u{7}b.txt\(esc)]8;;\u{7}"
+    terminal.write(files)
     var viewport = mac(terminal)
     let a = viewport.terminal!.rows[0][0].style.link, b = viewport.terminal!.rows[0][6].style.link
     var pressed = viewport.pressLink(at: at(0, 15))
@@ -1323,8 +1281,7 @@ private extension Viewport {
 
     // A reset takes the menu's link, and its close comes too late to let go of a finger's press on the new screen.
     viewport.holdLink(a, lifted: true)
-    _ = terminal.write("\u{1b}c\(files)".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)c\(files)", from: &terminal)
     #expect(viewport.engagedLink == nil)
     pressed = viewport.pressLink(at: at(0, 1))
     let engaged = viewport.engagedLink
@@ -1333,16 +1290,15 @@ private extension Viewport {
     viewport.endPress()
 
     // A program that tracks the pointer takes the finger.
-    _ = terminal.write("\u{1b}[?1000h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000h", from: &terminal)
     pressed = viewport.pressLink(at: at(0, 1))
     #expect(!pressed && viewport.engagedLink == nil)
 }
 
 @Test func aReplayLetsGoOfTheLinksOfTheTerminalItReplaces() throws {
     func linking(to uri: String) -> Terminal {
-        var terminal = Terminal(size: .init(columns: 20, rows: 3))
-        _ = terminal.write("\u{1b}]8;;\(uri)\u{7}docs\u{1b}]8;;\u{7}\r\none\r\ntwo\r\nthree\r\n$ ".utf8)
+        let terminal = Terminal(columns: 20, rows: 3,
+                                "\(esc)]8;;\(uri)\u{7}docs\(esc)]8;;\u{7}\r\none\r\ntwo\r\nthree\r\n$ ")
         return terminal
     }
     let old = linking(to: "https://old.example"), next = linking(to: "https://new.example")
@@ -1367,10 +1323,10 @@ private extension Viewport {
 @Test func contentThatWouldLowerTheLiftShowsOnlyWhenAsked() {
     var terminal = shell()
     var viewport = phone(terminal)
-    _ = terminal.write("ls".utf8)
+    terminal.write("ls")
     var shown = viewport.showIfLiftHolds(terminal.snapshot())
     #expect(shown && viewport.lift == keyboard && viewport.canvasLines.last == "$ ls")
-    _ = terminal.write("\u{1b}[?1049h".utf8)
+    terminal.write("\(esc)[?1049h")
     shown = viewport.showIfLiftHolds(terminal.snapshot()) || viewport.showIfLiftHolds(agent().snapshot(), as: .replay)
     #expect(!shown && viewport.lift == keyboard && viewport.canvasLines.last == "$ ls")
     viewport.display(terminal.snapshot())
@@ -1395,11 +1351,11 @@ private extension Viewport {
 /// Then `seq 6` prints six lines, and the last prompt waits for the next command. The prompts start on rows 0, 3, 4,
 /// 6 and 13.
 private func commandSession(historyLimit: Int = 1_000) -> Terminal {
-    let a = "\u{1b}]133;A\u{7}", c = "\u{1b}]133;C\u{7}"
-    func d(_ status: Int) -> String { "\u{1b}]133;D;\(status)\u{7}" }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4), historyLimit: historyLimit)
-    _ = terminal.write(("\(a)$ ls\r\n\(c)one\r\ntwo\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ printf hi\r\n\(c)hi\(d(0))"
-        + "\(a)$ seq 6\r\n\(c)1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n\(d(0))\(a)$ ").utf8)
+    let a = "\(esc)]133;A\u{7}", c = "\(esc)]133;C\u{7}"
+    func d(_ status: Int) -> String { "\(esc)]133;D;\(status)\u{7}" }
+    var terminal = Terminal(columns: 20, rows: 4, historyLimit: historyLimit)
+    terminal.write("\(a)$ ls\r\n\(c)one\r\ntwo\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ printf hi\r\n\(c)hi\(d(0))"
+        + "\(a)$ seq 6\r\n\(c)1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n\(d(0))\(a)$ ")
     return terminal
 }
 
@@ -1449,8 +1405,8 @@ private func barred(_ terminal: Terminal) -> Viewport {
 
 @Test func theNextCommandPastTheLastIsTheLatest() {
     // A command still printing, read from its prompt, has no prompt below it yet.
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("\u{1b}]133;A\u{7}$ seq 9\r\n\u{1b}]133;C\u{7}1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9".utf8)
+    var terminal = Terminal(columns: 20, rows: 4,
+                            "\(esc)]133;A\u{7}$ seq 9\r\n\(esc)]133;C\u{7}1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9")
     var viewport = mac(terminal)
     var moved = viewport.jump(older: true)
     #expect(moved && viewport.canvasLines[0] == "$ seq 9")
@@ -1460,8 +1416,8 @@ private func barred(_ terminal: Terminal) -> Viewport {
     #expect(!moved)
 
     // A shell that marks no commands leaves nothing to move between.
-    terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("1\r\n2\r\n3\r\n4\r\n5\r\n6".utf8)
+    terminal = Terminal(columns: 20, rows: 4)
+    terminal.write("1\r\n2\r\n3\r\n4\r\n5\r\n6")
     viewport = mac(terminal)
     viewport.scroll(by: -20)
     moved = viewport.jump(older: false)
@@ -1469,21 +1425,21 @@ private func barred(_ terminal: Terminal) -> Viewport {
 }
 
 @Test func eachCommandStartsAndEndsOnceAsItsWriteReports() {
-    let a = "\u{1b}]133;A\u{7}", c = "\u{1b}]133;C\u{7}"
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("\(a)$ make\r\n\(c)\(c)building\r\n\u{1b}]133;D;2\u{7}\u{1b}]133;D;0\u{7}\(a)$ ".utf8)
+    let a = "\(esc)]133;A\u{7}", c = "\(esc)]133;C\u{7}"
+    var terminal = Terminal(columns: 20, rows: 4,
+                            "\(a)$ make\r\n\(c)\(c)building\r\n\(esc)]133;D;2\u{7}\(esc)]133;D;0\u{7}\(a)$ ")
     #expect(terminal.events.commands == [.start, .end(status: 2)])
-    _ = terminal.write("quiet".utf8)
+    terminal.write("quiet")
     #expect(terminal.events.commands.isEmpty)
 
     // A build that clears the screen still runs, and ends once, at its exit, in a later write.
-    _ = terminal.write("sleep 60\r\n\(c)\u{1b}[H\u{1b}[2J".utf8)
+    terminal.write("sleep 60\r\n\(c)\(esc)[H\(esc)[2J")
     #expect(terminal.events.commands == [.start])
-    _ = terminal.write("\u{1b}]133;D;23\u{7}\(a)$ ls\r\n\(c)".utf8)
+    terminal.write("\(esc)]133;D;23\u{7}\(a)$ ls\r\n\(c)")
     #expect(terminal.events.commands == [.end(status: 23), .start])
 
     // A prompt ends a command whose D never came, and a D with no number ends one with no status.
-    _ = terminal.write("^C\r\n\(a)$ true\r\n\(c)\u{1b}]133;D\u{7}\(a)$ odd\r\n\(c)\u{1b}]133;D;1x\u{7}".utf8)
+    terminal.write("^C\r\n\(a)$ true\r\n\(c)\(esc)]133;D\u{7}\(a)$ odd\r\n\(c)\(esc)]133;D;1x\u{7}")
     #expect(terminal.events.commands == [.end(status: nil), .start, .end(status: nil), .start, .end(status: nil)])
 }
 
@@ -1493,8 +1449,8 @@ private func barred(_ terminal: Terminal) -> Viewport {
     let statuses: [(field: String, status: Int32?, failed: Bool?)] =
         [("00", 0, false), ("0130", 130, false), ("x", nil, nil), ("99999999999", .max, true)]
     for (field, status, failed) in statuses {
-        var terminal = Terminal(size: .init(columns: 20, rows: 4))
-        _ = terminal.write("\u{1b}]133;A\u{7}$ run\r\n\u{1b}]133;C\u{7}\u{1b}]133;D;\(field)\u{7}".utf8)
+        let terminal = Terminal(columns: 20, rows: 4,
+                                "\(esc)]133;A\u{7}$ run\r\n\(esc)]133;C\u{7}\(esc)]133;D;\(field)\u{7}")
         #expect(terminal.events.commands == [.start, .end(status: status)], "\(field)")
         #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: failed), "\(field)")
     }
@@ -1519,8 +1475,7 @@ private func barred(_ terminal: Terminal) -> Viewport {
     narrow.display(commandSession().snapshot())
     #expect(narrow.command(at: (3, 5)) == nil)
     var terminal = commandSession()
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1049h", from: &terminal)
     #expect(commands() == [nil, nil, nil, nil])
 }
 
@@ -1553,8 +1508,8 @@ private func barred(_ terminal: Terminal) -> Viewport {
 /// zsh at 10 × 3 with one row of history, after `1` to `3`. Its prompt `$ ` ends with B, and `abc界defghij` wraps onto a
 /// second row, so it scrolls the screen and history drops a row. The cursor is after `j`.
 private func commandLine() -> Terminal {
-    var terminal = Terminal(size: .init(columns: 10, rows: 3), historyLimit: 1)
-    _ = terminal.write("1\r\n2\r\n3\r\n\u{1b}]133;A\u{7}$ \u{1b}]133;B\u{7}abc界defghij".utf8)
+    let terminal = Terminal(columns: 10, rows: 3, historyLimit: 1,
+                            "1\r\n2\r\n3\r\n\(esc)]133;A\u{7}$ \(esc)]133;B\u{7}abc界defghij")
     return terminal
 }
 
@@ -1571,13 +1526,12 @@ private func commandLine() -> Terminal {
     #expect([click(1, 3), click(1, 5), click(1, 6), click(2, 1)] == ["left 10", "left 8", "left 8", "left 3"])
     // The prompt, the row above it and the cursor's own cell aren't on the walk, and past the text is its end.
     #expect([click(1, 1), click(0, 5), click(2, 4), click(2, 8)] == ["click", "click", "click", "click"])
-    _ = terminal.write("\u{1b}[2;3H".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[2;3H", from: &terminal)
     #expect([click(1, 9), click(2, 8)] == ["right 6", "right 11"])
 
     // A right prompt the shell moved to rather than printed toward isn't part of the text.
-    terminal = Terminal(size: .init(columns: 10, rows: 1))
-    _ = terminal.write("\u{1b}]133;A\u{7}$ \u{1b}]133;B\u{7}ab\u{1b}[9Grp\u{1b}[3G".utf8)
+    terminal = Terminal(columns: 10, rows: 1)
+    terminal.write("\(esc)]133;A\u{7}$ \(esc)]133;B\u{7}ab\(esc)[9Grp\(esc)[3G")
     viewport = mac(terminal)
     #expect([click(0, 6), click(0, 9)] == ["right 2", "right 2"])
 }
@@ -1594,35 +1548,32 @@ private func commandLine() -> Terminal {
     #expect(click(1, 3) == "left 10")
     #expect([click(1, 3, clicks: 2), click(1, 3, modifiers: .alt), click(1, 3, drag: true)] == ["none", "none", "none"])
     // The program tracks the pointer, so it hears the click.
-    _ = terminal.write("\u{1b}[?1000h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000h", from: &terminal)
     _ = viewport.press(1, at(1, 3))
     #expect(named(viewport.release(at(1, 3))) == "report")
-    _ = terminal.write("\u{1b}[?1000l".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1000l", from: &terminal)
     viewport.programListens = false
     #expect(click(1, 3) == "click")
     viewport.programListens = true
     // A continuation line is a new logical line, which the shell's cursor is on.
     var continued = terminal
-    _ = continued.write("\r\n> x".utf8)
-    viewport.display(continued.snapshot())
+    viewport.display("\r\n> x", from: &continued)
     #expect(click(0, 3) == "click")
     // The command runs, and then a full-screen program shows.
-    for output in ["\r\n\u{1b}]133;C\u{7}", "\u{1b}]133;C\u{7}\u{1b}]133;B\u{7}", "\u{1b}[?1049h\u{1b}]133;B\u{7}"] {
+    for output in ["\r\n\(esc)]133;C\u{7}", "\(esc)]133;C\u{7}\(esc)]133;B\u{7}", "\(esc)[?1049h\(esc)]133;B\u{7}"] {
         var ran = terminal
-        _ = ran.write(output.utf8)
+        ran.write(output)
         #expect(ran.commandLineStart == nil)
     }
     var full = terminal
-    _ = full.write("\u{1b}[?1049h".utf8)
+    full.write("\(esc)[?1049h")
     #expect(full.commandLineStart == nil)
-    _ = full.write("\u{1b}[?1049l".utf8)
+    full.write("\(esc)[?1049l")
     #expect(full.commandLineStart == .init(row: 2, column: 2))
     // A new prompt, a resize and a reset forget the command line until the shell marks it again.
-    for forget in ["\u{1b}]133;A\u{7}", "\u{1b}c"] {
+    for forget in ["\(esc)]133;A\u{7}", "\(esc)c"] {
         var next = terminal
-        _ = next.write(forget.utf8)
+        next.write(forget)
         #expect(next.commandLineStart == nil)
     }
     terminal.resize(to: .init(columns: 12, rows: 3))
@@ -1632,9 +1583,9 @@ private func commandLine() -> Terminal {
 /// A resumed terminal walks the cursor as the live one does, from a command line that starts at the pending wrap too,
 /// and after a prompt that marks only its end, as a bash `PS1` can.
 @Test func aResumedTerminalWalksTheShellsCursorAsALiveOneDoes() {
-    let a = "\u{1b}]133;A\u{7}", b = "\u{1b}]133;B\u{7}"
+    let a = "\(esc)]133;A\u{7}", b = "\(esc)]133;B\u{7}"
     let cases: [(Terminal.Size, String, String)] = [
-        (.init(columns: 10, rows: 3), "1\r\n2\r\n3\r\n\(a)$ \(b)abc界defghij", "\u{1b}[2;3H"),
+        (.init(columns: 10, rows: 3), "1\r\n2\r\n3\r\n\(a)$ \(b)abc界defghij", "\(esc)[2;3H"),
         (.init(columns: 4, rows: 3), "\(a)$ ab\(b)", "cd\u{8}"),
         (.init(columns: 10, rows: 3), "$ \(b)echo hi", "\u{8}"),
     ]
@@ -1648,11 +1599,11 @@ private func commandLine() -> Terminal {
     }
     for (size, prefix, suffix) in cases {
         var original = Terminal(size: size, historyLimit: 1)
-        _ = original.write(prefix.utf8)
+        original.write(prefix)
         var resumed = Terminal(size: size, historyLimit: 1)
         _ = resumed.write(original.replay())
-        _ = original.write(suffix.utf8)
-        _ = resumed.write(suffix.utf8)
+        original.write(suffix)
+        resumed.write(suffix)
         #expect(walks(original).contains { $0 != "-" } && walks(resumed) == walks(original))
     }
 }
@@ -1663,11 +1614,11 @@ private func commandLine() -> Terminal {
 @Test func aClickOnFishsCommandLineSendsThePressFishMovesItsCursorTo() throws {
     let fixture = try Recording.load(named: "fish-click")
     let click = try #require(fixture.events.firstIndex { $0.name == "Click on world" && !$0.input.isEmpty })
-    var live = Terminal(size: .init(columns: fixture.columns, rows: fixture.rows))
+    var live = Terminal(columns: fixture.columns, rows: fixture.rows)
     for event in fixture.events[..<click] { _ = live.write(event.bytes) }
     var resumed = Terminal(size: live.size), running = live
     _ = resumed.write(live.replay())
-    _ = running.write("\r\n\u{1b}]133;C\u{7}".utf8)
+    running.write("\r\n\(esc)]133;C\u{7}")
     func sends(_ terminal: Terminal, _ row: Int, _ column: Int) -> String? {
         var viewport = mac(terminal)
         _ = viewport.press(1, at(row, column))
@@ -1701,14 +1652,13 @@ private func commandLine() -> Terminal {
 
 @Test func aScrollHeadedForTheLatestLandsThereWhileOutputArrivesUnlessItStopsShort() {
     // History is full, so each new row drops the oldest and the latest stays 10 rows down.
-    var terminal = Terminal(size: .init(columns: 20, rows: 4), historyLimit: 10)
-    _ = terminal.write((0..<20).map { "row \($0)" }.joined(separator: "\r\n").utf8)
+    var terminal = Terminal(columns: 20, rows: 4, historyLimit: 10)
+    terminal.write((0..<20).map { "row \($0)" }.joined(separator: "\r\n"))
     var viewport = mac(terminal)
     viewport.scroll(by: -60)
     #expect(viewport.head(for: 96) == 100 && viewport.head(for: 94) == 94 && viewport.head(for: 100) == 100)
     viewport.scroll(to: 80)
-    _ = terminal.write("\r\nrow 20\r\nrow 21".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\r\nrow 20\r\nrow 21", from: &terminal)
     // The rows it was headed for moved up two, where a glide that was already on its way stops.
     #expect(viewport.position == 60)
     viewport.scroll(to: 80)
@@ -1746,12 +1696,10 @@ private func commandLine() -> Terminal {
     var viewport = barred(terminal)
     #expect(viewport.hoverCommand(at: (6, 5)) && viewport.landOnCommand(older: true) != nil)
     #expect(viewport.hoveredCommand?.rows.lowerBound == 6 && viewport.landedCommand?.prompt == 6)
-    _ = terminal.write("ls\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("ls\r\n", from: &terminal)
     #expect(terminal.row(atAbsoluteIndex: 5).text == "$ seq 6")
     #expect(viewport.hoveredCommand?.rows.lowerBound == 5 && viewport.landedCommand?.prompt == 5)
-    _ = terminal.write("\r\n\r\n\r\n\r\n\r\n\r\n".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\r\n\r\n\r\n\r\n\r\n\r\n", from: &terminal)
     #expect(viewport.hoveredCommand == nil && viewport.landedCommand == nil)
 }
 
@@ -1761,16 +1709,13 @@ private func commandLine() -> Terminal {
     // Beside `4` at the latest, `seq 6` runs from its prompt in history through `6` on the screen.
     #expect(viewport.hoverCommand(at: (6, 5)) && viewport.hoveredCommand?.rows == 6...12)
     // Typing at the waiting prompt leaves its mark, so the bar stays.
-    _ = terminal.write("ls".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("ls", from: &terminal)
     #expect(viewport.hoveredCommand?.rows == 6...12 && viewport.command(at: (6, 25)) == 6...12)
     // ⌃L erases the screen and draws the prompt again at the top, so `seq 6` now ends above it.
-    _ = terminal.write("\u{1b}[H\u{1b}[2J$ ".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[H\(esc)[2J$ ", from: &terminal)
     #expect(viewport.hoveredCommand?.rows == 6...9)
     // A full-screen program has no commands, so the bar goes.
-    _ = terminal.write("\u{1b}[?1049h".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\(esc)[?1049h", from: &terminal)
     #expect(viewport.hoveredCommand == nil)
 }
 
@@ -1794,12 +1739,12 @@ private func commandLine() -> Terminal {
 /// the program wrote back. It returns, for each step, the text that fades in the next frame, in its cells with a space
 /// between where none draws, and lets each fade play out before the next step.
 private func fadingText(_ steps: [(key: Terminal.Input?, echo: String)]) -> [String] {
-    var terminal = Terminal(size: .init(columns: 40, rows: 8))
+    var terminal = Terminal(columns: 40, rows: 8)
     var viewport = mac(terminal)
     var time = 0.0
     return steps.map { step in
         if let key = step.key { viewport.prepareForInput(key) }
-        _ = terminal.write(step.echo.utf8)
+        terminal.write(step.echo)
         viewport.display(terminal.snapshot())
         let frame = viewport.frame(width: 400, height: 80, theme: .dark, at: time)
         var cells: [Int: String] = [:]
@@ -1825,99 +1770,99 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
 
 @Test func whatBashErasesForEachDeleteKeyFadesButNotAMidLineDeleteOrAPasswordPrompt() {
     let faded = fadingText([
-        (nil, "\u{1b}[?2004hbash-5.3$ "),
-        (.text("PS1='$ '\r"), "PS1='$ '\r\n\u{1b}[?2004l\r\u{1b}[?2004h$ "),
+        (nil, "\(esc)[?2004hbash-5.3$ "),
+        (.text("PS1='$ '\r"), "PS1='$ '\r\n\(esc)[?2004l\r\(esc)[?2004h$ "),
         (.text("echo hello world"), "echo hello world"),
         (.key(.left), "\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}"),
         // Bash deletes the `o` of `hello` and shifts the rest of the line over it, so a space comes under the cursor.
-        (backspace, "\u{8}\u{1b}[1P"),
-        (controlE, "\u{1b}[C\u{1b}[C\u{1b}[C\u{1b}[C\u{1b}[C\u{1b}[C"),
-        (backspace, "\u{8}\u{1b}[K"),
-        (optionBackspace, "\u{8}\u{8}\u{8}\u{8}\u{1b}[K"),
-        (controlW, "\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[K"),
+        (backspace, "\u{8}\(esc)[1P"),
+        (controlE, "\(esc)[C\(esc)[C\(esc)[C\(esc)[C\(esc)[C\(esc)[C"),
+        (backspace, "\u{8}\(esc)[K"),
+        (optionBackspace, "\u{8}\u{8}\u{8}\u{8}\(esc)[K"),
+        (controlW, "\u{8}\u{8}\u{8}\u{8}\u{8}\(esc)[K"),
         (.text("brave new"), "brave new"),
-        (controlU, "\r\u{1b}[C\u{1b}[C\u{1b}[K"),
+        (controlU, "\r\(esc)[C\(esc)[C\(esc)[K"),
         // A password prompt echoes nothing, and its Return writes the next prompt after it.
-        (.text("read -s -p 'Password: ' p\r"), "read -s -p 'Password: ' p\r\n\u{1b}[?2004l\rPassword: "),
+        (.text("read -s -p 'Password: ' p\r"), "read -s -p 'Password: ' p\r\n\(esc)[?2004l\rPassword: "),
         (.text("secret"), ""),
         (backspace, ""),
-        (.key(.enter), "\u{1b}[?2004h$ "),
+        (.key(.enter), "\(esc)[?2004h$ "),
     ])
     #expect(faded == ["", "", "", "", "", "", "d", "worl", "hell", "", "echo brave new", "", "", "", ""])
 }
 
 @Test func whatZshErasesFadesThroughItsHighlightingButNotAMidLineDelete() {
     let faded = fadingText([
-        (nil, "\u{1b}[1m\u{1b}[7m%\u{1b}[27m\u{1b}[1m\u{1b}[0m" + String(repeating: " ", count: 39)
-            + "\r \r\r\u{1b}[0m\u{1b}[27m\u{1b}[24m\u{1b}[J% \u{1b}[K\u{1b}[?2004h"),
-        (.text("echo hello world"), "e\u{8}echo hello worl\u{1b}[15D\u{1b}[32me\u{1b}[32mc\u{1b}[32mh\u{1b}[32mo"
-            + "\u{1b}[39m\u{1b}[11Cd"),
-        (.key(.left), "\u{1b}[16D\u{1b}[39me\u{1b}[39mc\u{1b}[39mh\u{1b}[39mo\u{1b}[11C\u{8}\u{8}\u{8}\u{8}"
-            + "\u{1b}[11D\u{1b}[32me\u{1b}[32mc\u{1b}[32mh\u{1b}[32mo\u{1b}[39m\u{1b}[6C"),
+        (nil, "\(esc)[1m\(esc)[7m%\(esc)[27m\(esc)[1m\(esc)[0m" + String(repeating: " ", count: 39)
+            + "\r \r\r\(esc)[0m\(esc)[27m\(esc)[24m\(esc)[J% \(esc)[K\(esc)[?2004h"),
+        (.text("echo hello world"), "e\u{8}echo hello worl\(esc)[15D\(esc)[32me\(esc)[32mc\(esc)[32mh\(esc)[32mo"
+            + "\(esc)[39m\(esc)[11Cd"),
+        (.key(.left), "\(esc)[16D\(esc)[39me\(esc)[39mc\(esc)[39mh\(esc)[39mo\(esc)[11C\u{8}\u{8}\u{8}\u{8}"
+            + "\(esc)[11D\(esc)[32me\(esc)[32mc\(esc)[32mh\(esc)[32mo\(esc)[39m\(esc)[6C"),
         // Zsh deletes the `o` of `hello` and writes the rest of the line again over it.
         (backspace, "\u{8} world \u{8}\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}"),
-        (controlE, "\u{1b}[6C"),
+        (controlE, "\(esc)[6C"),
         (backspace, "\u{8} \u{8}"),
         (optionBackspace, "\u{8}\u{8}\u{8}\u{8}    \u{8}\u{8}\u{8}\u{8}"),
         (controlW, "\u{8}\u{8}\u{8}\u{8}\u{8}    \u{8}\u{8}\u{8}\u{8}"),
-        (controlU, "\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[39m \u{1b}[39m \u{1b}[39m \u{1b}[39m \u{8}\u{8}\u{8}\u{8}"),
-        (.text("lss"), "l\u{8}ls\u{8}\u{8}\u{1b}[1m\u{1b}[31ml\u{1b}[1m\u{1b}[31ms\u{1b}[1m\u{1b}[31ms\u{1b}[0m\u{1b}[39m"),
+        (controlU, "\u{8}\u{8}\u{8}\u{8}\u{8}\(esc)[39m \(esc)[39m \(esc)[39m \(esc)[39m \u{8}\u{8}\u{8}\u{8}"),
+        (.text("lss"), "l\u{8}ls\u{8}\u{8}\(esc)[1m\(esc)[31ml\(esc)[1m\(esc)[31ms\(esc)[1m\(esc)[31ms\(esc)[0m\(esc)[39m"),
         // Deleting a letter makes `ls` a command, so zsh draws it again in green as it erases the letter.
-        (backspace, "\u{8}\u{8}\u{8}\u{1b}[0m\u{1b}[32ml\u{1b}[0m\u{1b}[32ms\u{1b}[39m\u{1b}[0m\u{1b}[39m \u{8}"),
+        (backspace, "\u{8}\u{8}\u{8}\(esc)[0m\(esc)[32ml\(esc)[0m\(esc)[32ms\(esc)[39m\(esc)[0m\(esc)[39m \u{8}"),
     ])
     #expect(faded == ["", "", "", "", "", "d", "worl", "hell", "echo", "", "s"])
 }
 
 @Test func whatVimAndNeovimEraseInInsertModeFadesButNotAMidLineDeleteOrNormalModesBackspace() {
     // Each starts on the alternate screen, which the tests clear.
-    let start = "\u{1b}[?1049h\u{1b}[H\u{1b}[2J"
+    let start = "\(esc)[?1049h\(esc)[H\(esc)[2J"
     let vim = fadingText([
         (nil, start),
-        (.text("ihello world"), "\u{1b}[?25l\u{1b}[m\u{1b}[8;1H\u{1b}[1m-- INSERT --\u{1b}[m\u{1b}[1;1Hhello world"
-            + "\u{1b}[?25h"),
+        (.text("ihello world"), "\(esc)[?25l\(esc)[m\(esc)[8;1H\(esc)[1m-- INSERT --\(esc)[m\(esc)[1;1Hhello world"
+            + "\(esc)[?25h"),
         (.key(.left), "\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}"),
         // Vim deletes the `o` of `hello` and writes the rest of the line again over it.
-        (backspace, "\u{1b}[?25l\u{8} world\u{1b}[1;11H\u{1b}[K\u{1b}[1;5H\u{1b}[?25h"),
-        (.key(.escape), "\u{1b}[8;1H\u{1b}[K\u{1b}[1;4H\u{1b}[?25l\u{1b}[8;30H^[\u{1b}[1;4H\u{1b}[?25h"),
-        (.text("A"), "\u{1b}[?25l\u{1b}[8;30H  \u{1b}[1;5H\u{8}\u{1b}[?25h\u{1b}[?25l\u{1b}[8;30HA\u{1b}[1;4H"
-            + "\u{1b}[8;30H \u{1b}[1;11H\u{1b}[8;1H\u{1b}[1m-- INSERT --\u{1b}[1;11H\u{1b}[?25h"),
-        (backspace, "\u{1b}[?25l\u{1b}[m\u{1b}[1;10H\u{1b}[K\u{1b}[1;10H\u{1b}[?25h"),
-        (controlW, "\u{1b}[?25l\u{1b}[1;6H\u{1b}[K\u{1b}[1;6H\u{1b}[?25h"),
-        (.key(.escape), "\u{1b}[8;1H\u{1b}[K\u{1b}[1;5H\u{1b}[?25l\u{1b}[8;30H^[\u{1b}[1;5H\u{1b}[?25h"),
+        (backspace, "\(esc)[?25l\u{8} world\(esc)[1;11H\(esc)[K\(esc)[1;5H\(esc)[?25h"),
+        (.key(.escape), "\(esc)[8;1H\(esc)[K\(esc)[1;4H\(esc)[?25l\(esc)[8;30H^[\(esc)[1;4H\(esc)[?25h"),
+        (.text("A"), "\(esc)[?25l\(esc)[8;30H  \(esc)[1;5H\u{8}\(esc)[?25h\(esc)[?25l\(esc)[8;30HA\(esc)[1;4H"
+            + "\(esc)[8;30H \(esc)[1;11H\(esc)[8;1H\(esc)[1m-- INSERT --\(esc)[1;11H\(esc)[?25h"),
+        (backspace, "\(esc)[?25l\(esc)[m\(esc)[1;10H\(esc)[K\(esc)[1;10H\(esc)[?25h"),
+        (controlW, "\(esc)[?25l\(esc)[1;6H\(esc)[K\(esc)[1;6H\(esc)[?25h"),
+        (.key(.escape), "\(esc)[8;1H\(esc)[K\(esc)[1;5H\(esc)[?25l\(esc)[8;30H^[\(esc)[1;5H\(esc)[?25h"),
         // In normal mode, Backspace only moves left.
-        (backspace, "\u{1b}[?25l\u{1b}[8;30H  \u{1b}[1;6H\u{8}\u{1b}[?25h\u{1b}[?25l\u{1b}[8;30H~@k\u{1b}[1;5H"
-            + "\u{1b}[8;30H   \u{1b}[1;4H\u{1b}[?25h"),
+        (backspace, "\(esc)[?25l\(esc)[8;30H  \(esc)[1;6H\u{8}\(esc)[?25h\(esc)[?25l\(esc)[8;30H~@k\(esc)[1;5H"
+            + "\(esc)[8;30H   \(esc)[1;4H\(esc)[?25h"),
     ])
     #expect(vim == ["", "", "", "", "", "", "d", "worl", "", ""])
     let neovim = fadingText([
         (nil, start),
-        (.text("ihello world"), "\u{1b}[?25l\u{1b}[7B\u{1b}(B\u{1b}[m\u{1b}[92m-- INSERT --\u{1b}(B\u{1b}[m\u{1b}[K"
-            + "\u{1b}[Hhello world\u{1b}[7;11H\u{1b}(B\u{1b}[0;7m[+]         1,12 \u{1b}[6 q\u{1b}[1;12H\u{1b}[?25h"),
-        (.key(.left), "\u{1b}[?25l\u{1b}[7;25H6 \u{1b}[1;6H\u{1b}[?25h"),
-        (backspace, "\u{1b}[?25l\u{8}\u{1b}(B\u{1b}[m world \u{1b}[7;25H\u{1b}(B\u{1b}[0;7m5\u{1b}[1;5H\u{1b}[?25h"),
-        (.key(.escape), "\u{1b}[?25l\u{1b}(B\u{1b}[m\r\u{1b}[7B\u{1b}[12X\u{1b}[7;25H\u{1b}(B\u{1b}[0;7m4"
-            + "\u{1b}[2 q\u{1b}[1;4H\u{1b}[?25h"),
-        (.text("A"), "\u{1b}[?25l\u{1b}[8;30H\u{1b}(B\u{1b}[mA\u{1b}[1;4H\u{1b}[?25h\u{1b}[?25l\u{1b}[8;30H \r"
-            + "\u{1b}[8;1H\u{1b}[92m-- INSERT --\u{1b}[7;25H\u{1b}(B\u{1b}[0;7m11\u{1b}[6 q\u{1b}[1;11H\u{1b}[?25h"),
-        (backspace, "\u{1b}[?25l\u{8}\u{1b}(B\u{1b}[m \u{1b}[7;26H\u{1b}(B\u{1b}[0;7m0\u{1b}[1;10H\u{1b}[?25h"),
-        (controlW, "\u{1b}[?25l\u{1b}(B\u{1b}[m\u{8}\u{8}\u{8}\u{8}    \u{1b}[7;25H\u{1b}(B\u{1b}[0;7m6 "
-            + "\u{1b}[1;6H\u{1b}[?25h"),
-        (.key(.escape), "\u{1b}[?25l\u{1b}(B\u{1b}[m\r\u{1b}[7B\u{1b}[12X\u{1b}[7;25H\u{1b}(B\u{1b}[0;7m5"
-            + "\u{1b}[2 q\u{1b}[1;5H\u{1b}[?25h"),
-        (backspace, "\u{1b}[?25l\u{1b}[8;30H\u{1b}(B\u{1b}[m~@k\u{1b}[1;5H\u{1b}[?25h\u{1b}[?25l\u{1b}[8;30H   "
-            + "\u{1b}[7;25H\u{1b}(B\u{1b}[0;7m4\u{1b}[1;4H\u{1b}[?25h"),
+        (.text("ihello world"), "\(esc)[?25l\(esc)[7B\(esc)(B\(esc)[m\(esc)[92m-- INSERT --\(esc)(B\(esc)[m\(esc)[K"
+            + "\(esc)[Hhello world\(esc)[7;11H\(esc)(B\(esc)[0;7m[+]         1,12 \(esc)[6 q\(esc)[1;12H\(esc)[?25h"),
+        (.key(.left), "\(esc)[?25l\(esc)[7;25H6 \(esc)[1;6H\(esc)[?25h"),
+        (backspace, "\(esc)[?25l\u{8}\(esc)(B\(esc)[m world \(esc)[7;25H\(esc)(B\(esc)[0;7m5\(esc)[1;5H\(esc)[?25h"),
+        (.key(.escape), "\(esc)[?25l\(esc)(B\(esc)[m\r\(esc)[7B\(esc)[12X\(esc)[7;25H\(esc)(B\(esc)[0;7m4"
+            + "\(esc)[2 q\(esc)[1;4H\(esc)[?25h"),
+        (.text("A"), "\(esc)[?25l\(esc)[8;30H\(esc)(B\(esc)[mA\(esc)[1;4H\(esc)[?25h\(esc)[?25l\(esc)[8;30H \r"
+            + "\(esc)[8;1H\(esc)[92m-- INSERT --\(esc)[7;25H\(esc)(B\(esc)[0;7m11\(esc)[6 q\(esc)[1;11H\(esc)[?25h"),
+        (backspace, "\(esc)[?25l\u{8}\(esc)(B\(esc)[m \(esc)[7;26H\(esc)(B\(esc)[0;7m0\(esc)[1;10H\(esc)[?25h"),
+        (controlW, "\(esc)[?25l\(esc)(B\(esc)[m\u{8}\u{8}\u{8}\u{8}    \(esc)[7;25H\(esc)(B\(esc)[0;7m6 "
+            + "\(esc)[1;6H\(esc)[?25h"),
+        (.key(.escape), "\(esc)[?25l\(esc)(B\(esc)[m\r\(esc)[7B\(esc)[12X\(esc)[7;25H\(esc)(B\(esc)[0;7m5"
+            + "\(esc)[2 q\(esc)[1;5H\(esc)[?25h"),
+        (backspace, "\(esc)[?25l\(esc)[8;30H\(esc)(B\(esc)[m~@k\(esc)[1;5H\(esc)[?25h\(esc)[?25l\(esc)[8;30H   "
+            + "\(esc)[7;25H\(esc)(B\(esc)[0;7m4\(esc)[1;4H\(esc)[?25h"),
     ])
     #expect(neovim == vim)
     // A delete in the middle of a line leaves the space that ended it drawn past the new end, since it looks blank.
     // So Ctrl-U at the end erases a space Vim wrote and cells it never wrote, which read the same.
     let leftover = fadingText([
         (nil, start),
-        (.text("iecho hello brave "), "\u{1b}[?25l\u{1b}[m\u{1b}[8;1H\u{1b}[1m-- INSERT --\u{1b}[m\u{1b}[1;1H"
-            + "echo hello brave \u{1b}[?25h"),
+        (.text("iecho hello brave "), "\(esc)[?25l\(esc)[m\(esc)[8;1H\(esc)[1m-- INSERT --\(esc)[m\(esc)[1;1H"
+            + "echo hello brave \(esc)[?25h"),
         (.key(.left), "\u{8}\u{8}\u{8}\u{8}\u{8}\u{8}"),
-        (backspace, "\u{1b}[?25l\u{8}brave \u{8}\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[?25h"),
+        (backspace, "\(esc)[?25l\u{8}brave \u{8}\u{8}\u{8}\u{8}\u{8}\u{8}\(esc)[?25h"),
         (.key(.end), "brave "),
-        (controlU, "\u{1b}[?25l\u{1b}[1;1H\u{1b}[K\u{1b}[1;1H\u{1b}[?25h"),
+        (controlU, "\(esc)[?25l\(esc)[1;1H\(esc)[K\(esc)[1;1H\(esc)[?25h"),
     ])
     #expect(leftover == ["", "", "", "", "", "echo hellobrave"])
 }
@@ -1925,8 +1870,7 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
 @Test func erasedTextFadesOverAnEighthOfASecondEvenWhenTheViewReducesMotionAndOnlyWhileItsCellsStayBlank() {
     // A shell's prompt, as a view draws it before a key goes out.
     func prompt() -> (Terminal, Viewport) {
-        var terminal = Terminal(size: .init(columns: 40, rows: 8))
-        _ = terminal.write("$ echo hello".utf8)
+        let terminal = Terminal(columns: 40, rows: 8, "$ echo hello")
         var viewport = mac(terminal)
         _ = viewport.frame(width: 400, height: 80, theme: .dark)
         return (terminal, viewport)
@@ -1934,8 +1878,7 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
     for reducesMotion in [false, true] {
         var (terminal, viewport) = prompt()
         viewport.prepareForInput(optionBackspace)
-        _ = terminal.write("\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[K".utf8)
-        viewport.display(terminal.snapshot())
+        viewport.display("\u{8}\u{8}\u{8}\u{8}\u{8}\(esc)[K", from: &terminal)
         // The fade plays over the frames at each refresh of a 60 Hz display, which its 0.12 s spans 7 of.
         let opacities = (0...8).map { refresh in
             let time = 3 + Double(refresh) / 60
@@ -1955,34 +1898,28 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
     }
     for refresh in 0..<3 {
         viewport.prepareForInput(backspace)
-        _ = terminal.write("\u{8}\u{1b}[K".utf8)
-        viewport.display(terminal.snapshot())
+        viewport.display("\u{8}\(esc)[K", from: &terminal)
         #expect(fadingColumns(at: Double(refresh) / 60) == (9...11).reversed().prefix(refresh + 1).map { [$0] })
     }
     viewport.prepareForInput(.text("p"))
-    _ = terminal.write("p".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("p", from: &terminal)
     #expect(fadingColumns(at: 3 / 60) == [[11], [10]])
     // A letter typed quickly where a word fades ends only that cell's part.
     (terminal, viewport) = prompt()
     viewport.prepareForInput(optionBackspace)
-    _ = terminal.write("\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[K".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\u{8}\u{8}\u{8}\u{8}\u{8}\(esc)[K", from: &terminal)
     #expect(fadingColumns(at: 0) == [[7, 8, 9, 10, 11]])
     viewport.prepareForInput(.text("p"))
-    _ = terminal.write("p".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("p", from: &terminal)
     #expect(fadingColumns(at: 1 / 60) == [[8, 9, 10, 11]])
 }
 
 @Test func aBlockCursorShowsTheLetterErasedUnderItFadingInTheCursorsTextColor() {
-    var terminal = Terminal(size: .init(columns: 40, rows: 8))
-    _ = terminal.write("$ echo hello".utf8)
+    var terminal = Terminal(columns: 40, rows: 8, "$ echo hello")
     var viewport = mac(terminal)
     _ = viewport.frame(width: 400, height: 80, theme: .dark)
     viewport.prepareForInput(backspace)
-    _ = terminal.write("\u{8}\u{1b}[K".utf8)
-    viewport.display(terminal.snapshot())
+    viewport.display("\u{8}\(esc)[K", from: &terminal)
     for time in [0, 3 / 60.0] {
         let frame = viewport.frame(width: 400, height: 80, theme: .dark, at: time)!
         // The cursor draws as an overlay that stays opaque, and the letter fades over it.
@@ -2006,15 +1943,14 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
 /// ⌘← and ⌘→ reach a shell's line editor as Control-A and Control-E, with ⇧ or without, and a full-screen program
 /// as Home and End, with ⇧ to select to the line's ends.
 @Test func lineKeysFollowTheScreen() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(columns: 20, rows: 4)
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
-    #expect(terminal.encode(viewport.lineKey(end: false, shift: false)) == [1])
-    #expect(terminal.encode(viewport.lineKey(end: true, shift: true)) == [5])
-    _ = terminal.write("\u{1b}[?1049h\u{1b}[?1h".utf8)
-    viewport.display(terminal.snapshot())
-    #expect(terminal.encode(viewport.lineKey(end: false, shift: false)) == Array("\u{1b}OH".utf8))
-    #expect(terminal.encode(viewport.lineKey(end: true, shift: false)) == Array("\u{1b}OF".utf8))
-    #expect(terminal.encode(viewport.lineKey(end: false, shift: true)) == Array("\u{1b}[1;2H".utf8))
-    #expect(terminal.encode(viewport.lineKey(end: true, shift: true)) == Array("\u{1b}[1;2F".utf8))
+    #expect(terminal.sends(viewport.lineKey(end: false, shift: false)) == "\u{1}")
+    #expect(terminal.sends(viewport.lineKey(end: true, shift: true)) == "\u{5}")
+    viewport.display("\(esc)[?1049h\(esc)[?1h", from: &terminal)
+    #expect(terminal.sends(viewport.lineKey(end: false, shift: false)) == "\(esc)OH")
+    #expect(terminal.sends(viewport.lineKey(end: true, shift: false)) == "\(esc)OF")
+    #expect(terminal.sends(viewport.lineKey(end: false, shift: true)) == "\(esc)[1;2H")
+    #expect(terminal.sends(viewport.lineKey(end: true, shift: true)) == "\(esc)[1;2F")
 }

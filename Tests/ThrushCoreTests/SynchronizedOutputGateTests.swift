@@ -1,15 +1,16 @@
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 /// A terminal whose first row names each update, and the gate it goes through, at explicit times in seconds.
 private struct Gate {
     var gate = SynchronizedOutputGate()
     var outputs: [String] = []
-    private var terminal = Terminal(size: .init(columns: 12, rows: 2))
+    private var terminal = Terminal(columns: 12, rows: 2)
 
     /// Writes `text` after `mode` at `time`. Each DECSET starts a new group, and a repeated one keeps the hold.
     mutating func send(_ text: String, _ mode: String = "", at time: Double) {
-        _ = terminal.write((mode + escape + "1;1H" + escape + "K" + text).utf8)
+        terminal.write(mode + "\(esc)[1;1H\(esc)[K" + text)
         record(gate.submit(terminal.snapshot(), at: time))
     }
 
@@ -26,9 +27,7 @@ private struct Gate {
         outputs.append(output.rows[0].text)
     }
 }
-
-private let escape = "\u{1b}["
-private let begin = escape + "?2026h", end = escape + "?2026l"
+private let begin = "\(esc)[?2026h", end = "\(esc)[?2026l"
 
 @Test func endOfSynchronizedOutputShowsTheClosingOutputAtOnce() {
     var g = Gate()

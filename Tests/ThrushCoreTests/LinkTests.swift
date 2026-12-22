@@ -1,13 +1,11 @@
 import Testing
 @testable import ThrushCore
-
-private let esc = "\u{1b}"
+import ThrushFixtures
 private func open(_ uri: String, id: String? = nil) -> String { "\(esc)]8;\(id.map { "id=\($0)" } ?? "");\(uri)\u{07}" }
 private let close = "\(esc)]8;;\u{07}"
 
 private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Terminal {
-    var terminal = Terminal(size: .init(columns: columns, rows: rows))
-    _ = terminal.write(text.utf8)
+    let terminal = Terminal(columns: columns, rows: rows, text)
     return terminal
 }
 
@@ -24,8 +22,8 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     #expect(row[3].style.underline == .single)
     #expect(row[3].style.underlineColor == .default)
 
-    let reply = terminal.write("\(esc)[4:5;58:2::7:8:9;53m\(esc)P$qm\(esc)\\".utf8)
-    #expect(String(decoding: reply, as: UTF8.self) == "\(esc)P1$r0;4:5;53;31;58;2;7;8;9m\(esc)\\")
+    let reply = terminal.write("\(esc)[4:5;58:2::7:8:9;53m\(esc)P$qm\(esc)\\")
+    #expect(reply == "\(esc)P1$r0;4:5;53;31;58;2;7;8;9m\(esc)\\")
 }
 
 @Test func linksShareANumberOnlyWhenTheyShareAnId() {
@@ -82,7 +80,7 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     var terminal = terminal(open("https://kept.example") + "k" + close + "\r\n\n\n")
     var largest: UInt32 = 0
     for index in 0..<5_000 {
-        _ = terminal.write((open("https://\(index).example") + "x\r").utf8)
+        terminal.write(open("https://\(index).example") + "x\r")
         largest = max(largest, terminal.snapshot().rows[2][0].style.link)
     }
     let snapshot = terminal.snapshot()
@@ -93,13 +91,13 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
 
 @Test func aFullTableTakesNewLinksOnceItsOldOnesAreGone() {
     // Every number is held until the erases let the old links go.
-    var terminal = Terminal(size: .init(columns: 80, rows: 24))
+    var terminal = Terminal(columns: 80, rows: 24)
     let line = (0..<80).map { open("https://\($0).example") + "x" }.joined() + close + "\r\n"
-    for _ in 0..<(65_536 / 80 + 1) { _ = terminal.write(line.utf8) }
-    _ = terminal.write("\(esc)[3J\(esc)[2J\(esc)[H".utf8)
+    for _ in 0..<(65_536 / 80 + 1) { terminal.write(line) }
+    terminal.write("\(esc)[3J\(esc)[2J\(esc)[H")
     var plain = 0
     for index in 0..<200 {
-        _ = terminal.write((open("https://later.example/\(index)") + "y" + close + "\r\n").utf8)
+        terminal.write(open("https://later.example/\(index)") + "y" + close + "\r\n")
         let snapshot = terminal.snapshot()
         if snapshot.rows[snapshot.cursorRow - 1][0].style.link == 0 { plain += 1 }
     }
@@ -111,19 +109,18 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
         + "\(esc)[0m\r\n" + open("https://b.example") + "one" + close + " " + open("https://b.example") + "two"
         + "\r\n\n\n"
     var original = terminal(normal, columns: 8, rows: 4)
-    var resumed = Terminal(size: original.size)
-    _ = resumed.write(original.replay())
+    var resumed = Terminal(resuming: original)
     expectSameLinks(original.snapshot(), resumed.snapshot())
     let identified = resumed.snapshot().history[0][0].style.link
     #expect(identified != 0 && resumed.snapshot().history[2][0].style.link == identified)
 
     // The alternate screen replays too, and so does the normal screen behind it.
-    _ = original.write(("\(esc)[?1049h" + open("https://c.example", id: "y") + "alt").utf8)
+    original.write("\(esc)[?1049h" + open("https://c.example", id: "y") + "alt")
     resumed = Terminal(size: original.size)
     _ = resumed.write(original.replay())
     expectSameLinks(original.snapshot(), resumed.snapshot())
-    _ = original.write("\(esc)[?1049lafter".utf8)
-    _ = resumed.write("\(esc)[?1049lafter".utf8)
+    original.write("\(esc)[?1049lafter")
+    resumed.write("\(esc)[?1049lafter")
     expectSameLinks(original.snapshot(), resumed.snapshot())
 }
 
@@ -134,8 +131,7 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
                             (open("https://a.example") + "abc界", 4),
                             (open("https://a.example") + "a\(esc)[3Gb" + close + "\(esc)[2Gx", 8)] {
         let original = terminal(text, columns: columns)
-        var resumed = Terminal(size: original.size)
-        _ = resumed.write(original.replay())
+        let resumed = Terminal(resuming: original)
         expectSameLinks(original.snapshot(), resumed.snapshot())
     }
 }
@@ -169,8 +165,7 @@ private func expectSameLinks(_ before: Terminal, _ after: Terminal) {
     let lines = ["│https://a.ex/b│ ok", "https://b.ex/c—and", "https://c.ex/d… ok", "https://d.ex/e→f",
                  "• https://e.ex/f • g", "见 https://f.ex/g。下", "https://g.ex/h，和", "「https://h.ex/i」",
                  "https://i.ex/j🎉 ok", "https://j.ex/cafe\u{301}/٣ ok"]
-    var terminal = Terminal(size: .init(columns: 40, rows: lines.count))
-    _ = terminal.write(lines.joined(separator: "\r\n").utf8)
+    let terminal = Terminal(columns: 40, rows: lines.count, lines.joined(separator: "\r\n"))
     var finder = LinkFinder()
     #expect(finder.find(in: terminal.snapshot(), rows: 0..<lines.count).map(\.link.uri)
         == ["https://b.ex/c", "https://e.ex/f", "https://f.ex/g", "https://g.ex/h", "https://h.ex/i",
@@ -202,12 +197,11 @@ private extension Viewport {
 }
 
 @Test func plainURLsAreFoundAcrossSoftWrapsButNotLineBreaks() {
-    var terminal = Terminal(size: .init(columns: 20, rows: 12))
-    _ = terminal.write("see https://example.com/a/long/path ok\r\n".utf8)
-    _ = terminal.write("(https://x.y/z). https://ab.c\r\nd\r\n".utf8)
-    _ = terminal.write(#"{"u":"https://x.y/q?a=1"} <https://x.y/w>"#.utf8)
-    _ = terminal.write("\r\n\(open("https://x.y/sent"))https://x.y/shown\(close) https://en.m/w/A_(b)\r\n".utf8)
-    _ = terminal.write("www.x.y ftp://x.y https:// http://".utf8)
+    var terminal = Terminal(columns: 20, rows: 12, "see https://example.com/a/long/path ok\r\n")
+    terminal.write("(https://x.y/z). https://ab.c\r\nd\r\n")
+    terminal.write(#"{"u":"https://x.y/q?a=1"} <https://x.y/w>"#)
+    terminal.write("\r\n\(open("https://x.y/sent"))https://x.y/shown\(close) https://en.m/w/A_(b)\r\n")
+    terminal.write("www.x.y ftp://x.y https:// http://")
     var viewport = Viewport(showing: terminal)
 
     let links = viewport.visibleLinks()
@@ -226,11 +220,10 @@ private extension Viewport {
 
 @Test func aURLAProgramMayHaveCutShortIsNotFound() {
     let full = "http://example.com/xxxxxxxxxx\r\nhttp://example.com/\(String(repeating: "x", count: 39))\r\n"
-    var terminal = Terminal(size: .init(columns: 29, rows: 12))
-    _ = terminal.write(full.utf8)
-    _ = terminal.write("https://b.ex/c│more\r\nhttps://c.ex/d… ok\r\nhttps://d.ex/e|ok\r\n".utf8)
-    _ = terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok\r\n⟨https://g.ex/h⟩ ok\r\n".utf8)
-    _ = terminal.write("https://h.ex/i\u{1FB00} ok\r\nhttps://0x7f.1/ ok".utf8)
+    var terminal = Terminal(columns: 29, rows: 12, full)
+    terminal.write("https://b.ex/c│more\r\nhttps://c.ex/d… ok\r\nhttps://d.ex/e|ok\r\n")
+    terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok\r\n⟨https://g.ex/h⟩ ok\r\n")
+    terminal.write("https://h.ex/i\u{1FB00} ok\r\nhttps://0x7f.1/ ok")
     var viewport = Viewport(showing: terminal)
     #expect(viewport.visibleLinks().map(\.link.uri) == [
         "http://example.com/xxxxxxxxxx", "http://example.com/" + String(repeating: "x", count: 39),
@@ -238,15 +231,15 @@ private extension Viewport {
     ])
 
     // A full-screen program breaks its own long lines, so a URL that fills its row may go on past it.
-    _ = terminal.write("\(esc)[?1049h\(esc)[H\(full)".utf8)
+    terminal.write("\(esc)[?1049h\(esc)[H\(full)")
     viewport.display(terminal.snapshot())
     #expect(viewport.visibleLinks().isEmpty)
 }
 
 @Test func aFoundURLWithAUnicodeHostIsNotALink() {
-    var terminal = Terminal(size: .init(columns: 40, rows: 4))
-    _ = terminal.write("https://\u{FB01}le.com/ https://\u{17F}ite.com/\r\nhttps://\u{212A}elvin.com/ https://ok.com/\r\n".utf8)
-    _ = terminal.write("\(open("https://\u{FB01}le.com/"))sent\(close)".utf8)
+    var terminal = Terminal(columns: 40, rows: 4)
+    terminal.write("https://\u{FB01}le.com/ https://\u{17F}ite.com/\r\nhttps://\u{212A}elvin.com/ https://ok.com/\r\n")
+    terminal.write("\(open("https://\u{FB01}le.com/"))sent\(close)")
     var viewport = Viewport(showing: terminal)
     // A program's link that only copies is still a link.
     #expect(viewport.visibleLinks().map(\.link.uri) == ["https://ok.com/", "https://\u{FB01}le.com/"])
@@ -260,13 +253,12 @@ private extension Viewport {
 }
 
 @Test func aFoundURLReadsWholeAcrossTheViewportsEdgeAndKeepsItsNumberWhileItsLineDoes() throws {
-    var terminal = Terminal(size: .init(columns: 10, rows: 3))
-    _ = terminal.write("https://a.example/xyz\r\n".utf8)
+    var terminal = Terminal(columns: 10, rows: 3, "https://a.example/xyz\r\n")
     var viewport = Viewport(showing: terminal)
     let first = viewport.link(in: .init(row: viewport.top, column: 0))
     let number = try #require(first?.number)
 
-    _ = terminal.write("one\r\ntwo".utf8)
+    terminal.write("one\r\ntwo")
     viewport.display(terminal.snapshot())
     let top = viewport.link(in: .init(row: viewport.top, column: 0))
     #expect(top?.number == number && top?.link.uri == "https://a.example/xyz")
@@ -276,7 +268,7 @@ private extension Viewport {
     #expect(viewport.link(in: .init(row: viewport.top, column: 0))?.number == number)
     #expect(viewport.runs().map(\.row) == [0, 1, 2])
 
-    _ = terminal.write("\(esc)[2J\(esc)[Hhttps://b.example".utf8)
+    terminal.write("\(esc)[2J\(esc)[Hhttps://b.example")
     viewport.scrollToLatest()
     viewport.display(terminal.snapshot())
     let replaced = viewport.visibleLinks()
@@ -402,10 +394,10 @@ private func link(_ uri: String) -> Terminal.Link { Terminal.Link(id: nil, uri: 
 }
 
 @Test func localAddressesListWhatProgramsPrintNewestFirstAndOutlastTheScreen() {
-    var terminal = Terminal(size: .init(columns: 80, rows: 12))
+    var terminal = Terminal(columns: 80, rows: 12)
     var addresses = LocalAddresses()
     func print(_ text: String) {
-        _ = terminal.write(text.utf8)
+        terminal.write(text)
         addresses.read(terminal)
     }
     let vite = "\r\n  \(esc)[32m\(esc)[1mVITE\(esc)[22m v5.4.10\(esc)[39m  "

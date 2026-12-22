@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ThrushCore
+import ThrushFixtures
 
 @Test func luminanceFollowsWCAGForEveryComponent() {
     for component in 0...255 {
@@ -15,18 +16,18 @@ import Testing
 /// A background the program sets draws opaque, from a frame that setting or restoring it draws, and asking for it
 /// draws none.
 @Test func aBackgroundTheProgramSetsDrawsOpaque() {
-    var terminal = Terminal(size: .init(columns: 4, rows: 1))
+    var terminal = Terminal(columns: 4, rows: 1)
     let glass = TerminalTheme(palette: TerminalTheme.dark.palette, cursor: TerminalTheme.dark.cursor,
                               selection: TerminalTheme.dark.selection, backgroundOpacity: 0.7)
     func drew(_ text: String) -> Bool {
         let generation = terminal.generation
-        _ = terminal.write(text.utf8)
+        terminal.write(text)
         return terminal.generation != generation
     }
     #expect(glass.backgroundOpacity(under: terminal.programColors) == 0.7)
-    #expect(drew("\u{1b}]11;rgb:13/1d/27\u{7}") && glass.backgroundOpacity(under: terminal.programColors) == 1)
-    #expect(!drew("\u{1b}]11;?\u{7}"))
-    #expect(drew("\u{1b}]111\u{7}") && glass.backgroundOpacity(under: terminal.programColors) == 0.7)
+    #expect(drew("\(esc)]11;rgb:13/1d/27\u{7}") && glass.backgroundOpacity(under: terminal.programColors) == 1)
+    #expect(!drew("\(esc)]11;?\u{7}"))
+    #expect(drew("\(esc)]111\u{7}") && glass.backgroundOpacity(under: terminal.programColors) == 0.7)
 }
 
 /// A theme's text reads on the opaque backing its controls take under Reduce Transparency, light or dark.
