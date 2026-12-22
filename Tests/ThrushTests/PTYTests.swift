@@ -4,28 +4,6 @@ import Testing
 import Thrush
 import ThrushFixtures
 
-// A one-use acknowledgement. The deadline only reports a missing callback.
-nonisolated private struct Acknowledgement: Sendable {
-    private let signalStream = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
-
-    func signal() {
-        signalStream.continuation.yield(true)
-        signalStream.continuation.finish()
-    }
-
-    func wait() async throws {
-        let timeout = Task {
-            try await Task.sleep(for: hang)
-            signalStream.continuation.yield(false)
-            signalStream.continuation.finish()
-        }
-        defer { timeout.cancel() }
-        var iterator = signalStream.stream.makeAsyncIterator()
-        let received = await iterator.next()
-        try #require(received == true)
-    }
-}
-
 nonisolated enum FailingPTYOperation: CaseIterable, Sendable { case read, write, resize }
 
 actor ControlledPTY: PTY {
@@ -34,11 +12,10 @@ actor ControlledPTY: PTY {
     private let output = AsyncThrowingStream<Data, any Error>.makeStream()
     private(set) var writes: [Data] = []
     private(set) var closes = 0
-    fileprivate nonisolated let closed = Acknowledgement()
-    fileprivate nonisolated let reading = Acknowledgement()
+    private(set) var reading = false
 
     func read() async throws -> Data? {
-        reading.signal()
+        reading = true
         var iterator = output.stream.makeAsyncIterator()
         return try await iterator.next()
     }
@@ -64,19 +41,17 @@ actor ControlledPTY: PTY {
     func close() {
         closes += 1
         output.continuation.finish()
-        closed.signal()
     }
 }
 
 // A factory that can still deliver its resource after its task is cancelled.
 private actor DelayedOpen {
-    nonisolated let started = Acknowledgement()
     private var result: CheckedContinuation<ControlledPTY, Never>?
+    var started: Bool { result != nil }
 
     func open() async -> ControlledPTY {
         await withCheckedContinuation { continuation in
             result = continuation
-            started.signal()
         }
     }
 
@@ -132,12 +107,12 @@ private actor RecordingPTY: PTY {
     let opening = Task {
         if await actor.attach() { _ = try? await actor.nextChange() }
     }
-    try await open.started.wait()
+    try await waitFor("the PTY starts to open") { await open.started }
 
-    let closed = Acknowledgement()
-    let closing = Task { await client.close(); closed.signal() }
+    let closed = Mutex(false)
+    let closing = Task { await client.close(); closed.withLock { $0 = true } }
     do {
-        try await closed.wait()
+        try await waitFor("closing returns before the PTY opens") { closed.withLock { $0 } }
     } catch {
         // Release the simulated non-cooperative factory even if close incorrectly waits for it.
         await open.finish(with: pty)
@@ -146,7 +121,7 @@ private actor RecordingPTY: PTY {
     await closing.value
     #expect(client.status == .closed)
     await open.finish(with: pty)
-    try await pty.closed.wait()
+    try await waitFor("the late PTY closes") { await pty.closes > 0 }
     await opening.value
     #expect(await pty.closes == 1)
     #expect(await actor.status == .closed)
@@ -161,10 +136,10 @@ private actor RecordingPTY: PTY {
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
     try #require(await actor.attach())
     try #require(try await actor.nextChange() == .ready(resumed: false))
-    try await pty.reading.wait()
+    try await waitFor("the client reads") { await pty.reading }
     client = nil
     #expect(observedClient == nil)
-    try await pty.closed.wait()
+    try await waitFor("the PTY closes") { await pty.closes > 0 }
     #expect(await pty.closes == 1)
 }
 
