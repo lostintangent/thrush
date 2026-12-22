@@ -3,7 +3,8 @@
 // as WebKit's "WebGL: context lost.", explains a failure the checks can't see. The pages serve a strict Content
 // Security Policy, and anything it refuses fails the group, since the view must need nothing it refuses.
 
-import type { Page } from "playwright-core";
+import type { Browser, BrowserContextOptions, Page } from "playwright-core";
+import { prepare } from "./show.ts";
 
 /** How long a group of checks may run. An evaluate that never settles would otherwise hold the job to its limit. */
 const minutes = 3;
@@ -14,15 +15,27 @@ export class Findings {
     readonly logged: string[] = [];
     #last = "none";
     #pages: Page[] = [];
-    #expired = false;
-    // Past the deadline the group's pages close, which fails whatever a check is waiting on in one of them.
-    #deadline = setTimeout(
-        () => {
-            this.#expired = true;
-            for (const page of this.#pages) void page.close();
-        },
-        minutes * 60 * 1000,
-    );
+
+    /** Runs a group of `checks`, closes the pages it opened and returns what it found. */
+    static async of(checks: (found: Findings) => Promise<void>): Promise<Findings> {
+        const found = new Findings();
+        let expired = false;
+        const close = () => Promise.all(found.#pages.map((page) => page.close()));
+        // Past the deadline the group's pages close, which fails whatever a check is waiting on in one of them.
+        const deadline = setTimeout(() => ((expired = true), close()), minutes * 60 * 1000);
+        try {
+            await checks(found);
+        } catch (error) {
+            const { message, stack = "" } = error instanceof Error ? error : new Error(String(error));
+            const lines = [...stack.matchAll(/test\/browser\/(\w+\.ts:\d+)/g)].map((line) => line[1]);
+            const at = lines.length ? ` at ${lines.join(" ← ")}` : "";
+            const why = expired ? `they ran past their ${minutes} minute deadline` : message;
+            found.failures.push(`the checks stopped after "${found.#last}"${at}: ${why}`);
+        }
+        clearTimeout(deadline);
+        await close();
+        return found;
+    }
 
     /** Fails the check `what` unless `actual` and `expected` are the same as JSON. */
     expect(what: string, actual: unknown, expected: unknown) {
@@ -31,8 +44,9 @@ export class Findings {
         if (found !== wanted) this.failures.push(`${what}: ${found}, not ${wanted}`);
     }
 
-    /** Keeps the errors `page` logs and throws, fails what its policy refuses, and closes it at the deadline. */
-    listen(page: Page) {
+    /** Opens the page `server` serves for the checks, keeps the errors it logs and fails what its policy refuses. */
+    async open(browser: Browser, server: URL, options?: BrowserContextOptions): Promise<Page> {
+        const page = await browser.newPage(options);
         this.#pages.push(page);
         page.on("console", (message) => {
             if (message.type() !== "error") return;
@@ -40,23 +54,9 @@ export class Findings {
             if (message.text().startsWith("The page's policy refused")) this.failures.push(message.text());
         });
         page.on("pageerror", (error) => this.logged.push(error.message));
-    }
-
-    /** Records the error that stopped the rest of the checks, with the last check that ran and where it came from. */
-    stop(error: unknown) {
-        const message = this.#expired
-            ? `they ran past their ${minutes} minute deadline`
-            : error instanceof Error
-              ? error.message
-              : String(error);
-        const lines = error instanceof Error ? [...(error.stack ?? "").matchAll(/test\/browser\/(\w+\.ts:\d+)/g)] : [];
-        const at = lines.length ? ` at ${lines.map((line) => line[1]).join(" ← ")}` : "";
-        this.failures.push(`the checks stopped after "${this.#last}"${at}: ${message}`);
-    }
-
-    /** Ends the group's deadline. */
-    finish(): this {
-        clearTimeout(this.#deadline);
-        return this;
+        await page.goto(new URL("/view", server).href);
+        await page.waitForFunction(() => window.TerminalView);
+        await page.evaluate(prepare);
+        return page;
     }
 }

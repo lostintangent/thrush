@@ -4,8 +4,8 @@
 // `THRUSH_BROWSER_REFERENCES=<directory> swift test --filter writesTheBrowserViewsReferences`, and the page draws with
 // out/package/thrush.wasm and the Mac's font. Then it draws a few captures with Menlo, the font apps bring most often,
 // and the second browser's frames must differ from the first's on under 0.5% too. Last, view.ts checks the package's
-// TerminalView as a page uses it, and client.ts its TerminalClient against a TerminalServer with a real shell. Images
-// of the frames that differ, or of every frame with --all, go to .build/browser/<browser>.
+// TerminalView as a page uses it, and client.ts its TerminalClient, against a TerminalServer with a real shell and with
+// an app's own PTY. Images of the frames that differ, or of every frame with --all, go to .build/browser/<browser>.
 // Usage: bun test/browser/run.ts <Mac references> [--all] [chromium | webkit ...]
 
 import { readdirSync, readFileSync, rmSync } from "node:fs";
