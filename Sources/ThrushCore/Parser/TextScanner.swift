@@ -51,8 +51,7 @@ struct TextScanner: Sendable {
     /// control, the end of this chunk, a full buffer or a zero-width joiner. Printable ASCII continues the text only
     /// after a glyph, so ASCII after a lone byte order mark takes the vector path. Returns how many glyphs it
     /// decoded, or the C1 control that came before any.
-    mutating func decodeText<let capacity: Int>(in bytes: Span<UInt8>, index: inout Int,
-                                                into buffer: inout InlineArray<capacity, UInt32>)
+    mutating func decodeText(in bytes: Span<UInt8>, index: inout Int, into buffer: inout InlineArray<64, UInt32>)
         -> (count: Int, control: Unicode.Scalar?) {
         var glyphs = buffer.mutableSpan
         var count = 0
