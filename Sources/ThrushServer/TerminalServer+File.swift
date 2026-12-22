@@ -23,13 +23,8 @@ extension TerminalServer {
     /// folder if it's missing.
     public static func url(file: URL) -> URL {
         let record = record(in: file) ?? create(file)
-        var url = URLComponents()
-        url.scheme = "http"
-        url.host = "127.0.0.1"
-        url.port = Int(record.port)
-        url.path = "/"
-        url.queryItems = [URLQueryItem(name: "secret", value: record.secret)]
-        return url.url!
+        let url = URL(string: "http://127.0.0.1:\(record.port)/")!
+        return url.appending(queryItems: [URLQueryItem(name: "secret", value: record.secret)])
     }
 
     /// The process of the server that serves from `file`, or nil when none does. Send it SIGTERM to end the server and

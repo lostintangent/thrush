@@ -5,11 +5,12 @@ import ThrushServer
 enum ServerMain {
     static func main() {
         TerminalServer.runShellIfLaunched()
-        do { try run() }
-        catch {
-            FileHandle.standardError.write(Data("thrush-server: \(error)\n".utf8))
-            exit(EXIT_FAILURE)
-        }
+        do { try run() } catch { fail("\(error)") }
+    }
+
+    private static func fail(_ message: String) -> Never {
+        FileHandle.standardError.write(Data("thrush-server: \(message)\n".utf8))
+        exit(EXIT_FAILURE)
     }
 
     private static func run() throws {
@@ -23,29 +24,29 @@ enum ServerMain {
         let usage = "Usage: swift run thrush-server [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS] [--secret SECRET] [--file FILE]"
         while let option = arguments.next() {
             if option == "--help" { print(usage); return }
-            guard let value = arguments.next() else { throw ServerOptionError(usage) }
+            guard let value = arguments.next() else { fail(usage) }
             switch option {
             case "--port":
-                guard let number = UInt16(value) else { throw ServerOptionError(usage) }
+                guard let number = UInt16(value) else { fail(usage) }
                 port = number
             case "--shell": shell = URL(filePath: value).standardizedFileURL.path
             case "--data-dir": dataDirectory = URL(filePath: value).standardizedFileURL
             case "--limit":
-                guard let number = Int(value), number > 0 else { throw ServerOptionError(usage) }
+                guard let number = Int(value), number > 0 else { fail(usage) }
                 limit = number
             case "--secret":
-                guard !value.isEmpty else { throw ServerOptionError(usage) }
+                guard !value.isEmpty else { fail(usage) }
                 secret = value
             case "--file": file = URL(filePath: value).standardizedFileURL
-            default: throw ServerOptionError(usage)
+            default: fail(usage)
             }
         }
         if file != nil, port != nil || secret != nil {
-            throw ServerOptionError("The file names the port and secret, so --file takes neither --port nor --secret")
+            fail("The file names the port and secret, so --file takes neither --port nor --secret")
         }
 
         let files = FileManager.default
-        guard files.isExecutableFile(atPath: shell) else { throw ServerOptionError("Shell is not executable: \(shell)") }
+        guard files.isExecutableFile(atPath: shell) else { fail("Shell is not executable: \(shell)") }
         // The build a SIGHUP runs in this one's place inherits the environment, and with it the workspace.
         let kept = ProcessInfo.processInfo.environment["THRUSH_SERVER_DATA"].map { URL(filePath: $0) }
         let data = kept ?? dataDirectory ?? files.temporaryDirectory.appending(path: "thrush-" + UUID().uuidString)
@@ -54,7 +55,7 @@ enum ServerMain {
         if kept == nil {
             try files.createDirectory(at: data, withIntermediateDirectories: true, attributes: permissions)
             guard try files.contentsOfDirectory(atPath: data.path).isEmpty else {
-                throw ServerOptionError("The data directory must be empty: \(data.path)")
+                fail("The data directory must be empty: \(data.path)")
             }
             for name in ["work", "home", "tmp"] {
                 try files.createDirectory(at: data.appending(path: name), withIntermediateDirectories: false, attributes: permissions)
@@ -77,9 +78,4 @@ enum ServerMain {
         }
         try server.run { port in FileHandle.standardOutput.write(Data("Listening on: http://127.0.0.1:\(port)/\n".utf8)) }
     }
-}
-
-private struct ServerOptionError: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
 }

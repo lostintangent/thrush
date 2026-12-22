@@ -76,15 +76,13 @@ final class WebSocketConnection: ClientActor.Connection {
 
     func write(_ write: ClientActor.Write, in client: isolated ClientActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
-        let message: URLSessionWebSocketTask.Message
-        switch write {
-        case .input(let bytes), .reply(let bytes): message = .data(Data(bytes))
-        case .resize(let size): message = .string(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#)
-        case .exit:
-            exiting = true
-            message = .string(#"{"type":"exit"}"#)
-        }
         let isExit = if case .exit = write { true } else { false }
+        if isExit { exiting = true }
+        let message: URLSessionWebSocketTask.Message = switch write {
+        case .input(let bytes), .reply(let bytes): .data(Data(bytes))
+        case .resize(let size): .string(#"{"type":"resize","cols":\#(size.columns),"rows":\#(size.rows)}"#)
+        case .exit: .string(#"{"type":"exit"}"#)
+        }
         return client.orderWrite { client in
             // The exit goes out on the socket the client lets go of as it closes.
             guard isExit || client.webSocket?.socket === current else { throw CancellationError() }

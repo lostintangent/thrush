@@ -52,21 +52,17 @@ final class PTYConnection: ClientActor.Connection {
 
     func write(_ write: ClientActor.Write, in client: isolated ClientActor) -> Task<Void, Error>? {
         guard let opened else { return nil }
+        if case .exit = write { return nil }
         let attachment = attachment
-        let data: Data
-        switch write {
-        case .input(let bytes), .reply(let bytes): data = Data(bytes)
-        case .resize: data = Data()
-        case .exit: return nil
-        }
         return client.orderWrite { client in
             guard client.pty?.attachment == attachment else { throw CancellationError() }
             do {
-                if case .resize(let size) = write {
+                switch write {
+                case .input(let bytes), .reply(let bytes): try await opened.write(Data(bytes))
+                case .resize(let size):
                     try await opened.resize(to: size)
                     client.handle(.answer(attachment: attachment, size))
-                } else {
-                    try await opened.write(data)
+                case .exit: break
                 }
             } catch {
                 // The PTY is closed by the time the write that failed reports it.

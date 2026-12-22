@@ -301,8 +301,7 @@ public final class TerminalServer: @unchecked Sendable {
         guard !stopped, let executable = Bundle.main.executablePath else { return }
         var handoff = Handoff(port: listener.port?.rawValue ?? 0, lock: lock, shells: [])
         for (key, shell) in shells {
-            var id: String?
-            if case .id(let name) = key { id = name }
+            let id: String? = if case .id(let name) = key { name } else { nil }
             handoff.shells.append(Handoff.Shell(
                 id: id, columns: shell.terminal.size.columns, rows: shell.terminal.size.rows, master: shell.pty.fd,
                 supervisor: shell.pty.supervisor, device: shell.pty.device,
