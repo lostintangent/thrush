@@ -99,7 +99,7 @@ func exposedKeepsPromptRows(handle: Int) -> Bool { keepsPromptRows(handle: handl
 func key(handle: Int, key: Int, modifiers: Int) -> Int {
     let keys: [Terminal.Input.Key] = [.up, .down, .right, .left, .home, .end, .pageUp, .pageDown, .delete, .enter,
                                       .escape, .backspace, .tab, .insert]
-    return type(handle, .key(key < keys.count ? keys[key] : .function(key - 13),
+    return type(handle, .key(key < keys.count ? keys[key] : .function(key - keys.count + 1),
                              modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 

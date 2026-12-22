@@ -115,9 +115,7 @@ extension Terminal {
 
         /// A reader's copy draws only the images, so it lets an upload go rather than share it with the live
         /// terminal, whose next chunk would copy it whole.
-        mutating func keepForReading() {
-            if upload != nil { upload = nil }
-        }
+        mutating func keepForReading() { upload = nil }
 
         /// A PNG starts with its signature and then its header, which holds its width and height.
         static func size(ofPNG png: [UInt8]) -> (width: Int, height: Int)? {

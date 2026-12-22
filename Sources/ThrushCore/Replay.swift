@@ -380,19 +380,12 @@ extension Terminal {
                 write("m")
             }
             if currentStyle.link != style.link {
-                write("\u{1b}]8;")
                 if let link = links[style.link] {
-                    write("id=")
-                    if let id = link.id { write(id) } else {
-                        write(Terminal.replayLinkIDPrefix)
-                        write(String(style.link))
-                    }
-                    write(";")
-                    write(link.uri)
+                    let id = link.id ?? Terminal.replayLinkIDPrefix + String(style.link)
+                    write("\u{1b}]8;id=" + id + ";" + link.uri + "\u{1b}\\")
                 } else {
-                    write(";")
+                    write("\u{1b}]8;;\u{1b}\\")
                 }
-                write("\u{1b}\\")
             }
             currentStyle = style
         }
