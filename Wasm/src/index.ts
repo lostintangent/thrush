@@ -809,6 +809,7 @@ export class TerminalView {
     #draw() {
         cancelAnimationFrame(this.#frame);
         this.#frame = 0;
+        // A hidden view draws nothing, though a frame asked for before it hid comes due.
         if (this.#hidden) return;
         const time = performance.now() / 1000;
         const place = this.#renderer.draw(
@@ -1209,7 +1210,10 @@ export class TerminalView {
         this.#followInput();
     }
 
-    /** Takes the view to the latest after input, and shows a blinking cursor again. */
+    /**
+     * Takes the view to the latest after input, and shows a blinking cursor again. The scroller goes there now rather
+     * than in the next frame, so a scroll the page hasn't reported yet doesn't take the view back into history.
+     */
     #followInput() {
         this.#stopGlide();
         this.#follow(this.#place.latest);

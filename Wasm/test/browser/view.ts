@@ -389,6 +389,16 @@ async function reads(found: Findings, main: Main, [, rows]: [number, number]) {
         [...(await main.typeWatching("x")), await main.atLatest()],
         ["x", true, true],
     );
+    // Typing in the frame a scroll moved the view returns to the latest too, before the page reports the scroll.
+    await page.evaluate(() => {
+        document.querySelector("#first > div > div")!.scrollTop = 0;
+        window.views.main!.view.sendKey({ key: "x" });
+    });
+    found.expect(
+        "typing in the frame a scroll moved the view",
+        [await main.sent(), await main.atLatest()],
+        ["x", true],
+    );
 
     // The app finds text in history, without matching case. The view goes to the newest match and tells the app the
     // count and the current match's number, and ending find selects the current match.
@@ -403,7 +413,8 @@ async function reads(found: Findings, main: Main, [, rows]: [number, number]) {
 
 /**
  * A hidden view gives up its frame and what it draws with, and takes output without drawing it. It comes back where it
- * was in history, and it draws that output in the frame it shows again, before the browser paints.
+ * was in history, and it draws that output in the frame it shows again, before the browser paints. A view far from the
+ * screen hides too.
  */
 async function hides(found: Findings, { page }: Main, [columns, rows]: [number, number]) {
     // A screen of spaces in reverse video stands out from the view's background.
@@ -429,7 +440,7 @@ async function hides(found: Findings, { page }: Main, [columns, rows]: [number, 
                 const canvas = element.querySelector("canvas")!;
                 const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
                 probe.fillStyle = getComputedStyle(element.firstElementChild!).backgroundColor;
-                probe.fillRect(0, 0, 1, 1);
+                probe.fillRect(0, 0, 1, 2);
                 probe.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 1, 1, 1);
                 const [r, g, b, , ...middle] = probe.getImageData(0, 0, 1, 2).data;
                 done(Math.abs(middle[0]! - r!) + Math.abs(middle[1]! - g!) + Math.abs(middle[2]! - b!));
@@ -459,6 +470,42 @@ async function hides(found: Findings, { page }: Main, [columns, rows]: [number, 
         return window.drew;
     });
     found.expect("showing a view that hid while its pop and glow played", replays, false);
+    // A view hides too as it goes far from the screen, though a frame is due and its program writes on, and it shows as
+    // the page finds it near again.
+    const far = await page.evaluate(async () => {
+        const element = document.getElementById("first")!;
+        /** Waits until the page finds the view `near` the screen or far from it, after the view hears. */
+        const until = (near: boolean) =>
+            new Promise((done) => {
+                const observer = new IntersectionObserver(
+                    (entries) => entries.at(-1)!.isIntersecting === near && (observer.disconnect(), done(near)),
+                    { scrollMargin: "100%" },
+                );
+                observer.observe(element);
+            });
+        const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
+        let draws = 0;
+        WebGL2RenderingContext.prototype.drawArraysInstanced = function (...args) {
+            draws++;
+            draw.apply(this, args);
+        };
+        let writing = true;
+        const write = () => writing && (window.views.main!.write("x"), requestAnimationFrame(write));
+        write();
+        await window.settle();
+        element.style.transform = "translateY(100000px)";
+        await until(false);
+        draws = 0;
+        await window.settle();
+        WebGL2RenderingContext.prototype.drawArraysInstanced = draw;
+        const hidden = [draws, element.querySelector("canvas")!.width];
+        writing = false;
+        element.style.transform = "";
+        await until(true);
+        await window.settle();
+        return [...hidden, element.querySelector("canvas")!.width > 0];
+    });
+    found.expect("a view far from the screen while its program writes, then near it again", far, [0, 0, true]);
 }
 
 /**
