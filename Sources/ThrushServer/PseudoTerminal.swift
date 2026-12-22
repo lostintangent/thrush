@@ -97,6 +97,9 @@ final class PseudoTerminal: @unchecked Sendable {
         guard info.pbi_ppid != UInt32(supervisor) else { return nil }
         let name = Self.text(info.pbi_name)
         let executable = name.isEmpty ? Self.text(info.pbi_comm) : name
+        // A process the shell forked is still the shell until it runs a program. It isn't remembered, because the
+        // program can be that same shell under the same ID and start, as a `#!/bin/sh` script runs bash on a Mac.
+        guard info.pbi_flags & UInt32(PROC_FLAG_EXEC) != 0 else { return executable }
         let started = info.pbi_start_tvsec &* 1_000_000 &+ info.pbi_start_tvusec
         // A process's script is read once, and again only when it runs another executable in its place.
         if let named, named.process == leader, named.started == started, named.executable == executable {

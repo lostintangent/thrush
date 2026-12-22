@@ -68,12 +68,14 @@ func aShellNamesItsRunningProgram(shell: ScriptedShell) async throws {
     try await shell.serve { server in
         // Once it can remove `awake`, the script runs tail in its place, which only reads the script and writes nothing.
         let script = server.work.appending(path: "nap"), awake = server.work.appending(path: "awake")
-        try "#!/bin/sh\nuntil rm awake 2>/dev/null; do sleep 0.1; done\nexec tail -n0 -f nap\n"
+        try "#!/bin/bash\nuntil rm awake 2>/dev/null; do sleep 0.1; done\nexec tail -n0 -f nap\n"
             .write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         let id = UUID().uuidString, first = await server.client(id: id)
         try await first.actor.open()
-        try await first.actor.type("./nap\r")
+        // The subshell holds the forked shell in front before the exec, so the server sees it, and in bash the script
+        // then runs as bash under the same ID.
+        try await first.actor.type("(sleep 0.3; exec ./nap)\r")
         try await expectProgram("nap", in: first)
 
         await first.actor.detach()
