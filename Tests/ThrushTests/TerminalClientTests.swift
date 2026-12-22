@@ -190,8 +190,11 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try await attach(resumed: true)
     try await output(make, expecting: .replay)
     #expect(heard == ["start", "end 2", "start"])
-    try await output("\u{1b}]133;D;0\u{7}")
-    #expect(heard == ["start", "end 2", "start", "end 0"])
+    // A command ends under the title it ran with, though the shell's next one comes in the same read.
+    try await output("\u{1b}]2;build\u{7}")
+    client.onCommandEnd = { [weak client] in heard.append("\(client?.title ?? "") ended \($0.map(String.init) ?? "")") }
+    try await output("\u{1b}]133;D;0\u{7}\u{1b}]2;thrush\u{7}")
+    #expect(heard == ["start", "end 2", "start", "build ended 0"] && client.title == "thrush")
 }
 
 // A size badge reads the grid the screen shows, so it follows the server's answer, not the view's request.

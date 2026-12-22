@@ -128,8 +128,8 @@ export interface TerminalClientOptions {
      */
     onCommandStart?(): void;
     /**
-     * Receives each command's exit status as it ends, or undefined when the shell gave none. A command that ends while
-     * no client is attached isn't heard to end.
+     * Receives each command's exit status as it ends, or undefined when the shell gave none, before `onTitle` hears
+     * the title the shell sets next. A command that ends while no client is attached isn't heard to end.
      */
     onCommandEnd?(status: number | undefined): void;
 }
@@ -409,9 +409,9 @@ export class Driver {
     }
 
     /**
-     * Writes the program's output to the terminal, tells the app what it changed of the title, working directory and
-     * progress, whether it rang the bell or posted notifications and which commands it started and ended, puts what
-     * it copied on the clipboard, and returns the replies to any queries in it. A replay writes the marks it restores,
+     * Writes the program's output to the terminal, tells the app which commands it started and ended, what it changed
+     * of the title, working directory and progress and whether it rang the bell or posted notifications, puts what it
+     * copied on the clipboard, and returns the replies to any queries in it. A replay writes the marks it restores,
      * which start and end no command.
      */
     #write(bytes: Uint8Array, replay: boolean): Uint8Array<ArrayBuffer> | undefined {
@@ -420,21 +420,22 @@ export class Driver {
         input(core, bytes);
         const replies = answer(core.thrush_write(terminal, bytes.length));
         this.view?.requestFrame();
-        this.#tell();
         const { onBell, onNotification, onCommandStart, onCommandEnd } = this.#options;
+        // An app hears a command end while the title is the one it ran under, not the one the shell sets next.
+        const commands = replay ? 0 : core.thrush_commands(terminal);
+        if (commands) {
+            for (const word of words(core, commands)) {
+                if (word) this.#tellLater(onCommandEnd, word > 1 ? word - 2 : undefined);
+                else this.#tellLater(onCommandStart);
+            }
+        }
+        this.#tell();
         if (core.thrush_bells(terminal)) this.#tellLater(onBell);
         const count = onNotification ? core.thrush_notifications(terminal) : 0;
         if (count) {
             const fields = outputText(core, count).split("\0");
             for (let index = 0; index + 1 < fields.length; index += 2) {
                 this.#tellLater(onNotification, { title: fields[index]!, body: fields[index + 1]! });
-            }
-        }
-        const commands = replay ? 0 : core.thrush_commands(terminal);
-        if (commands) {
-            for (const word of words(core, commands)) {
-                if (word) this.#tellLater(onCommandEnd, word > 1 ? word - 2 : undefined);
-                else this.#tellLater(onCommandStart);
             }
         }
         const copied = core.thrush_copied(terminal);

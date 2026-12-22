@@ -144,6 +144,7 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
                 id,
                 onCommandStart: () => window.commands.push("start"),
                 onCommandEnd: (status) => window.commands.push(status ?? "none"),
+                onTitle: (title) => window.commands.push(`title ${title}`),
             });
             const element = document.getElementById("first")!;
             window.view = new window.TerminalView({ element, client: window.client, cursorBlinks: false });
@@ -216,15 +217,17 @@ export async function checkClient(browser: Browser, server: URL): Promise<Findin
         await first.waitForSelector("svg[role=status]", { state: "detached", timeout: 10_000 });
         await sum(first, 6, 8);
         expect("the shell a dropped client resumes", shell() === started, true);
-        // The replay restores both commands' marks, which start and end neither again, and the running one ends live.
-        await first.keyboard.type(String.raw`printf '\e]133;D\a'`);
+        // The replay restores both commands' marks, which start and end neither again, and the running one ends live,
+        // heard before the title the same output sets.
+        await first.keyboard.type(String.raw`printf '\e]133;D\a\e]2;next\a'`);
         await first.keyboard.press("Enter");
-        await first.waitForFunction(() => window.commands.length >= 4, null, { timeout: 10_000 });
+        await first.waitForFunction(() => window.commands.length >= 5, null, { timeout: 10_000 });
         expect("the commands a resumed client hears", await first.evaluate(() => window.commands), [
             "start",
             3,
             "start",
             "none",
+            "title next",
         ]);
 
         // Once the numbers end, the prompt sits on the screen's last row, the rest of the screen holds the newest

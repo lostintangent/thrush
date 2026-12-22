@@ -83,7 +83,7 @@ SwiftUI observes the client's state directly.
 
 fish 4 reports its working directory and its commands on its own, and zsh and bash do under [`TerminalServer`](#keep-shells-in-a-mac-app), which alone reports `program`.
 
-Set `client.onBell` and `client.onNotification` to hear a program ring the bell or post a notification with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onCommandStart` and `client.onCommandEnd`, which gets the exit status, to hear each command a shell marks with OSC 133. A client hears only what happens while it's attached, and Thrush never plays a sound or shows a notification on its own.
+Set `client.onBell` and `client.onNotification` to hear a program ring the bell or post a notification with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onCommandStart` and `client.onCommandEnd`, which gets the exit status, to hear each command a shell marks with OSC 133. A command's start and end come before the title, working directory and progress the same output sets, so `title` is still the one a command ran under as it ends. A client hears only what happens while it's attached, and Thrush never plays a sound or shows a notification on its own.
 
 The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and on the Mac a click on the bar beside a finished command, or Select Output in its right-click menu, selects its output.
 
@@ -207,7 +207,7 @@ view.dispose();
 
 A client shows in one view at a time, so keep one view per client and move it to another element with `view.mount(element)`.
 
-The client also tells the app what the program reports about itself as it changes: `onTitle`, `onWorkingDirectory` with a `file` URL, `onProgress` with `{ state, percent }` or `undefined` once it ends, `onBell`, `onNotification` with `{ title, body }`, `onCommandStart`, and `onCommandEnd` with the exit status. Thrush never sounds or flashes on its own.
+The client also tells the app what the program reports about itself as it changes: `onTitle`, `onWorkingDirectory` with a `file` URL, `onProgress` with `{ state, percent }` or `undefined` once it ends, `onBell`, `onNotification` with `{ title, body }`, `onCommandStart`, and `onCommandEnd` with the exit status. A command's start and end come before the title, working directory and progress the same output sets. Thrush never sounds or flashes on its own.
 
 ### Connect any other program
 

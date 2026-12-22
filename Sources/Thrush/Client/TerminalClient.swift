@@ -66,9 +66,9 @@ import UIKit
     /// `TerminalServer`, so without it this is never called.
     @ObservationIgnored public var onCommandStart: (() -> Void)?
     /// Called as the running command ends, with its exit status, or with nil when the shell gave none, such as when its
-    /// prompt comes back before the command's end. The client hears only what happens while it's attached, so one that
-    /// resumes while a command runs hears it end without hearing it start, and a command that ends while the client is
-    /// away isn't heard to end.
+    /// prompt comes back before the command's end. ``title`` is still the one the command ran under. The client hears
+    /// only what happens while it's attached, so one that resumes while a command runs hears it end without hearing it
+    /// start, and a command that ends while the client is away isn't heard to end.
     @ObservationIgnored public var onCommandEnd: ((Int32?) -> Void)?
 
     /// Whether the client can reach its shell.
@@ -214,6 +214,13 @@ import UIKit
 
         func apply(_ metadata: Metadata, events: Terminal.Events) {
             guard let client else { return }
+            // An app hears a command end while the title is the one it ran under, not the one the shell sets next.
+            for event in events.commands {
+                switch event {
+                case .start: client.onCommandStart?()
+                case .end(let status): client.onCommandEnd?(status)
+                }
+            }
             if client.title != metadata.title { client.title = metadata.title }
             let workingDirectory = URL(string: metadata.workingDirectory)
             if client.workingDirectory != workingDirectory { client.workingDirectory = workingDirectory }
@@ -227,12 +234,6 @@ import UIKit
             if let text = events.copiedText { Self.copyToPasteboard(text) }
             if events.bells > 0 { client.onBell?() }
             for notification in events.notifications { client.onNotification?(notification) }
-            for event in events.commands {
-                switch event {
-                case .start: client.onCommandStart?()
-                case .end(let status): client.onCommandEnd?(status)
-                }
-            }
         }
 
         /// A program copies with OSC 52, such as a yank in Neovim or tmux.
