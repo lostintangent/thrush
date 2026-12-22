@@ -126,47 +126,47 @@ final class WebSocketConnection: ClientActor.Connection {
             return
         }
         guard socket === current else { return }
-        guard let event = self.event(for: message, attachment: attachment, in: client) else {
-            return await client.publishMetadata()
+        let status: ClientActor.Status
+        switch message {
+        case .data(let bytes): status = await client.respond(to: .binary(attachment: attachment), bytes: bytes)
+        case .string(let json):
+            guard let event = event(for: json, attachment: attachment, in: client) else {
+                return await client.publishMetadata()
+            }
+            status = await client.respond(to: event)
+        @unknown default: status = await client.respond(to: .malformed(attachment: attachment))
         }
         // The server broke the protocol, so the client stops rather than repeat the error on another socket.
-        if await client.respond(to: event) == .idle { throw ClientActor.ConnectionError.unexpectedMessage }
+        if status == .idle { throw ClientActor.ConnectionError.unexpectedMessage }
     }
 
-    /// The event a message makes, or nil for a control that only changes what the app hears, or that this client
-    /// doesn't know, which a newer server may send.
-    private func event(for message: URLSessionWebSocketTask.Message, attachment: Int,
-                       in client: isolated ClientActor) -> ClientState.Event? {
-        switch message {
-        case .data(let bytes):
-            client.binary = bytes
-            return .binary(attachment: attachment)
-        case .string(let json):
-            guard let control = try? JSONDecoder().decode(ServerControl.self, from: Data(json.utf8)) else { break }
-            switch control.type {
-            case "ready":
-                guard let resumed = control.resumed else { break }
-                // A fresh shell runs no program yet, and a resumed one's server says which runs after the replay.
-                if !resumed { client.program = nil }
-                if let history = control.history {
-                    client.serverHistoryLimit = min(max(history, Terminal.historyLimits.lowerBound),
-                                                     Terminal.historyLimits.upperBound)
-                }
-                return .ready(attachment: attachment, resumed: resumed)
-            case "resize":
-                guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else { break }
-                return .answer(attachment: attachment, .init(columns: columns, rows: rows))
-            case "program":
-                client.program = control.name
-                return nil
-            case "exit":
-                return .exit(attachment: attachment)
-            default:
-                return nil
-            }
-        @unknown default: break
+    /// The event a control makes, or nil for one that only changes what the app hears, or that this client doesn't
+    /// know, which a newer server may send.
+    private func event(for json: String, attachment: Int, in client: isolated ClientActor) -> ClientState.Event? {
+        guard let control = try? JSONDecoder().decode(ServerControl.self, from: Data(json.utf8)) else {
+            return .malformed(attachment: attachment)
         }
-        return .malformed(attachment: attachment)
+        switch control.type {
+        case "ready":
+            guard let resumed = control.resumed else { return .malformed(attachment: attachment) }
+            // A fresh shell runs no program yet, and a resumed one's server says which runs after the replay.
+            if !resumed { client.program = nil }
+            if let history = control.history {
+                client.serverHistoryLimit = min(max(history, Terminal.historyLimits.lowerBound),
+                                                 Terminal.historyLimits.upperBound)
+            }
+            return .ready(attachment: attachment, resumed: resumed)
+        case "resize":
+            guard let columns = control.cols, let rows = control.rows, columns > 0, rows > 0 else {
+                return .malformed(attachment: attachment)
+            }
+            return .answer(attachment: attachment, .init(columns: columns, rows: rows))
+        case "program":
+            client.program = control.name
+            return nil
+        case "exit": return .exit(attachment: attachment)
+        default: return nil
+        }
     }
 
     func hide(in client: isolated ClientActor) {

@@ -35,8 +35,8 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
         /// Starts a shell at a size, with a terminal for its replay.
         case spawn(ID, Terminal.Size)
         case kill(ID)
-        /// Writes the binary message to the shell's PTY.
-        case forward(ID)
+        /// Writes the socket's binary message to the shell's PTY.
+        case forward(Int, ID)
         /// Resizes the shell's PTY, which tells its program the grid, and its terminal with it, so the program's next
         /// output lands on the grid it drew for.
         case resize(ID, Terminal.Size)
@@ -120,7 +120,7 @@ package struct ServerState<ID: Equatable & Sendable>: Sendable {
                 perform(.ready(a, resumed: false))
             }
         case .binary(let a):
-            if let i = owner(a) { perform(.forward(shells[i].id)) }
+            if let i = owner(a) { perform(.forward(a, shells[i].id)) }
         case .resize(let a, let size):
             guard let i = owner(a) else { return }
             // The answer keeps its place in the output, even while the socket misses live output.

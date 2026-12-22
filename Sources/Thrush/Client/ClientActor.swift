@@ -68,16 +68,11 @@ package actor ClientActor {
     private var appliedTrace: (@Sendable (Data) -> Void)?
     private(set) var inputTrace: (@Sendable ([UInt8]) -> Void)?
 
-    /// The binary message a connection heard, until the state says what to do with it.
-    var binary: Data?
     /// How many rows of history the server keeps, as its ready last said, which the terminal keeps too so a replay
     /// brings back every row. It's nil until a server says.
     var serverHistoryLimit: Int?
     /// The program running in the shell, as its server last said.
     var program: String?
-    /// Input for the program, until the state says whether to send, hold or drop it.
-    private var offered: Terminal.Input?
-    private var dropped = false
     /// Typed input that waits for a shell, encoded only once it can be sent.
     private var held: [Terminal.Input] = []
     private(set) var hasScreen = false
@@ -85,7 +80,9 @@ package actor ClientActor {
     /// returns, since the next write starts over.
     private var unheard = Terminal.Events()
 
-    private var queue: [ClientState.Event] = []
+    /// Events the state has yet to hear, each with the binary message or input it's about, which the actions the state
+    /// answers with act on.
+    private var queue: [(event: ClientState.Event, bytes: Data?, input: Terminal.Input?)] = []
     private var started: [Task<Void, Error>] = []
     private var lastWrite: Task<Void, Error>?
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -188,12 +185,7 @@ package actor ClientActor {
         case .key: (count, typed) = (1, true)
         case .pointer, .focus, .appearance: (count, typed) = (0, false)
         }
-        offered = input
-        dropped = false
-        let writes = handle(.input(count: count, typed: typed))
-        offered = nil
-        guard !dropped else { throw ConnectionError.inactiveConnection }
-        for write in writes { try await write.value }
+        for write in handle(.input(count: count, typed: typed), input: input) { try await write.value }
     }
 
     /// Remembers the latest measured grid, including while the shell is opening.
@@ -236,12 +228,12 @@ package actor ClientActor {
 
     /// Hands the state an event, performs the actions it decides on and returns the writes they started.
     @discardableResult
-    func handle(_ event: ClientState.Event) -> [Task<Void, Error>] {
-        queue.append(event)
+    func handle(_ event: ClientState.Event, bytes: Data? = nil, input: Terminal.Input? = nil) -> [Task<Void, Error>] {
+        queue.append((event, bytes, input))
         // A connection can report an event while an action runs, which the state hears once it's done with this one.
         guard queue.count == 1 else { return [] }
-        while let event = queue.first {
-            state.handle(event) { perform($0) }
+        while let (event, bytes, input) = queue.first {
+            state.handle(event) { perform($0, bytes: bytes, input: input) }
             queue.removeFirst()
         }
         wake()
@@ -252,9 +244,8 @@ package actor ClientActor {
     /// Handles what a connection heard, then lets its writes go out and tells the app what changed. Returns the
     /// status the event left.
     @discardableResult
-    func respond(to event: ClientState.Event) async -> Status {
-        let writes = handle(event)
-        binary = nil
+    func respond(to event: ClientState.Event, bytes: Data? = nil) async -> Status {
+        let writes = handle(event, bytes: bytes)
         let status = status
         await settle(writes)
         return status
@@ -265,7 +256,7 @@ package actor ClientActor {
         await publishMetadata()
     }
 
-    private func perform(_ action: ClientState.Action) {
+    private func perform(_ action: ClientState.Action, bytes: Data?, input: Terminal.Input?) {
         switch action {
         case .connect(let attachment, let size):
             connection.connect(attachment: attachment, at: size, in: self)
@@ -274,11 +265,11 @@ package actor ClientActor {
             // A write stuck on the old connection mustn't hold up the next one's.
             lastWrite = nil
         case .send:
-            if let offered { write(.input(terminal.encode(offered))) }
+            if let input { write(.input(terminal.encode(input))) }
         case .hold:
-            if let offered { held.append(offered) }
+            if let input { held.append(input) }
         case .drop:
-            dropped = true
+            start(Task { throw ConnectionError.inactiveConnection })
         case .release:
             // The program's modes by now decide each key's bytes.
             for input in held { write(.input(terminal.encode(input))) }
@@ -297,8 +288,7 @@ package actor ClientActor {
             pendingBytes = false
             emit(.replaced)
         case .write(let replay):
-            guard let bytes = binary else { return }
-            binary = nil
+            guard let bytes else { return }
             if let replay {
                 // The last screen stays visible until the complete replay can replace it.
                 terminal.prepareForReplay(at: replay, historyLimit: serverHistoryLimit)

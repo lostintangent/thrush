@@ -121,14 +121,9 @@ public final class TerminalServer: @unchecked Sendable {
     private var connections: [Int: Connection] = [:]
     private var shells: [Key: Shell] = [:]
     private var attachments = 0
-    /// Events waiting for the server, including any its actions raise.
-    private var events: [State.Event] = []
-    /// The request the server is deciding about.
-    private var request: TerminalRequest?
-    /// The input the server is deciding about, and the socket it came from.
-    private var input = (attachment: 0, bytes: Data())
-    /// The output the server is deciding about.
-    private var output = Data()
+    /// Events the state has yet to hear, including any its actions raise, each with the request, or the input or output,
+    /// it's about, which the actions the state answers with act on.
+    private var events: [(event: State.Event, bytes: Data, request: TerminalRequest?)] = []
     private var signals: [DispatchSourceSignal] = []
 
     /// Supervises a shell when the server launched this process to, and otherwise returns.
@@ -340,14 +335,13 @@ public final class TerminalServer: @unchecked Sendable {
                 guard let request = Upgrade.take(socket.endpoint) else { socket.cancel(); return }
                 let key = request.id.map(Key.id) ?? .socket(a)
                 connection.key = key
-                self.request = request
                 // A new shell in a full server may end a detached one, so the server learns which still run a program.
                 if shells[key] == nil, shells.count >= self.state.limit {
                     for (id, shell) in shells where self.state.attachment(of: id) == nil {
                         handle(.program(id, running: shell.pty.program() != nil))
                     }
                 }
-                handle(.attach(a, key, request.size, endsWithSocket: request.id == nil))
+                handle(.attach(a, key, request.size, endsWithSocket: request.id == nil), request: request)
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
             case .cancelled: disconnect(a)
@@ -367,9 +361,7 @@ public final class TerminalServer: @unchecked Sendable {
                 connection.socket.cancel(); return
             }
             switch metadata.opcode {
-            case .binary:
-                input = (a, data ?? Data())
-                handle(.binary(a))
+            case .binary: handle(.binary(a), bytes: data ?? Data())
             case .text:
                 let control = data.flatMap { try? JSONDecoder().decode(Control.self, from: $0) }
                 if control?.type == "exit" {
@@ -398,12 +390,12 @@ public final class TerminalServer: @unchecked Sendable {
         handle(.detach(a))
     }
 
-    private func handle(_ event: State.Event) {
-        events.append(event)
+    private func handle(_ event: State.Event, bytes: Data = Data(), request: TerminalRequest? = nil) {
+        events.append((event, bytes, request))
         // An event an action raises waits for the one that raised it.
         guard events.count == 1 else { return }
-        while let event = events.first {
-            state.handle(event) { perform($0) }
+        while let (event, bytes, request) = events.first {
+            state.handle(event) { perform($0, bytes: bytes, request: request) }
             events.removeFirst()
         }
     }
@@ -461,9 +453,8 @@ public final class TerminalServer: @unchecked Sendable {
         shells[id] = shell
         shell.pty.onOutput = { [weak self, weak shell] bytes in
             guard let self, let shell, shells[id] === shell else { return }
-            output = bytes
             let a = state.attachment(of: id)
-            handle(.output(id, queued: a.flatMap { connections[$0]?.queuedLiveBytes } ?? 0))
+            handle(.output(id, queued: a.flatMap { connections[$0]?.queuedLiveBytes } ?? 0), bytes: bytes)
             if a != nil { checkProgram(id, shell) }
         }
         shell.pty.onExit = { [weak self, weak shell] in
@@ -474,7 +465,7 @@ public final class TerminalServer: @unchecked Sendable {
         }
     }
 
-    private func perform(_ action: State.Action) {
+    private func perform(_ action: State.Action, bytes: Data = Data(), request: TerminalRequest? = nil) {
         switch action {
         case .spawn(let id, let size):
             do {
@@ -486,13 +477,13 @@ public final class TerminalServer: @unchecked Sendable {
                 keep(Shell(pty, size: size, historyLimit: historyLimit), as: id)
             } catch {
                 // A shell that couldn't start ended at once. Its socket closes in place of the ready below.
-                events.append(.finished(id))
+                handle(.finished(id))
             }
         case .kill(let id):
             shells.removeValue(forKey: id)?.pty.stop()
-        case .forward(let id):
+        case .forward(let a, let id):
             guard let shell = shells[id] else { return }
-            if !shell.pty.write(input.bytes) { close(input.attachment, .protocolCode(.messageTooBig)) }
+            if !shell.pty.write(bytes) { close(a, .protocolCode(.messageTooBig)) }
             checkProgram(id, shell)
         case .resize(let id, let size):
             guard let shell = shells[id] else { return }
@@ -500,10 +491,10 @@ public final class TerminalServer: @unchecked Sendable {
             shell.pty.resize(columns: size.columns, rows: size.rows)
         case .write(let id, let reply):
             guard let shell = shells[id] else { return }
-            let answer = shell.terminal.write(Span(viewing: output.bytes))
+            let answer = shell.terminal.write(Span(viewing: bytes.bytes))
             if reply, !answer.isEmpty { _ = shell.pty.write(Data(answer)) }
         case .send(let a):
-            connections[a]?.send(.binary, output, live: true)
+            connections[a]?.send(.binary, bytes, live: true)
         case .ready(let a, let resumed):
             guard let connection = connections[a] else { return }
             if !resumed, let key = connection.key, shells[key] == nil { return close(a, .protocolCode(.internalServerError)) }

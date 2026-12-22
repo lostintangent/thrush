@@ -104,8 +104,7 @@ extension ClientActor {
             await Task.yield()
             return true
         }
-        binary = bytes
-        await respond(to: .binary(attachment: attachment))
+        await respond(to: .binary(attachment: attachment), bytes: bytes)
         return true
     }
 

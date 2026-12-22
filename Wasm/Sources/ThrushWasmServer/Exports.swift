@@ -48,7 +48,7 @@ func handle(event: Int, x: Int, y: Int, z: Int, w: Int) {
         switch action {
         case .spawn(let shell, let size): perform(0, shell, size.columns, size.rows)
         case .kill(let shell): perform(1, shell)
-        case .forward(let shell): perform(2, shell)
+        case .forward(_, let shell): perform(2, shell)
         case .resize(let shell, let size): perform(3, shell, size.columns, size.rows)
         case .write(let shell, let reply): perform(4, shell, reply ? 1 : 0)
         case .send(let attachment): perform(5, attachment)

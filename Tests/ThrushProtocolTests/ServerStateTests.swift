@@ -30,7 +30,7 @@ struct ServerStateTests {
     @Test func startsAShellAndCarriesItsInputAndOutput() {
         var server = Server()
         #expect(server(.attach(1, "a", size(80, 24))) == [.spawn("a", size(80, 24)), .ready(1, resumed: false)])
-        #expect(server(.binary(1)) == [.forward("a")])
+        #expect(server(.binary(1)) == [.forward(1, "a")])
         #expect(server(.binary(2)) == [])
         #expect(server(.output("a", queued: 0)) == [.write("a", reply: false), .send(1)])
         #expect(server(.resize(1, size(5000, 30))) == server.resize("a", size(2048, 30)) + [.answer(1, size(2048, 30))])
@@ -44,7 +44,7 @@ struct ServerStateTests {
             == [.close(1, code: 4000)] + server.resize("a", size(100, 30)) + [.ready(2, resumed: true), .replay(2, "a")])
         #expect(server(.binary(1)) == [])
         #expect(server(.detach(1)) == [])
-        #expect(server(.binary(2)) == [.forward("a")])
+        #expect(server(.binary(2)) == [.forward(2, "a")])
         #expect(server.state.attachment(of: "a") == 2)
     }
 
@@ -96,7 +96,7 @@ struct ServerStateTests {
         server.state.adopt("a", at: size(80, 24)) { #expect($0 == .schedule("a", timer: 1, milliseconds: 30_000)) }
         #expect(server(.attach(1, "a", size(100, 30)))
             == server.resize("a", size(100, 30)) + [.ready(1, resumed: true), .replay(1, "a")])
-        #expect(server(.binary(1)) == [.forward("a")])
+        #expect(server(.binary(1)) == [.forward(1, "a")])
     }
 
     @Test func keepsADetachedShellUntilItEndsWithNoIdleTimeout() {
