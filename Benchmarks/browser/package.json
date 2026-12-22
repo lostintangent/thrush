@@ -9,7 +9,6 @@
         "@xterm/xterm": "6.1.0-beta.339"
     },
     "devDependencies": {
-        "@types/bun": "1.4.5",
-        "playwright-core": "1.63.0"
+        "@types/bun": "1.4.5"
     }
 }

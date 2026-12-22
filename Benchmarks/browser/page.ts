@@ -18,15 +18,6 @@ interface Frame {
     time: number;
 }
 
-export interface FirstFrame {
-    /** When the terminal's module and the page's had loaded, since the page started to load. */
-    loaded: number;
-    /** When the first frame that shows the written screen finished drawing. */
-    drawn: number;
-    /** When the GPU finished that frame. */
-    finished: number;
-}
-
 export interface Keystroke {
     /** From the key's event to the end of the frame that shows its echo. */
     latency: number;
@@ -47,7 +38,8 @@ export interface Output {
 declare global {
     interface Window {
         benchmark: {
-            first: Promise<FirstFrame>;
+            /** When the first frame that shows the written screen finished drawing, since the page started to load. */
+            first: Promise<number>;
             startTyping(): void;
             typed(): Keystroke[];
             /** Writes a workload in messages of about `chunk` bytes as fast as the page takes them, or at `rate` bytes a second. */
@@ -60,20 +52,17 @@ const frames: Frame[] = [];
 const waiting: { after: number; resolve(frame: Frame): void }[] = [];
 let drew = false;
 let inFrame = false;
-let context: WebGL2RenderingContext | undefined;
-let finishNext: ((time: number) => void) | undefined;
 
 for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"] as const) {
     const prototype = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => void>;
     const draw = prototype[name]!;
     prototype[name] = function (this: WebGL2RenderingContext, ...args: unknown[]) {
         draw.apply(this, args);
-        drawn(this);
+        drawn();
     };
 }
 
-function drawn(gl: WebGL2RenderingContext) {
-    context = gl;
+function drawn() {
     if (drew || inFrame) {
         drew = true;
         return;
@@ -115,11 +104,6 @@ window.requestAnimationFrame = (callback) =>
     });
 
 function record(frame: Frame) {
-    if (finishNext && context) {
-        context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
-        finishNext(performance.now());
-        finishNext = undefined;
-    }
     frames.push(frame);
     for (let index = waiting.length - 1; index >= 0; index--) {
         const wait = waiting[index]!;
@@ -167,8 +151,6 @@ const workload = async (name: string) => new Uint8Array(await (await fetch(`/wor
 
 /** Shows the terminal `make` returns, which sends what a key types to `echo`, and starts what run.ts measures. */
 export function start(make: (echo: (bytes: Uint8Array) => void) => Terminal) {
-    const loaded = performance.now();
-    const screen = workload("screen");
     let pressed = Number.NaN;
     const keystrokes: Keystroke[] = [];
     // Writes what a key typed back to the terminal, as a shell does, and times the frame that shows it. The replies
@@ -183,16 +165,9 @@ export function start(make: (echo: (bytes: Uint8Array) => void) => Terminal) {
             ),
         );
     });
-    const first = screen.then(async (bytes) => {
-        let finished: Promise<number> | undefined;
-        const frame = await new Promise<Frame>((resolve) =>
-            terminal.write(bytes, () => {
-                const parsed = performance.now();
-                finished = new Promise((resolve) => (finishNext = resolve));
-                frameAfter(parsed).then(resolve);
-            }),
-        );
-        return { loaded, drawn: frame.end, finished: await finished! };
+    const first = workload("screen").then(async (bytes) => {
+        const parsed = await new Promise<number>((resolve) => terminal.write(bytes, () => resolve(performance.now())));
+        return (await frameAfter(parsed)).end;
     });
 
     window.benchmark = {

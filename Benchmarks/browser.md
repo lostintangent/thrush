@@ -10,11 +10,11 @@ scripts/benchmark-browsers.sh --rounds 1 webkit
 
 Each round opens each terminal in a fresh page, 1720 × 1080 at 2×, with a 200 × 60 grid in Menlo 13, and the two terminals take turns going first. The page counts a frame from every WebGL draw call and animation frame, so neither terminal needs a hook of its own.
 
-- **First frame:** how long after the page starts to load the terminal shows a 64 KiB screen of a shell's output, both when its frame ends and when the GPU has finished it.
+- **First frame:** how long after the page starts to load the terminal has drawn a 64 KiB screen of a shell's output.
 - **Typing:** 60 keys, each from its key event to the end of the frame that shows its echo, which the page writes back at once, and how long that frame drew.
 - **Heavy output:** five of [the comparison's](comparison.md) workloads, shell, Vim, Codex, styled text and wide text, each repeated whole to at least 4 MiB. Each arrives in 16 KiB messages, or up to the end of a synchronized update open there, as a program writes one whole. First it arrives at 8 MB/s, faster than a shell's output reaches a page, and the benchmark times how long each frame draws, how far apart frames are, and how long after the last message its frame ends. The wide workload's frames draw CJK and emoji the terminal hasn't drawn before, because the paced run goes first. Then it arrives all at once, and the benchmark times how long the terminal takes to show it all.
 
-A run fails if a page throws or a key's echo never shows. The comparison checks that the cores end each workload on the same screen, and the browser view's pixel tests check what it draws, so this benchmark only times them. Each run writes `.build/benchmarks/browser.json` with the commit, the machine, the load average before and after, and every sample.
+A run fails if a page throws or a key's echo never shows. The comparison checks that the cores end each workload on the same screen, and the browser view's pixel tests check what it draws, so this benchmark only times them. Each run prints the table below, and writes `.build/benchmarks/browser.json` with the commit, the machine, the load average before and after, and every sample.
 
 ## Recorded measurements
 

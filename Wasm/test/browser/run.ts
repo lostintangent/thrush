@@ -10,18 +10,16 @@
 
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
-import { type BrowserType, chromium, webkit } from "playwright-core";
 import page from "./index.html";
 import type { Comparison, Frame } from "./page.ts";
+import { inEachBrowser } from "./browsers.ts";
 import { checkClient, stopShells, upgrade, websocket } from "./client.ts";
 import { checkView } from "./view.ts";
 
 const share = 0.005;
 const [references, ...options] = process.argv.slice(2);
 if (!references) throw new Error("Usage: bun test/browser/run.ts <Mac references> [--all] [browser ...]");
-const types: Record<string, BrowserType> = { chromium, webkit };
 const names = options.filter((option) => option !== "--all");
-const browsers = names.length ? names : Object.keys(types);
 
 const root = new URL("../../../", import.meta.url).pathname;
 const fixtures = join(root, "Tests/Fixtures/reference");
@@ -90,18 +88,9 @@ const server = Bun.serve({
 
 let failed = false;
 const drawn: string[] = [];
-for (const name of browsers) {
-    const type = types[name];
-    if (!type) throw new Error(`No browser named ${name}`);
+await inEachBrowser(names, async (browser, name) => {
     images = join(build, name);
     rmSync(images, { recursive: true, force: true });
-    const browser = await type.launch(
-        // Headless Chromium draws WebGL in software unless it's let onto the GPU. It emulates a page's scale without
-        // the device pixels a ResizeObserver reports, so it runs at 2× instead.
-        name === "chromium"
-            ? { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--force-device-scale-factor=2"] }
-            : {},
-    );
     const tab = await browser.newPage();
     tab.on("pageerror", (error) => console.error(`${name}: ${error.message}`));
     tab.on("console", (message) => {
@@ -132,8 +121,7 @@ for (const name of browsers) {
     const logged = new Set(findings.flatMap((found) => found.logged));
     if (failures.length && logged.size) console.log(`  The pages logged:\n    ${[...logged].join("\n    ")}`);
     failed ||= failures.length > 0;
-    await browser.close();
-}
+});
 await stopShells();
 server.stop();
 process.exit(failed ? 1 : 0);
