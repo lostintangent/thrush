@@ -490,20 +490,12 @@ public final class TerminalServer: @unchecked Sendable {
         return (try? JSONEncoder().encode(Program(name: program))) ?? Data(#"{"type":"program"}"#.utf8)
     }
 
-    /// The shell a request names, when it's an absolute path to an executable file, or else the server's.
-    private func shell(_ path: String?) -> String {
+    /// The path a request names, when it's absolute and names a folder or, when `folder` is false, an executable file.
+    private static func existing(_ path: String?, folder: Bool) -> String? {
         var isFolder: ObjCBool = false
         guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
-              !isFolder.boolValue, FileManager.default.isExecutableFile(atPath: path) else { return shell }
+              isFolder.boolValue == folder, folder || FileManager.default.isExecutableFile(atPath: path) else { return nil }
         return path
-    }
-
-    /// The folder a request names, when it's an absolute path to one, or else the server's.
-    private func folder(_ path: String?) -> URL {
-        var isFolder: ObjCBool = false
-        guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
-              isFolder.boolValue else { return directory }
-        return URL(filePath: path, directoryHint: .isDirectory)
     }
 
     /// Keeps `shell` as `id`, and hands the server its output and its end.
@@ -527,9 +519,10 @@ public final class TerminalServer: @unchecked Sendable {
         switch action {
         case .spawn(let id, let size):
             do {
-                let path = shell(request?.shell)
+                let path = Self.existing(request?.shell, folder: false) ?? shell
                 let name = login ? "-" + URL(filePath: path).lastPathComponent : path
-                let pty = try PseudoTerminal(shell: path, name: name, directory: folder(request?.directory),
+                let folder = Self.existing(request?.directory, folder: true).map { URL(filePath: $0, directoryHint: .isDirectory) }
+                let pty = try PseudoTerminal(shell: path, name: name, directory: folder ?? directory,
                                              environment: Self.settingUp(path, in: environment),
                                              size: size, queue: queue, cleanup: cleanup)
                 keep(Shell(pty, size: size, historyLimit: historyLimit), as: id)

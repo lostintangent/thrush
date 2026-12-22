@@ -178,7 +178,7 @@ export class TerminalServer {
                 const bytes = view(data);
                 if (bytes && isBinary !== false) return this.#handle(Event.binary, a, 0, 0, 0, bytes);
                 const text = typeof data === "string" && isBinary !== true ? data : bytes && decoder.decode(bytes);
-                const { type, cols, rows } = text === undefined ? {} : control(text);
+                const { type, cols, rows } = control(text ?? "");
                 if (type === "exit") this.#handle(Event.exit, a);
                 else if (type === "resize" && Number.isInteger(cols) && Number.isInteger(rows)) {
                     this.#handle(Event.resize, a, clamp(cols as number), clamp(rows as number));
