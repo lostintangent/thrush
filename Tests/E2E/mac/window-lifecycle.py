@@ -55,7 +55,7 @@ def canvas_under_toolbar(out):
 
 
 def main():
-    out = harness.open_run(argparse.ArgumentParser(description=__doc__)).output
+    out = harness.open_run(argparse.ArgumentParser(description=__doc__), minutes=15).output
     app = harness.build_app("mac", out)
     server_binary = harness.build_server(out)
     # The probe waits on the capture with the shell ticking, so the window lookup compiles first.

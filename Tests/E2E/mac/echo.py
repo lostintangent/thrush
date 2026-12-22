@@ -38,7 +38,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bash", required=True, help="GNU Bash with Readline bracketed paste")
     parser.add_argument("--codex-bin", required=True, help="the installed native Codex 0.166.0 executable")
-    args = harness.open_run(parser)
+    args = harness.open_run(parser, minutes=40)
     out, app = args.output, harness.build_app("mac", args.output)
     report = out / "echo.json"
     with tempfile.TemporaryDirectory() as scratch, workflows.live_pty(

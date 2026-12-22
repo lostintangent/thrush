@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       test:
-        description: release for every release test, or a platform and test for scripts/test-e2e.sh, such as "iphone links" or "live simulator --workflow vim"
+        description: release for every release test, or a platform and test for scripts/test-e2e.sh on each line, such as "iphone links" or "live simulator --workflow vim"
         type: string
         default: release
 
@@ -22,6 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Each phone test gets a job of its own. The Mac tests take a few minutes each, so they share one job and one build,
+  # with a semicolon between them.
   plan:
     runs-on: ubuntu-latest
     outputs:
@@ -30,57 +32,39 @@ jobs:
     steps:
       - id: plan
         env:
-          TEST: ${{ inputs.test }}
+          TESTS: ${{ inputs.test }}
           # Each smoke test proves a happy path only the platform can show. The appearance is a theme, which the
           # renderer and core tests prove, so each runs in one.
           RELEASE: |
             iphone interactions
             iphone links
+            live simulator
             mac links
             mac window-lifecycle
-            live simulator --appearance dark
-            live mac --appearance dark
-          # Each test's limit in minutes, about twice its slowest passing run, so a hung test fails its own step, the
-          # tests after it still run, and its job still uploads the evidence and shuts the phone down. A test not listed
-          # here gets 40.
-          MINUTES: >-
-            {"iphone interactions": 35, "iphone links": 30, "live simulator": 35,
-            "mac window-lifecycle": 15, "mac links": 10, "live mac": 10}
+            live mac
         run: |
-          if [[ "$TEST" == release ]]; then TEST=$RELEASE; fi
-          tests=$(jq -cR --argjson minutes "$MINUTES" 'select(. != "") |
-            ([splits(" +")][0:2] | join(" ")) as $test |
-            {command: .,
-            name: (gsub("--"; "") | gsub(" +"; " ") | sub("^iphone"; "iPhone") | sub("^mac"; "Mac") | sub("^live"; "Live")),
-            artifact: (gsub("--"; "") | gsub(" +"; "-")),
-            minutes: ($minutes[$test] // 40),
-            phone: test("^(iphone|live simulator)")}' <<< "$TEST" | jq -cs .)
-          # A job runs its tests one after another, each in a step of its own. Each phone test has a job of its own, and
-          # the Mac tests take a few minutes each, so they share one job and one build.
-          job='{name: (map(.name) | join(", ")), artifact: (if length > 1 then "mac" else .[0].artifact end), tests: .,
-            phone: .[0].phone}'
-          phone=$(jq -c "map(select(.phone) | [.] | $job)" <<< "$tests")
-          mac=$(jq -c "map(select(.phone | not)) | if length > 4 then error(\"A job runs at most four tests\")
-            elif length > 0 then [$job] else [] end" <<< "$tests")
-          { echo "phone=$phone"; echo "mac=$mac"; } >> "$GITHUB_OUTPUT"
+          if [[ "$TESTS" == release ]]; then TESTS=$RELEASE; fi
+          phone='^(iphone|live simulator)'
+          echo "phone=$(grep -E "$phone" <<< "$TESTS" | jq -cRn '[inputs]')" >> "$GITHUB_OUTPUT"
+          echo "mac=$(grep -vE "$phone|^$" <<< "$TESTS" | paste -sd ';' -)" >> "$GITHUB_OUTPUT"
 
   # The phone tests take three times as long as the Mac tests, so they ask for runners first, and a release waiting
   # on busy runners ends soon after its longest test does rather than starting a phone test last.
   phone:
     needs: plan
     if: needs.plan.outputs.phone != '[]'
-    name: ${{ matrix.name }}
+    name: ${{ matrix.test }}
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.phone) }}
+        test: ${{ fromJSON(needs.plan.outputs.phone) }}
     env: &env
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
-      TESTS: ${{ join(matrix.tests.*.command, ';') }}
+      TESTS: ${{ matrix.test }}
     steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,7 +84,7 @@ jobs:
       # tears the copies down, and SimLaunchHost, which runs every booted phone, can crash unloading them (Apple's
       # 191574717). Deleting the copies first lets that teardown finish before a phone boots. iOS runtimes stay.
       - name: Remove the simulator runtimes registered twice
-        if: matrix.phone
+        if: github.job == 'phone'
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -118,38 +102,32 @@ jobs:
         with:
           bun-version: canary
       - name: Install the programs the tests drive
-        id: install
         run: |
           if grep -qE '(^|;)(live |mac echo)' <<< "$TESTS" && [[ ! -x "$(brew --prefix)/bin/bash" ]]; then brew install bash; fi
-      # A job runs at most four tests, the Mac's, each in its own step with its own limit. A failed or hung test
-      # doesn't stop the next, and a failed setup stops them all.
-      - name: ${{ matrix.tests[0].name }}
-        timeout-minutes: ${{ matrix.tests[0].minutes }}
-        env:
-          TEST: ${{ matrix.tests[0].command }}
-        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
-      - name: ${{ matrix.tests[1].name }}
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.tests[1] }}
-        timeout-minutes: ${{ matrix.tests[1].minutes || 1 }}
-        env:
-          TEST: ${{ matrix.tests[1].command }}
-        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
-      - name: ${{ matrix.tests[2].name }}
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.tests[2] }}
-        timeout-minutes: ${{ matrix.tests[2].minutes || 1 }}
-        env:
-          TEST: ${{ matrix.tests[2].command }}
-        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
-      - name: ${{ matrix.tests[3].name }}
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.tests[3] }}
-        timeout-minutes: ${{ matrix.tests[3].minutes || 1 }}
-        env:
-          TEST: ${{ matrix.tests[3].command }}
-        run: read -ra test <<< "$TEST" && scripts/test-e2e.sh "${test[@]}"
-      # A test that runs out of time leaves its phone booted, which slows the upload and can hold the runner
-      # long after the job ends.
+      # A failed test doesn't stop the next one. Each runner fails its own test at its limit, and this step's leaves the
+      # job time to keep what the tests left.
+      - name: Run the tests
+        timeout-minutes: 50
+        run: |
+          IFS=';' read -ra tests <<< "$TESTS"
+          status=0
+          for test in "${tests[@]}"; do
+            read -ra words <<< "$test"
+            echo "::group::$test"
+            scripts/test-e2e.sh "${words[@]}" < /dev/null && result=passed || result=failed
+            echo "::endgroup::"
+            echo "$test $result"
+            if [[ $result == failed ]]; then
+              status=1
+              checks=.build/e2e/results/${words[0]}-${words[1]:-}/checks.json
+              echo "::error title=$test::$(jq -r '.firstFailure // empty' "$checks" 2>/dev/null || echo "See the job's log.")"
+            fi
+          done
+          exit $status
+      # A test that's killed leaves its phone booted, which slows the upload and can hold the runner long after the job
+      # ends.
       - name: Shut down any phone the test left running
-        if: always() && matrix.phone
+        if: always() && github.job == 'phone'
         timeout-minutes: 5
         run: xcrun simctl shutdown all
       - name: Name the simulator's retries
@@ -163,7 +141,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: thrush-${{ matrix.artifact }}
+          name: thrush-${{ github.job == 'phone' && matrix.test || 'mac' }}
           path: .build/e2e/results/
           compression-level: 0
           retention-days: 7
@@ -172,20 +150,19 @@ jobs:
   # tests first in line.
   stagger:
     needs: plan
-    if: needs.plan.outputs.phone != '[]' && needs.plan.outputs.mac != '[]'
+    if: needs.plan.outputs.phone != '[]' && needs.plan.outputs.mac
     runs-on: ubuntu-latest
     steps:
       - run: sleep 30
 
   mac:
     needs: [plan, stagger]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.mac != '[]' }}
-    name: ${{ matrix.name }}
+    if: ${{ !cancelled() && needs.plan.outputs.mac }}
+    name: ${{ matrix.test }}
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
-      fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.mac) }}
+        test: ["${{ needs.plan.outputs.mac }}"]
     env: *env
     steps: *steps

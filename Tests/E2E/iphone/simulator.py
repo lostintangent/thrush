@@ -488,7 +488,7 @@ def main():
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--keyboard", choices=("visible", "hidden", "any"), default="any")
-    args = harness.open_run(parser)
+    args = harness.open_run(parser, minutes=40)
     out, app = args.output, harness.build_app("simulator", args.output)
     with mock_server(out) as endpoint, disposable_phone(out) as device, tempfile.TemporaryDirectory(dir=out) as work:
         phone = None

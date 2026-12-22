@@ -353,7 +353,7 @@ def main():
                         help="Select workflows. Defaults to shell, vim and codex.")
     parser.add_argument("--bash", default=shutil.which("bash"), help="GNU Bash with Readline bracketed paste")
     parser.add_argument("--codex-bin", default=shutil.which("codex"), help="Installed native Codex 0.166.0 executable")
-    args = harness.open_run(parser)
+    args = harness.open_run(parser, minutes=35)
     out, workflows = args.output, args.workflow or list(WORKFLOWS)
     if len(set(workflows)) != len(workflows):
         parser.error("Choose each workflow once")

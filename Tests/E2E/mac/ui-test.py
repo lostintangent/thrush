@@ -83,7 +83,7 @@ def main():
     parser.add_argument("--appearance", choices=("dark", "light"), help="Put this Mac in Dark or Light for the test.")
     parser.add_argument("--reduce-transparency", action="store_true",
                         help="Keep Reduce Transparency on for the test, as some people do.")
-    args = harness.open_run(parser)
+    args = harness.open_run(parser, minutes=10)
     out = args.output
     if args.test not in TESTS and not (args.test is None and args.build_only):
         parser.error(f"Choose one of {', '.join(TESTS)}.")

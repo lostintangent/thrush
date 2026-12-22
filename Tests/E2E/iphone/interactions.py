@@ -31,7 +31,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-only", action="store_true", help="Compile the test without booting a simulator.")
     parser.add_argument("--links-only", action="store_true", help="Long-press and open the web link Claude Code's trust prompt sends.")
-    options = harness.open_run(parser)
+    options = harness.open_run(parser, minutes=35)
     out = options.output
     with tempfile.TemporaryDirectory(prefix="thrush-iphone-interactions-") as scratch:
         work = Path(scratch)

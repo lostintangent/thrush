@@ -96,8 +96,13 @@ def mock_server(out):
         yield address
 
 
-def open_run(parser):
-    """Parses a runner's options, and opens the empty folder `--output` names for its captures and logs."""
+class OutOfTime(BaseException):
+    """A test ran past its limit. It isn't an Exception, so no step that forgives a failure of its own forgives this."""
+
+
+def open_run(parser, minutes):
+    """Parses a runner's options, and opens the empty folder `--output` names for its captures and logs. The run fails
+    after `minutes`, about twice its slowest passing run, so a hung test cleans up and says where it hung."""
     parser.add_argument("--output", type=Path, required=True, help="A new or empty folder for the captures and logs.")
     options = parser.parse_args()
     out = options.output = options.output.resolve()
@@ -108,6 +113,10 @@ def open_run(parser):
     report_failures(out)
     # Leave through every block that cleans up, such as a disposable phone's.
     signal.signal(signal.SIGTERM, lambda signum, _: sys.exit(128 + signum))
+    def expire(*_):
+        raise OutOfTime(f"The test ran past its limit of {minutes} minutes.")
+    signal.signal(signal.SIGALRM, expire)
+    signal.alarm(minutes * 60)
     return options
 
 
