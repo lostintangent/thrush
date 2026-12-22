@@ -194,38 +194,36 @@ import UIKit
         !bracketsPaste && text.utf8.contains { $0 == 0x0a || $0 == 0x0d }
     }
 
-    /// What the program set for the app to show beside the terminal, which program runs and the grid.
+    /// The client's status, what the program set for the app to show beside the terminal, which program runs and the
+    /// grid.
     struct Metadata: Equatable, Sendable {
+        var status = Status.disconnected
         var title = ""
         /// The URL as the shell sent it, which is empty until it sends one.
         var workingDirectory = ""
         var progress: TerminalProgress?
         var program: String?
         var size: Terminal.Size?
-        var localAddresses: [URL] = []
+        var localAddresses: [String] = []
         var bracketsPaste = false
     }
 
     /// A read can finish after the app releases the client.
     @MainActor final class MetadataObserver {
         fileprivate weak var client: TerminalClient?
-        private var latestRevision: UInt64 = 0
 
-        func apply(_ metadata: Metadata, status: Status, events: Terminal.Events, revision: UInt64) {
+        func apply(_ metadata: Metadata, events: Terminal.Events) {
             guard let client else { return }
-            if revision > latestRevision {
-                latestRevision = revision
-                if client.title != metadata.title { client.title = metadata.title }
-                let workingDirectory = URL(string: metadata.workingDirectory)
-                if client.workingDirectory != workingDirectory { client.workingDirectory = workingDirectory }
-                if client.progress != metadata.progress { client.progress = metadata.progress }
-                if client.program != metadata.program { client.program = metadata.program }
-                if client.size != metadata.size { client.size = metadata.size }
-                if client.localAddresses != metadata.localAddresses { client.localAddresses = metadata.localAddresses }
-                client.bracketsPaste = metadata.bracketsPaste
-                if client.status != status { client.status = status }
-            }
-            // An event happened whether or not a later status overtook it.
+            if client.title != metadata.title { client.title = metadata.title }
+            let workingDirectory = URL(string: metadata.workingDirectory)
+            if client.workingDirectory != workingDirectory { client.workingDirectory = workingDirectory }
+            if client.progress != metadata.progress { client.progress = metadata.progress }
+            if client.program != metadata.program { client.program = metadata.program }
+            if client.size != metadata.size { client.size = metadata.size }
+            let localAddresses = metadata.localAddresses.compactMap { URL(string: $0) }
+            if client.localAddresses != localAddresses { client.localAddresses = localAddresses }
+            client.bracketsPaste = metadata.bracketsPaste
+            if client.status != metadata.status { client.status = metadata.status }
             if let text = events.copiedText { Self.copyToPasteboard(text) }
             if events.bells > 0 { client.onBell?() }
             for notification in events.notifications { client.onNotification?(notification) }
@@ -317,14 +315,5 @@ extension ClientActor {
     private func update(_ change: Change) -> TerminalClient.Update {
         defer { pendingBytes = false }
         return .init(change: change, screen: snapshot(), carriesBytes: pendingBytes, shellRevision: shellRevision)
-    }
-
-    func statusAfterError() -> TerminalClient.Update? {
-        switch status {
-        case .closed: update(.closed)
-        case .displaced: update(.displaced)
-        case .connecting, .waiting, .resuming: update(.reconnecting)
-        case .idle, .closing, .connected: nil
-        }
     }
 }

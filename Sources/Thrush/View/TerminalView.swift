@@ -417,8 +417,8 @@ import ThrushCore
             let stamp = lifetime
             enqueue { [weak self] in
                 guard let self, lifetime == stamp, attached else { return }
-                do { try await operation(client, stamp) }
-                catch { await handleError(stamp: stamp) }
+                // The client tells its view of a shell that's out of reach as a change.
+                try? await operation(client, stamp)
             }
         }
 
@@ -507,23 +507,17 @@ import ThrushCore
             client.output = mailbox
             // The producer keeps only the client actor and this attachment's mailbox while waiting.
             reader = Task { [weak self, actor = client.actor] in
-                defer { if self?.lifetime == stamp { self?.reader = nil } }
-                do {
-                    try await actor.readUpdates(into: mailbox) { [weak self] in
-                        guard let self, lifetime == stamp, output === mailbox else { return }
-                        if drawingVisible || !mailbox.carriesBytes { presentOutput(notification: true) } else { holdOutput() }
-                    } deliver: { [weak self] update in
-                        guard let self, lifetime == stamp, output === mailbox else { return false }
-                        // Taking output a hidden view held lets the next output wake it again.
-                        presentOutput(notification: !drawingVisible)
-                        return await apply(update, stamp: stamp)
-                    }
-                } catch {
-                    // A view that showed the client since ended this one's read.
-                    guard let self, !Task.isCancelled, lifetime == stamp, !(error is CancellationError) else { return }
-                    presentOutput()
-                    await handleError(stamp: stamp)
+                // The read ends once the client rests, or another view shows it.
+                try? await actor.readUpdates(into: mailbox) { [weak self] in
+                    guard let self, lifetime == stamp, output === mailbox else { return }
+                    if drawingVisible || !mailbox.carriesBytes { presentOutput(notification: true) } else { holdOutput() }
+                } deliver: { [weak self] update in
+                    guard let self, lifetime == stamp, output === mailbox else { return false }
+                    // Taking output a hidden view held lets the next output wake it again.
+                    presentOutput(notification: !drawingVisible)
+                    return await apply(update, stamp: stamp)
                 }
+                if self?.lifetime == stamp { self?.reader = nil }
             }
         }
 
@@ -551,7 +545,6 @@ import ThrushCore
             if !drawingVisible, let client = view?.client, !client.hasUnseenOutput { client.hasUnseenOutput = true }
         }
 
-        @discardableResult
         private func apply(_ update: TerminalClient.Update, stamp: UInt64) async -> Bool {
             let screen = update.screen
             switch update.change {
@@ -588,12 +581,6 @@ import ThrushCore
                 return false
             }
             return true
-        }
-
-        private func handleError(stamp: UInt64) async {
-            guard lifetime == stamp, attached, let status = await view?.client.actor.statusAfterError() else { return }
-            guard lifetime == stamp, attached else { return }
-            await apply(status, stamp: stamp)
         }
 
         private func finishClose(_ final: Terminal, stamp: UInt64) async {

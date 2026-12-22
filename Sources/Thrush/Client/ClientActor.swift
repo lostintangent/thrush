@@ -27,7 +27,7 @@ package actor ClientActor {
     package typealias Status = ClientState.Status
 
     enum ConnectionError: Error {
-        case unexpectedMessage, concurrentRead, inactiveConnection
+        case concurrentRead, inactiveConnection
     }
 
     /// Connects the client to its shell, over a WebSocket or the app's own PTY, and reports what happens as
@@ -103,15 +103,12 @@ package actor ClientActor {
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     private let observer: TerminalClient.MetadataObserver?
+    /// What the app last heard, or hears once the last report reaches it.
     private var reported = TerminalClient.Metadata()
-    private var reportedStatus = TerminalClient.Status.disconnected
-    /// The status last sent the moment it changed, before ``publishMetadata()`` waits for the app to have it.
-    private var publishedStatus = TerminalClient.Status.disconnected
-    private var metadataRevision: UInt64 = 0
+    private var lastReport: Task<Void, Never>?
     /// The local addresses programs print. Reading the screen for them costs more than a read of a flood's output, so
     /// the client reads it a moment after output arrives, at most ten times a second.
     private var localAddresses = LocalAddresses()
-    private var localAddressURLs: [URL] = []
     private var addressRead: Task<Void, Never>?
 
     init(connection: any Connection, size: Terminal.Size? = nil, palette: Terminal.Palette = .default,
@@ -241,17 +238,9 @@ package actor ClientActor {
         return started
     }
 
-    /// Handles what a connection heard, then lets its writes go out and tells the app what changed. Returns the
-    /// status the event left.
-    @discardableResult
-    func respond(to event: ClientState.Event, bytes: Data? = nil) async -> Status {
+    /// Handles what a connection heard, lets the writes it started go out and tells the app what changed.
+    func respond(to event: ClientState.Event, bytes: Data? = nil) async {
         let writes = handle(event, bytes: bytes)
-        let status = status
-        await settle(writes)
-        return status
-    }
-
-    private func settle(_ writes: [Task<Void, Error>]) async {
         for write in writes { _ = await write.result }
         await publishMetadata()
     }
@@ -336,7 +325,11 @@ package actor ClientActor {
                 emit(.closed)
             case .idle, .connecting, .connected, .closing: break
             }
-            publishStatus(TerminalClient.Status(next, full: full))
+            // Each change of status reaches the app at once, not with the client's next output.
+            var metadata = reported
+            metadata.status = TerminalClient.Status(next, full: full)
+            metadata.program = program
+            report(metadata)
         }
     }
 
@@ -408,20 +401,23 @@ package actor ClientActor {
     /// the client's status, any text the program copied, whether it rang the bell or posted notifications, and which
     /// commands started and ended. Once this returns for a closed client, the app has heard that it closed.
     func publishMetadata() async {
-        guard let observer else { return }
-        let metadata = TerminalClient.Metadata(title: terminal.title, workingDirectory: terminal.workingDirectory,
-                                                progress: terminal.progress, program: program,
-                                                size: hasScreen ? terminal.size : nil,
-                                                localAddresses: localAddressURLs,
-                                                bracketsPaste: terminal.modes.bracketedPaste)
-        let status = TerminalClient.Status(status, full: state.full)
-        let events = unheard
+        report(TerminalClient.Metadata(status: TerminalClient.Status(status, full: state.full), title: terminal.title,
+                                       workingDirectory: terminal.workingDirectory, progress: terminal.progress,
+                                       program: program, size: hasScreen ? terminal.size : nil,
+                                       localAddresses: localAddresses.addresses,
+                                       bracketsPaste: terminal.modes.bracketedPaste), events: unheard)
         unheard = .init()
-        guard metadata != reported || status != reportedStatus || !events.isEmpty else { return }
+        await lastReport?.value
+    }
+
+    /// Reports reach the app in the order they're made.
+    private func report(_ metadata: TerminalClient.Metadata, events: Terminal.Events = .init()) {
+        guard let observer, metadata != reported || !events.isEmpty else { return }
         reported = metadata
-        metadataRevision &+= 1
-        await observer.apply(metadata, status: status, events: events, revision: metadataRevision)
-        reportedStatus = status
+        lastReport = Task { @MainActor [lastReport] in
+            await lastReport?.value
+            observer.apply(metadata, events: events)
+        }
     }
 
     private func readAddressesSoon() {
@@ -436,23 +432,7 @@ package actor ClientActor {
         addressRead = nil
         let listed = localAddresses.addresses
         localAddresses.read(terminal)
-        guard localAddresses.addresses != listed else { return }
-        localAddressURLs = localAddresses.addresses.compactMap { URL(string: $0) }
-        await publishMetadata()
-    }
-
-    /// Each change of status reaches the app at once, not with the client's next output.
-    private func publishStatus(_ status: TerminalClient.Status) {
-        guard let observer, status != publishedStatus else { return }
-        publishedStatus = status
-        metadataRevision &+= 1
-        // The app hears that no program runs as it hears the client closed.
-        var metadata = reported
-        metadata.program = program
-        let revision = metadataRevision
-        Task { @MainActor in
-            observer.apply(metadata, status: status, events: .init(), revision: revision)
-        }
+        if localAddresses.addresses != listed { await publishMetadata() }
     }
 
     /// Keystrokes, terminal replies and resizes reach the connection in the order accepted. Each write checks for itself

@@ -22,7 +22,7 @@ final class WebSocketConnection: ClientActor.Connection {
     /// The one read waiting on a socket. A view that shows the client while another view's read still waits shares
     /// it, so each message reaches the client once and the newest view hears it.
     private var pending: (socket: URLSessionWebSocketTask, read: Task<URLSessionWebSocketTask.Message, Error>)?
-    private var attachment = 0
+    fileprivate var attachment = 0
     /// Set once the client sends exit, so letting go of the socket waits for that write.
     private var exiting = false
 
@@ -76,7 +76,6 @@ final class WebSocketConnection: ClientActor.Connection {
 
     func write(_ write: ClientActor.Write, in client: isolated ClientActor) -> Task<Void, Error>? {
         guard let current = socket else { return nil }
-        let attachment = attachment
         let message: URLSessionWebSocketTask.Message
         switch write {
         case .input(let bytes), .reply(let bytes): message = .data(Data(bytes))
@@ -93,11 +92,7 @@ final class WebSocketConnection: ClientActor.Connection {
             do {
                 try await current.send(message)
             } catch {
-                if let connection = client.webSocket, connection.socket === current {
-                    connection.socket = nil
-                    current.cancel(with: .normalClosure, reason: nil)
-                    client.handle(.dropped(attachment: attachment, code: current.closeCode.rawValue))
-                }
+                client.lost(current)
                 throw error
             }
         }
@@ -105,7 +100,6 @@ final class WebSocketConnection: ClientActor.Connection {
 
     func receive(in client: isolated ClientActor) async throws {
         guard let current = socket else { throw ClientActor.ConnectionError.inactiveConnection }
-        let attachment = attachment
         let read: Task<URLSessionWebSocketTask.Message, Error>
         if let pending, pending.socket === current { read = pending.read } else {
             read = Task { try await current.receive() }
@@ -115,34 +109,21 @@ final class WebSocketConnection: ClientActor.Connection {
         // Another view's read already handed this message to the client.
         guard pending?.read == read else { return }
         pending = nil
-        let message: URLSessionWebSocketTask.Message
-        do {
-            message = try result.get()
-        } catch {
-            guard socket === current else { return }
-            socket = nil
-            current.cancel(with: .normalClosure, reason: nil)
-            await client.respond(to: .dropped(attachment: attachment, code: current.closeCode.rawValue))
-            return
-        }
+        guard case .success(let message) = result else { return client.lost(current) }
         guard socket === current else { return }
-        let status: ClientActor.Status
         switch message {
-        case .data(let bytes): status = await client.respond(to: .binary(attachment: attachment), bytes: bytes)
+        case .data(let bytes): await client.respond(to: .binary(attachment: attachment), bytes: bytes)
         case .string(let json):
-            guard let event = event(for: json, attachment: attachment, in: client) else {
-                return await client.publishMetadata()
+            if let event = event(for: json, in: client) { await client.respond(to: event) } else {
+                await client.publishMetadata()
             }
-            status = await client.respond(to: event)
-        @unknown default: status = await client.respond(to: .malformed(attachment: attachment))
+        @unknown default: await client.respond(to: .malformed(attachment: attachment))
         }
-        // The server broke the protocol, so the client stops rather than repeat the error on another socket.
-        if status == .idle { throw ClientActor.ConnectionError.unexpectedMessage }
     }
 
     /// The event a control makes, or nil for one that only changes what the app hears, or that this client doesn't
     /// know, which a newer server may send.
-    private func event(for json: String, attachment: Int, in client: isolated ClientActor) -> ClientState.Event? {
+    private func event(for json: String, in client: isolated ClientActor) -> ClientState.Event? {
         guard let control = try? JSONDecoder().decode(ServerControl.self, from: Data(json.utf8)) else {
             return .malformed(attachment: attachment)
         }
@@ -171,11 +152,7 @@ final class WebSocketConnection: ClientActor.Connection {
 
     func hide(in client: isolated ClientActor) {
         // The server may have handed the shell to another client without this socket hearing it yet.
-        if let current = socket, current.closeCode.rawValue == 4000 {
-            socket = nil
-            current.cancel(with: .normalClosure, reason: nil)
-            client.handle(.dropped(attachment: attachment, code: 4000))
-        }
+        if let current = socket, current.closeCode.rawValue == 4000 { client.lost(current) }
         client.handle(.hide)
     }
 
@@ -195,4 +172,12 @@ extension ClientActor {
     }
 
     fileprivate var webSocket: WebSocketConnection? { connection as? WebSocketConnection }
+
+    /// Lets go of a socket that closed or failed.
+    fileprivate func lost(_ socket: URLSessionWebSocketTask) {
+        guard let webSocket, webSocket.socket === socket else { return }
+        webSocket.socket = nil
+        socket.cancel(with: .normalClosure, reason: nil)
+        handle(.dropped(attachment: webSocket.attachment, code: socket.closeCode.rawValue))
+    }
 }
