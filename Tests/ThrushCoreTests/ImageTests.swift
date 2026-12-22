@@ -55,16 +55,16 @@ private func held(_ terminal: Terminal) -> [String] {
 private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter { !$0.alternate }.map(\.id) }
 
 @Test func toysProbeHearsThatThrushTakesPNGsForPlaceholdersAndNotRawPixels() {
-    var images = Terminal.Images(), changed = false
+    var images = Terminal.Images()
     func answer(_ payload: String) -> String {
-        String(decoding: images.perform(Array(payload.utf8), alternate: false, changed: &changed), as: UTF8.self)
+        String(decoding: images.perform(Array(payload.utf8), alternate: false), as: UTF8.self)
     }
     let probe = "i=31,a=q,t=d,f=100;iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg=="
     #expect(answer(probe) == e + "_Gi=31;OK" + e + "\\")
     #expect(answer("a=q,i=32,e=T,U=1") == e + "_Gi=32,e=T,U=1;OK" + e + "\\")
     #expect(answer("i=31,s=1,v=1,a=q,t=d,f=24;AAAA").hasPrefix(e + "_Gi=31;EINVAL:"))
     // A query keeps nothing.
-    #expect(images.kept.isEmpty && !changed)
+    #expect(images.kept.isEmpty)
 
     // Toy's whole probe hears both answers and a cell's pixels before DA1 ends it, and nothing prints. A headless
     // terminal doesn't know a cell's pixels, and a new shell keeps them.
@@ -82,10 +82,10 @@ private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter 
 }
 
 @Test func commandsAnswerWhatKeepsThemFromWorkingUnlessTheyHaveNoIdOrAreQuiet() {
-    var images = Terminal.Images(), changed = false
+    var images = Terminal.Images()
     func answer(_ keys: String, _ png: [UInt8] = png(1, 1)) -> String {
         let payload = Array((keys + ";" + base64(png)).utf8)
-        return String(decoding: images.perform(payload, alternate: false, changed: &changed), as: UTF8.self)
+        return String(decoding: images.perform(payload, alternate: false), as: UTF8.self)
     }
     func heard(_ message: String) -> String { e + "_Gi=5;" + message + e + "\\" }
     #expect(answer("a=T,U=1,f=100,i=5,c=1,r=1") == heard("OK"))
@@ -99,8 +99,7 @@ private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter 
     #expect(answer("a=T,U=1,f=100,i=5,c=1,r=1,o=z") == heard("EINVAL:unsupported key"))
     #expect(answer("a=p,i=5") == heard("EINVAL:unsupported action"))
     #expect(answer("a=d,d=A,i=5") == heard("EINVAL:unsupported deletion"))
-    let notBase64 = String(decoding: images.perform(Array("a=T,U=1,f=100,i=5,c=1,r=1;i*==".utf8), alternate: false,
-                                                    changed: &changed), as: UTF8.self)
+    let notBase64 = String(decoding: images.perform(Array("a=T,U=1,f=100,i=5,c=1,r=1;i*==".utf8), alternate: false), as: UTF8.self)
     #expect(notBase64 == heard("EINVAL:not base64"))
     #expect(images.kept.count == 1 && images.image(5, alternate: false)?.png == png(1, 1))
 }
@@ -134,11 +133,11 @@ private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter 
 }
 
 @Test func theOldestImageGoesFirstWhenTheirPixelsWouldPassTheCapAndOneTooLargeGoesNowhere() {
-    var images = Terminal.Images(), changed = false
+    var images = Terminal.Images()
     // Each is 2,048 pixels square, 16 MiB decoded, so four fill the 64 MiB cap.
     func send(_ id: UInt32, _ width: Int = 2048, _ height: Int = 2048, alternate: Bool = false) -> String {
         let payload = Array("a=T,U=1,f=100,i=\(id),c=1,r=1;\(base64(png(width, height)))".utf8)
-        return String(decoding: images.perform(payload, alternate: alternate, changed: &changed), as: UTF8.self)
+        return String(decoding: images.perform(payload, alternate: alternate), as: UTF8.self)
     }
     for id: UInt32 in 1...5 { _ = send(id) }
     #expect(normal(images) == [2, 3, 4, 5])

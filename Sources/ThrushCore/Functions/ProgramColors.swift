@@ -61,24 +61,16 @@ extension Terminal {
             }
         }
 
-        /// Applies one command's requests in order and returns whether any color changed. A query
-        /// reports the color shown at that point.
+        /// Applies one command's requests in order. A query reports the color shown at that point.
         mutating func apply(_ command: ControlFunction.OSC, payload: [UInt8], palette: Palette, cursor: RGB,
-                            reply: inout [UInt8]) -> Bool {
+                            reply: inout [UInt8]) {
             var fields = Fields(payload[...])
-            var changed = false
-            func set(_ slot: ColorSlot, _ color: RGB?) {
-                if self[slot] != color {
-                    self[slot] = color
-                    changed = true
-                }
-            }
             func setOrReport(_ slot: ColorSlot, _ specification: Field) {
                 if specification.elementsEqual("?".utf8) {
                     slot.setting(resolve(slot, palette: palette, cursor: cursor), sixteenBit: true, to: &reply)
                     reply += "\u{1b}\\".utf8
                 } else if let color = RGB(specification: specification) {
-                    set(slot, color)
+                    self[slot] = color
                 }
             }
             switch command {
@@ -93,18 +85,15 @@ extension Terminal {
                 for (slot, specification) in zip(Self.defaultSlots[first...], fields) {
                     setOrReport(slot, specification)
                 }
-            case .restoreIndexedColors where payload.isEmpty:
-                changed = !indexed.isEmpty
-                indexed = []
+            case .restoreIndexedColors where payload.isEmpty: indexed = []
             case .restoreIndexedColors:
-                for field in fields { if let index = Self.index(field) { set(.indexed(index), nil) } }
-            case .restoreForegroundColor: set(.foreground, nil)
-            case .restoreBackgroundColor: set(.background, nil)
-            case .restoreCursorColor: set(.cursor, nil)
+                for field in fields { if let index = Self.index(field) { self[.indexed(index)] = nil } }
+            case .restoreForegroundColor: foreground = nil
+            case .restoreBackgroundColor: background = nil
+            case .restoreCursorColor: self.cursor = nil
             case .setIconAndWindowTitle, .setWindowTitle, .workingDirectory, .pointerShape, .hyperlink, .notification,
                  .pasteboard, .commandMark, .extensionCommand: break
             }
-            return changed
         }
 
         private static let defaultSlots: [ColorSlot] = [.foreground, .background, .cursor]

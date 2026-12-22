@@ -659,10 +659,10 @@ public struct Terminal: Sendable {
             }
         case .commandMark: markCommand(parser.payload.bytes)
         default:
-            if programColors.apply(function, payload: parser.payload.bytes, palette: palette,
-                                   cursor: cursorColor, reply: &reply) {
-                generation &+= 1
-            }
+            let before = programColors
+            programColors.apply(function, payload: parser.payload.bytes, palette: palette, cursor: cursorColor,
+                                reply: &reply)
+            if programColors != before { generation &+= 1 }
         }
     }
 
@@ -674,14 +674,13 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// Reads the parser's payload. The images only say whether one came or went, since lending them `generation` would
-    /// have the write loop this inlines into reach it through its address, a load more for each line.
+    /// Reads the parser's payload, which changes what a view shows when an image comes or goes.
     private mutating func perform(_ function: ControlFunction.APC, reply: inout [UInt8]) {
         switch function {
         case .graphics:
-            var changed = false
-            reply += images.perform(parser.payload.bytes, alternate: screen.isAlternate, changed: &changed)
-            if changed { generation &+= 1 }
+            let before = images.kept
+            reply += images.perform(parser.payload.bytes, alternate: screen.isAlternate)
+            if images.kept != before { generation &+= 1 }
         }
     }
 

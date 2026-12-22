@@ -37,8 +37,6 @@ extension Terminal {
         private(set) var kept: [Image] = []
         /// The command that started an image still arriving, and its PNG so far.
         private(set) var upload: (command: Command, png: [UInt8])?
-        private var pixels = 0
-        private var pngBytes = 0
 
         static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.kept == rhs.kept && lhs.upload?.command == rhs.upload?.command && lhs.upload?.png == rhs.upload?.png
@@ -50,8 +48,8 @@ extension Terminal {
         }
 
         /// Performs a graphics command, its keys and then its base64 after a semicolon, while the alternate buffer
-        /// shows or not. It sets `changed` when an image comes or goes, and returns what the program hears.
-        mutating func perform(_ payload: [UInt8], alternate: Bool, changed: inout Bool) -> [UInt8] {
+        /// shows or not, and returns what the program hears.
+        mutating func perform(_ payload: [UInt8], alternate: Bool) -> [UInt8] {
             let semicolon = payload.firstIndex(of: UInt8(ascii: ";")) ?? payload.endIndex
             let command = Command(payload[..<semicolon])
             let base64 = min(semicolon + 1, payload.endIndex)
@@ -68,7 +66,7 @@ extension Terminal {
                     self.upload = upload
                     return []
                 }
-                return load(upload.png, for: upload.command, alternate: alternate, changed: &changed)
+                return load(upload.png, for: upload.command, alternate: alternate)
             }
             // Any other command ends an upload that hasn't finished.
             upload = nil
@@ -80,12 +78,12 @@ extension Terminal {
                     upload = (command, png)
                     return []
                 }
-                return load(png, for: command, alternate: alternate, changed: &changed)
+                return load(png, for: command, alternate: alternate)
             case UInt8(ascii: "d"):
                 guard command.delete == UInt8(ascii: "i") || command.delete == UInt8(ascii: "I"), command.id != 0 else {
                     return command.answer("EINVAL:unsupported deletion")
                 }
-                changed = remove(command.id, alternate: alternate)
+                remove(command.id, alternate: alternate)
                 return []
             default:
                 return command.answer("EINVAL:unsupported action")
@@ -93,8 +91,7 @@ extension Terminal {
         }
 
         /// Keeps the image a `T` command finished sending, or only checks it for a query.
-        private mutating func load(_ png: [UInt8], for command: Command, alternate: Bool,
-                                   changed: inout Bool) -> [UInt8] {
+        private mutating func load(_ png: [UInt8], for command: Command, alternate: Bool) -> [UInt8] {
             guard let (width, height) = Self.size(ofPNG: png) else { return command.answer("EBADPNG:not a PNG") }
             guard width <= Self.sideLimit, height <= Self.sideLimit, width * height * 4 <= Self.pixelLimit,
                   png.count <= Self.pngLimit else { return command.answer("ENOSPC:too large") }
@@ -103,29 +100,18 @@ extension Terminal {
             let image = Image(id: command.id, alternate: alternate, png: png, width: width, height: height,
                               columns: command.columns, rows: command.rows, version: version)
             remove(command.id, alternate: alternate)
-            while pixels + image.cost > Self.pixelLimit || pngBytes + png.count > Self.pngLimit, let oldest = kept.first {
-                remove(oldest.id, alternate: oldest.alternate)
-            }
             kept.append(image)
-            pixels += image.cost
-            pngBytes += png.count
-            changed = true
+            while kept.reduce(0, { $0 + $1.cost }) > Self.pixelLimit
+                || kept.reduce(0, { $0 + $1.png.count }) > Self.pngLimit { kept.removeFirst() }
             return command.answer("OK")
         }
 
-        @discardableResult
-        private mutating func remove(_ id: UInt32, alternate: Bool) -> Bool {
-            guard let index = kept.firstIndex(where: { $0.id == id && $0.alternate == alternate }) else { return false }
-            let image = kept.remove(at: index)
-            pixels -= image.cost
-            pngBytes -= image.png.count
-            return true
+        private mutating func remove(_ id: UInt32, alternate: Bool) {
+            kept.removeAll { $0.id == id && $0.alternate == alternate }
         }
 
         /// The alternate buffer's images go when a program leaves it, as its cells do.
-        mutating func leaveAlternate() {
-            while let last = kept.last, last.alternate { remove(last.id, alternate: true) }
-        }
+        mutating func leaveAlternate() { kept.removeAll { $0.alternate } }
 
         /// A reader's copy draws only the images, so it lets an upload go rather than share it with the live
         /// terminal, whose next chunk would copy it whole.
