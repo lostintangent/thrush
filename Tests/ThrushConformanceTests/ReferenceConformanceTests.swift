@@ -9,21 +9,6 @@ extension ConformanceCase: CustomTestStringConvertible {
     public var testDescription: String { name }
 }
 
-/// A case where the reference itself is wrong, such as a crash or corrupted history.
-/// Thrush must differ in exactly the recorded ways, so a change on either side shows up.
-struct ReferenceDefect: Decodable {
-    /// Why Thrush's result is the right one.
-    var reason: String
-    var differences: [Difference]
-}
-
-/// A function Thrush doesn't match yet, and the cases that show it.
-struct KnownGap: Decodable {
-    /// Why Thrush differs by choice, written by hand. A gap without one is still to be closed.
-    var reason: String?
-    var cases: [String]
-}
-
 /// The harness's lists, decoded once for every case.
 enum Lists {
     /// What each case Thrush doesn't match yet records as its known issue. A listed case that starts

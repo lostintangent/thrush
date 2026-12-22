@@ -1,182 +1,182 @@
 {
- "DECALN": {
-  "reason": "DECALN fills the screen with E to align a CRT, which no recorded program does, so Thrush ignores it.",
-  "cases": [
-   "DECALN",
-   "DECALN · inside a scroll region",
-   "DECALN · in origin mode with a region",
-   "DECALN · then a request for the margins",
-   "DECALN · over soft wraps",
-   "DECALN · in a style",
-   "DECALN · with an underline"
-  ]
- },
- "DECDC": {
-  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
-  "cases": [
-   "DECDC · no parameter",
-   "DECDC · parameter 0",
-   "DECDC · parameter 1",
-   "DECDC · parameter 3",
-   "DECDC · parameter 99",
-   "DECDC · pending wrap",
-   "DECDC · inside a scroll region",
-   "DECDC · wide left half",
-   "DECDC · wide right half",
-   "DECDC · with a background color",
-   "DECDC · across soft-wrapped rows",
-   "DECDC · on the alternate screen",
-   "DECDC · at a pending wrap on a narrowed alternate screen"
-  ]
- },
- "DECIC": {
-  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
-  "cases": [
-   "DECIC · no parameter",
-   "DECIC · parameter 0",
-   "DECIC · parameter 1",
-   "DECIC · parameter 3",
-   "DECIC · parameter 99",
-   "DECIC · pending wrap",
-   "DECIC · inside a scroll region",
-   "DECIC · wide left half",
-   "DECIC · wide right half",
-   "DECIC · with a background color",
-   "DECIC · across soft-wrapped rows",
-   "DECIC · on the alternate screen",
-   "DECIC · at a pending wrap on a narrowed alternate screen"
-  ]
- },
- "DECRQM ?45": {
-  "reason": "Thrush has no reverse wraparound, which no recorded program turns on, so it reports mode 45 as unrecognized.",
-  "cases": [
-   "DECRQM ?45",
-   "DECRQM ?45 · after DECSET"
-  ]
- },
- "DECRQSS \" p": {
-  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
-  "cases": [
-   "DECRQSS \" p"
-  ]
- },
- "DECRQSS \" q": {
-  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
-  "cases": [
-   "DECRQSS \" q",
-   "DECRQSS \" q · after DECSCA 1"
-  ]
- },
- "DECRQSS r": {
-  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
-  "cases": [
-   "DECRQSS r",
-   "DECRQSS r · with a region",
-   "DECRQSS r · on the alternate screen"
-  ]
- },
- "DECRQSS SP q": {
-  "reason": "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid.",
-  "cases": [
-   "DECRQSS SP q",
-   "DECRQSS SP q · after DECSCUSR 6",
-   "DECRQSS SP q · after DECSET 12"
-  ]
- },
- "DECSED 2": {
-  "reason": "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so selective erase clears every cell.",
-  "cases": [
-   "DECSED 2 · over protected cells"
-  ]
- },
- "DECSEL 2": {
-  "reason": "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so selective erase clears every cell.",
-  "cases": [
-   "DECSEL 2 · over protected cells"
-  ]
- },
- "DECSET 1016": {
-  "reason": "Few programs ask for pixel positions, which need each view's grid size in pixels sent through to the PTY, so Thrush reports cells until it draws images.",
-  "cases": [
-   "DECSET 1016"
-  ]
- },
- "DECSET 45": {
-  "reason": "No recorded program turns on reverse wraparound, so backspace always stops at the left edge.",
-  "cases": [
-   "DECSET 45 · then BS across a wrap",
-   "DECSET 45 · then BS from a pending wrap",
-   "DECSET 45 · then BS across a wrap without wraparound",
-   "DECSET 45 · then BS after an early-wrapped wide character",
-   "DECSET 45 · then BS onto an erased last cell"
-  ]
- },
- "DECSET 9": {
-  "reason": "No recorded program asks for X10 mouse reports, so Thrush reports the pointer only in the modes from 1000 up.",
-  "cases": [
-   "DECSET 9"
-  ]
- },
- "OSC 133 A": {
-  "reason": "A prompt that follows output without a final newline starts its own line in Thrush, so the prompt and its mark don't share the output's row. The reference keeps nothing for OSC 133, and the harness marks the row the cursor is on.",
-  "cases": [
-   "OSC 133 A · after output without a newline",
-   "OSC 133 A · at a pending wrap"
-  ]
- },
- "OSC 8": {
-  "reason": "No recorded program puts spaces around OSC 8's params, so Thrush reads them as sent, and a spaced id names no link.",
-  "cases": [
-   "OSC 8 · with spaced parameters"
-  ]
- },
- "SCS national": {
-  "reason": "No recorded program designates a national character set, and UTF-8 prints every letter those sets replace, so Thrush prints them as ASCII.",
-  "cases": [
-   "SCS national · A",
-   "SCS national · 4",
-   "SCS national · C",
-   "SCS national · 5",
-   "SCS national · R",
-   "SCS national · Q",
-   "SCS national · K",
-   "SCS national · Y",
-   "SCS national · E",
-   "SCS national · 6",
-   "SCS national · Z",
-   "SCS national · H",
-   "SCS national · 7",
-   "SCS national · ="
-  ]
- },
- "SL": {
-  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
-  "cases": [
-   "SL · no parameter",
-   "SL · parameter 0",
-   "SL · parameter 1",
-   "SL · parameter 3",
-   "SL · parameter 99",
-   "SL · pending wrap",
-   "SL · inside a scroll region",
-   "SL · with a background color",
-   "SL · across soft-wrapped rows",
-   "SL · on the alternate screen"
-  ]
- },
- "SR": {
-  "reason": "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC.",
-  "cases": [
-   "SR · no parameter",
-   "SR · parameter 0",
-   "SR · parameter 1",
-   "SR · parameter 3",
-   "SR · parameter 99",
-   "SR · pending wrap",
-   "SR · inside a scroll region",
-   "SR · with a background color",
-   "SR · across soft-wrapped rows",
-   "SR · on the alternate screen"
-  ]
- }
+  "DECALN" : {
+    "cases" : [
+      "DECALN",
+      "DECALN · inside a scroll region",
+      "DECALN · in origin mode with a region",
+      "DECALN · then a request for the margins",
+      "DECALN · over soft wraps",
+      "DECALN · in a style",
+      "DECALN · with an underline"
+    ],
+    "reason" : "DECALN fills the screen with E to align a CRT, which no recorded program does, so Thrush ignores it."
+  },
+  "DECDC" : {
+    "cases" : [
+      "DECDC · no parameter",
+      "DECDC · parameter 0",
+      "DECDC · parameter 1",
+      "DECDC · parameter 3",
+      "DECDC · parameter 99",
+      "DECDC · pending wrap",
+      "DECDC · inside a scroll region",
+      "DECDC · wide left half",
+      "DECDC · wide right half",
+      "DECDC · with a background color",
+      "DECDC · across soft-wrapped rows",
+      "DECDC · on the alternate screen",
+      "DECDC · at a pending wrap on a narrowed alternate screen"
+    ],
+    "reason" : "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC."
+  },
+  "DECIC" : {
+    "cases" : [
+      "DECIC · no parameter",
+      "DECIC · parameter 0",
+      "DECIC · parameter 1",
+      "DECIC · parameter 3",
+      "DECIC · parameter 99",
+      "DECIC · pending wrap",
+      "DECIC · inside a scroll region",
+      "DECIC · wide left half",
+      "DECIC · wide right half",
+      "DECIC · with a background color",
+      "DECIC · across soft-wrapped rows",
+      "DECIC · on the alternate screen",
+      "DECIC · at a pending wrap on a narrowed alternate screen"
+    ],
+    "reason" : "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC."
+  },
+  "DECRQM ?45" : {
+    "cases" : [
+      "DECRQM ?45",
+      "DECRQM ?45 · after DECSET"
+    ],
+    "reason" : "Thrush has no reverse wraparound, which no recorded program turns on, so it reports mode 45 as unrecognized."
+  },
+  "DECRQSS \" p" : {
+    "cases" : [
+      "DECRQSS \" p"
+    ],
+    "reason" : "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid."
+  },
+  "DECRQSS \" q" : {
+    "cases" : [
+      "DECRQSS \" q",
+      "DECRQSS \" q · after DECSCA 1"
+    ],
+    "reason" : "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid."
+  },
+  "DECRQSS SP q" : {
+    "cases" : [
+      "DECRQSS SP q",
+      "DECRQSS SP q · after DECSCUSR 6",
+      "DECRQSS SP q · after DECSET 12"
+    ],
+    "reason" : "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid."
+  },
+  "DECRQSS r" : {
+    "cases" : [
+      "DECRQSS r",
+      "DECRQSS r · with a region",
+      "DECRQSS r · on the alternate screen"
+    ],
+    "reason" : "No recorded program asks for any setting but the pen, so Thrush answers DECRQSS for SGR alone and reports every other request as invalid."
+  },
+  "DECSED 2" : {
+    "cases" : [
+      "DECSED 2 · over protected cells"
+    ],
+    "reason" : "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so selective erase clears every cell."
+  },
+  "DECSEL 2" : {
+    "cases" : [
+      "DECSEL 2 · over protected cells"
+    ],
+    "reason" : "Thrush doesn't protect cells with DECSCA, which no recorded program sends, so selective erase clears every cell."
+  },
+  "DECSET 1016" : {
+    "cases" : [
+      "DECSET 1016"
+    ],
+    "reason" : "Few programs ask for pixel positions, which need each view's grid size in pixels sent through to the PTY, so Thrush reports cells until it draws images."
+  },
+  "DECSET 45" : {
+    "cases" : [
+      "DECSET 45 · then BS across a wrap",
+      "DECSET 45 · then BS from a pending wrap",
+      "DECSET 45 · then BS across a wrap without wraparound",
+      "DECSET 45 · then BS after an early-wrapped wide character",
+      "DECSET 45 · then BS onto an erased last cell"
+    ],
+    "reason" : "No recorded program turns on reverse wraparound, so backspace always stops at the left edge."
+  },
+  "DECSET 9" : {
+    "cases" : [
+      "DECSET 9"
+    ],
+    "reason" : "No recorded program asks for X10 mouse reports, so Thrush reports the pointer only in the modes from 1000 up."
+  },
+  "OSC 133 A" : {
+    "cases" : [
+      "OSC 133 A · after output without a newline",
+      "OSC 133 A · at a pending wrap"
+    ],
+    "reason" : "A prompt that follows output without a final newline starts its own line in Thrush, so the prompt and its mark don't share the output's row. The reference keeps nothing for OSC 133, and the harness marks the row the cursor is on."
+  },
+  "OSC 8" : {
+    "cases" : [
+      "OSC 8 · with spaced parameters"
+    ],
+    "reason" : "No recorded program puts spaces around OSC 8's params, so Thrush reads them as sent, and a spaced id names no link."
+  },
+  "SCS national" : {
+    "cases" : [
+      "SCS national · A",
+      "SCS national · 4",
+      "SCS national · C",
+      "SCS national · 5",
+      "SCS national · R",
+      "SCS national · Q",
+      "SCS national · K",
+      "SCS national · Y",
+      "SCS national · E",
+      "SCS national · 6",
+      "SCS national · Z",
+      "SCS national · H",
+      "SCS national · 7",
+      "SCS national · ="
+    ],
+    "reason" : "No recorded program designates a national character set, and UTF-8 prints every letter those sets replace, so Thrush prints them as ASCII."
+  },
+  "SL" : {
+    "cases" : [
+      "SL · no parameter",
+      "SL · parameter 0",
+      "SL · parameter 1",
+      "SL · parameter 3",
+      "SL · parameter 99",
+      "SL · pending wrap",
+      "SL · inside a scroll region",
+      "SL · with a background color",
+      "SL · across soft-wrapped rows",
+      "SL · on the alternate screen"
+    ],
+    "reason" : "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC."
+  },
+  "SR" : {
+    "cases" : [
+      "SR · no parameter",
+      "SR · parameter 0",
+      "SR · parameter 1",
+      "SR · parameter 3",
+      "SR · parameter 99",
+      "SR · pending wrap",
+      "SR · inside a scroll region",
+      "SR · with a background color",
+      "SR · across soft-wrapped rows",
+      "SR · on the alternate screen"
+    ],
+    "reason" : "No recorded program shifts whole columns, so Thrush ignores SL, SR, DECIC and DECDC."
+  }
 }

@@ -15,7 +15,7 @@ package struct ConformanceCase: Decodable, Sendable {
         case checkpoint(String, includesHistory: Bool)
     }
 
-    struct Colors: Decodable, Sendable {
+    struct Colors: Codable, Sendable {
         var foreground: String
         var background: String
         var ansi: [String]
@@ -27,6 +27,8 @@ package struct ConformanceCase: Decodable, Sendable {
     package var subject: String
     package var size: [Int]
     var palette: Colors?
+    /// The widths the reference measures the case's text with, or nil for its own.
+    var unicode: String?
     var steps: [Step]
     /// The reference's checkpoints, in step order, ending with `end`.
     var expected: [Checkpoint]?
@@ -142,6 +144,31 @@ extension ConformanceCase {
         struct File: Decodable { var cases: [ConformanceCase] }
         let data = try Data(contentsOf: url)
         return try LinePool(decoding: data).decoder.decode(File.self, from: data).cases
+    }
+}
+
+/// A case where the reference itself is wrong, such as a crash or corrupted history.
+/// Thrush must differ in exactly the recorded ways, so a change on either side shows up.
+package struct ReferenceDefect: Codable {
+    /// Why Thrush's result is the right one, written by hand.
+    package var reason: String
+    package var differences: [Difference]
+
+    package init(reason: String, differences: [Difference]) {
+        self.reason = reason
+        self.differences = differences
+    }
+}
+
+/// A function Thrush doesn't match yet, and the cases that show it.
+package struct KnownGap: Codable {
+    /// Why Thrush differs by choice, written by hand. A gap without one is still to be closed.
+    package var reason: String?
+    package var cases: [String]
+
+    package init(reason: String?, cases: [String]) {
+        self.reason = reason
+        self.cases = cases
     }
 }
 
