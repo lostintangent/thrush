@@ -150,6 +150,10 @@ public struct Terminal: Sendable {
     /// Whether the shell waits at a prompt it draws again whole at a new width, so a resize keeps the prompt's rows
     /// for it, and the shell is sure to draw for a new grid however long its prompt takes.
     package var keepsPromptRows: Bool { !commandRunning && prompt?.redraws == true }
+    /// Whether the shell's line editor reads its line, so a command typed now lands after its prompt. The line editor
+    /// turns on bracketed paste as it starts, as zsh and bash 5.1 do at every prompt, or draws a prompt after its mark.
+    /// A mark a hook prints may come before the line editor does, while the terminal would still echo typing above it.
+    package var showsPrompt: Bool { modes.bracketedPaste || prompt != nil && cursorColumn > 0 }
     /// Where the command line starts, which the shell marks with OSC 133 B as its prompt ends. Its row counts the rows
     /// history has dropped too, so it stays with its text. A, C, a resize and RIS forget it, and zsh, whose prompt ends
     /// with B, marks it again each time it draws the prompt.

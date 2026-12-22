@@ -530,12 +530,9 @@ func changes(handle: Int) -> Int {
     return output.count
 }
 
-/// Returns whether the shell's line editor reads its line, so a client can type its command: it turned on bracketed
-/// paste, or drew its prompt past the start of its line after marking it with OSC 133 A.
-@_expose(wasm, "thrush_prompted")
-func prompted(handle: Int) -> Bool {
-    withTerminal(handle) { $0.modes.bracketedPaste || $0.prompt != nil && $0.cursorColumn > 0 }
-}
+/// Returns whether the terminal shows its shell's prompt, where a client types its command.
+@_expose(wasm, "thrush_shows_prompt")
+func showsPrompt(handle: Int) -> Bool { terminals[handle]!.showsPrompt }
 
 /// Returns how many times the terminal's last write rang the bell.
 @_expose(wasm, "thrush_bells")

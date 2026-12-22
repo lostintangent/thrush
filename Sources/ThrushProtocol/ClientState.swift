@@ -44,8 +44,6 @@ package struct ClientState: Sendable {
         case dropped(attachment: Int, code: Int)
         /// The server sent something the protocol doesn't allow.
         case malformed(attachment: Int)
-        /// The wait before another try ended.
-        case retry(attachment: Int)
         /// Input for the program, `count` bytes long. Typed input, a key, text or a paste, waits for a shell while
         /// there's none, and for the client's command while it has one to type. Other input, such as a focus report or
         /// a click, goes only to a connected shell.
@@ -55,8 +53,8 @@ package struct ClientState: Sendable {
         /// The app ends the shell. `canReattach` says whether the shell outlives its socket, so ending it while no
         /// socket is open takes a new one to send exit on.
         case close(canReattach: Bool)
-        /// The terminal marked its first prompt, or the wait for one ended.
-        case prompt(attachment: Int)
+        /// The terminal shows its shell's prompt, which only a client with a command to type there needs to hear.
+        case prompted
         /// The timer `timer` ended, while the app's PTY's program `willDraw` for its grid if it hasn't, as a shell at a
         /// prompt it draws again whole will, which the terminal knows.
         case expire(timer: Int, willDraw: Bool = false)
@@ -92,11 +90,6 @@ package struct ClientState: Sendable {
         case sendExit
         /// Sends the focus and appearance reports the program asked for.
         case report
-        /// Hands back `retry(attachment:)` after `milliseconds`.
-        case wait(milliseconds: Int, attachment: Int)
-        /// Hands back `prompt(attachment:)` once the terminal has a prompt mark, at once if it has one already, or
-        /// after `milliseconds` for a shell that marks none.
-        case awaitPrompt(milliseconds: Int, attachment: Int)
         /// Types the client's command and Return.
         case typeCommand
         /// The client's status changed. `full` says the server turned the last socket away because it has every
@@ -118,8 +111,11 @@ package struct ClientState: Sendable {
     /// Paces the grids an app's PTY hears, whose program hears each straight from the client, as a server paces its
     /// shell's. Over a socket it's nil, since the server paces.
     private var pacer: GridPacer?
-    /// Counts events, to number each rest's timer.
+    /// Counts events and waits, to number each timer.
     private var clock = 0
+    /// The timer that ends the client's wait, to try again or for its shell's first prompt, so an earlier one's end does
+    /// nothing.
+    private var timer = 0
     /// The grid the terminal has, which changes only where the server's output says so.
     private var applied = Terminal.Size(columns: 80, rows: 24)
     /// Whether the server is catching a connected socket up after it fell behind, so the next binary message is a replay.
@@ -144,7 +140,8 @@ package struct ClientState: Sendable {
         clock &+= 1
         switch event {
         case .show(let reclaim):
-            if status == .idle || (status == .displaced && reclaim) { connect(perform) }
+            // A person who comes back to a client that waits to try again doesn't wait out the delay.
+            if status == .idle || status == .waiting || (status == .displaced && reclaim) { connect(perform) }
         case .hide:
             if status != .displaced && status != .closing && status != .closed { park(.idle, perform) }
         case .opened(let a):
@@ -210,15 +207,13 @@ package struct ClientState: Sendable {
                 retryDelay = 250
                 enter(.displaced, perform)
             } else {
-                perform(.wait(milliseconds: retryDelay, attachment: attachment))
+                wait(retryDelay, perform)
                 retryDelay = min(retryDelay * 2, 4_000)
                 // 4001 means the server is full, and the next try finds room once another client lets go.
                 enter(.waiting, full: code == 4001, perform)
             }
         case .malformed(let a):
             if a == attachment { park(.idle, perform) }
-        case .retry(let a):
-            if a == attachment && status == .waiting { connect(perform) }
         case .input(let count, let typed):
             if status == .connected && !(typed && command) { return perform(.send) }
             guard typed, status != .idle, status != .closing, status != .closed,
@@ -230,13 +225,16 @@ package struct ClientState: Sendable {
         case .fit(let size):
             requested = size.clamped
             if status == .connected && !catchingUp { resizeIfNeeded(perform) }
-        case .prompt(let a):
-            guard a == attachment, status == .connected, command else { return }
-            command = false
-            perform(.typeCommand)
-            releaseHeld(perform)
-        case .expire(let timer, let willDraw):
-            if status == .connected { pace(.expire(timer: timer, willDraw: willDraw), perform) }
+        case .prompted:
+            if status == .connected { typeCommand(perform) }
+        case .expire(let ended, let willDraw):
+            switch status {
+            case .waiting where ended == timer: connect(perform)
+            // A shell that shows no prompt gets the command anyway.
+            case .connected where ended == timer: typeCommand(perform)
+            case .connected: pace(.expire(timer: ended, willDraw: willDraw), perform)
+            default: return
+            }
         case .close(let canReattach):
             switch status {
             case .closing, .closed: return
@@ -268,7 +266,23 @@ package struct ClientState: Sendable {
         if !command { releaseHeld(perform) }
         enter(.connected, perform)
         // The command waits for the line editor's prompt, since the shell echoes what arrives before it as a stray line.
-        if command { perform(.awaitPrompt(milliseconds: 2_000, attachment: attachment)) }
+        if command { wait(2_000, perform) }
+    }
+
+    /// Types the client's command, once, then the keys that waited for it.
+    private mutating func typeCommand(_ perform: (Action) -> Void) {
+        guard command else { return }
+        command = false
+        perform(.typeCommand)
+        releaseHeld(perform)
+    }
+
+    /// Starts the client's wait, which ends after `milliseconds` unless something ends it sooner.
+    private mutating func wait(_ milliseconds: Int, _ perform: (Action) -> Void) {
+        // The event that starts it may have started a rest too, whose timer has the event's number.
+        clock &+= 1
+        timer = clock
+        perform(.schedule(timer: timer, milliseconds: milliseconds))
     }
 
     private mutating func resizeIfNeeded(_ perform: (Action) -> Void) {

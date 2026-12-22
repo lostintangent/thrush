@@ -185,10 +185,10 @@ final class WebSocketConnection: ClientActor.Connection {
 extension ClientActor {
     /// Opens a WebSocket client for tests and tools that script the server. A sized client shows itself at once.
     nonisolated package init(size: Terminal.Size?, palette: Terminal.Palette = .default, command: String? = nil,
-                             sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                             sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                              makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) async {
         self.init(connection: WebSocketConnection(makeSocket: makeSocket), size: size, palette: palette,
-                  command: command, sleepForRetry: sleepForRetry)
+                  command: command, sleep: sleep)
         guard let size else { return }
         await handle(.fit(size))
         await show()

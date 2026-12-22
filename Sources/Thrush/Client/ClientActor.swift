@@ -3,8 +3,8 @@ import Synchronization
 import ThrushCore
 import ThrushProtocol
 
-/// Drives a client's ``ClientState``. It owns the terminal, the input that waits for a shell, the retry timer and the
-/// connection to the shell, performs each action the state decides on and tells the view what changed.
+/// Drives a client's ``ClientState``. It owns the terminal, the input that waits for a shell and the connection to the
+/// shell, performs each action the state decides on and tells the view what changed.
 package actor ClientActor {
     /// Changes a client sends to its visible view or headless reader.
     package enum Change: Equatable, Sendable {
@@ -88,13 +88,9 @@ package actor ClientActor {
     private var queue: [ClientState.Event] = []
     private var started: [Task<Void, Error>] = []
     private var lastWrite: Task<Void, Error>?
-    private let sleepForRetry: @Sendable (Duration) async throws -> Void
-    private var retry: Task<Void, Never>?
-    /// What the client types at the first prompt of the shell it starts.
-    private let command: String?
-    /// The attachment whose shell the client waits on to draw its first prompt, and the end of the wait for a shell
-    /// that shows none.
-    private var promptWait: (attachment: Int, timer: Task<Void, Never>)?
+    private let sleep: @Sendable (Duration) async throws -> Void
+    /// What the client types at the first prompt of the shell it starts, until it has.
+    private var command: String?
 
     /// Each view that attaches the client begins a lifetime on the main actor, and only the newest view's show and
     /// hide count. So a view SwiftUI removes as another takes the client, as when a tab moves to another window,
@@ -123,19 +119,14 @@ package actor ClientActor {
 
     init(connection: any Connection, size: Terminal.Size? = nil, palette: Terminal.Palette = .default,
          historyLimit: Int = 1_000, command: String? = nil,
-         sleepForRetry: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
          observer: TerminalClient.MetadataObserver? = nil) {
         self.connection = connection
-        self.sleepForRetry = sleepForRetry
+        self.sleep = sleep
         self.observer = observer
         self.command = command
         state = ClientState(command: command != nil, paces: connection is PTYConnection)
         terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette, historyLimit: historyLimit)
-    }
-
-    deinit {
-        retry?.cancel()
-        promptWait?.timer.cancel()
     }
 
     /// Shows the client. Returns true when its status changes, as when it starts opening.
@@ -324,7 +315,7 @@ package actor ClientActor {
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(connection.write(.reply(reply), in: self)) }
             emit(replay == nil ? .output : .replay)
-            checkForPrompt()
+            if command != nil, terminal.showsPrompt { handle(.prompted) }
             readAddressesSoon()
         case .resizeTerminal(let size):
             terminal.resize(to: size)
@@ -336,31 +327,16 @@ package actor ClientActor {
         case .report:
             // Another attachment may have told the shell otherwise, so a program that asked hears the current appearance.
             if let appearance = terminal.appearance { write(.input(terminal.encode(.appearance(appearance)))) }
-        case .wait(let milliseconds, let attachment):
-            retry = Task { [weak self, sleepForRetry] in
-                do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
-                await self?.handle(.retry(attachment: attachment))
-            }
-        case .awaitPrompt(let milliseconds, let attachment):
-            promptWait?.timer.cancel()
-            let timer = Task { [weak self, sleepForRetry] in
-                do { try await sleepForRetry(.milliseconds(milliseconds)) } catch { return }
-                await self?.endPromptWait(attachment: attachment)
-            }
-            promptWait = (attachment, timer)
-            checkForPrompt()
         case .schedule(let timer, let milliseconds):
-            Task { [weak self] in
-                do { try await Task.sleep(for: .milliseconds(milliseconds)) } catch { return }
+            Task { [weak self, sleep] in
+                do { try await sleep(.milliseconds(milliseconds)) } catch { return }
                 await self?.expire(timer: timer)
             }
         case .typeCommand:
-            if let command { write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter)))) }
+            guard let command else { return }
+            write(.input(terminal.encode(.text(command)) + terminal.encode(.key(.enter))))
+            self.command = nil
         case .status(let next, let full):
-            if next != .waiting {
-                retry?.cancel()
-                retry = nil
-            }
             switch next {
             case .resuming: emit(.ready(resumed: true))
             case .waiting: emit(.reconnecting)
@@ -372,22 +348,6 @@ package actor ClientActor {
             }
             publishStatus(TerminalClient.Status(next, full: full))
         }
-    }
-
-    /// Tells the state once the shell's line editor reads its line, while it waits for one. The line editor turns on
-    /// bracketed paste as it starts, as zsh and bash 5.1 do at every prompt, or draws a prompt after its mark. A mark
-    /// a hook prints may come before the line editor does, while the terminal would still echo typing above the prompt.
-    private func checkForPrompt() {
-        guard let attachment = promptWait?.attachment,
-              terminal.modes.bracketedPaste || terminal.prompt != nil && terminal.cursorColumn > 0 else { return }
-        endPromptWait(attachment: attachment)
-    }
-
-    private func endPromptWait(attachment: Int) {
-        guard let wait = promptWait, wait.attachment == attachment else { return }
-        wait.timer.cancel()
-        promptWait = nil
-        handle(.prompt(attachment: attachment))
     }
 
     /// Tells the state its timer ended, and whether the shell is sure to draw for the grid it took, as one at a prompt

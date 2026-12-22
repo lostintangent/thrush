@@ -144,7 +144,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { sockets.invalidateAndCancel() }
     // The wait for a shell that shows neither outlasts the test, so only the shell's output types the command.
     let client = ClientActor(connection: WebSocketConnection { _ in sockets.webSocketTask(with: url) },
-                             command: "make test", sleepForRetry: { _ in try await Task.sleep(for: hang * 2) })
+                             command: "make test", sleep: { _ in try await Task.sleep(for: hang * 2) })
     let wire = Mutex<[String]>([])
     await client.trace(applied: { bytes in wire.withLock { $0.append(String(decoding: bytes, as: UTF8.self)) } },
                        inputWrites: { bytes in wire.withLock { $0.append("typed " + String(decoding: bytes, as: UTF8.self)) } })

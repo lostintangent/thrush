@@ -28,12 +28,11 @@ func disposeClient(handle: UnsafeMutablePointer<ClientState>) { handle.deinitial
 /// | 6 exit | attachment | | |
 /// | 7 dropped | attachment | close code | |
 /// | 8 malformed | attachment | | |
-/// | 9 retry | attachment | | |
-/// | 10 input | byte count | typed | |
-/// | 11 fit | columns | rows | |
-/// | 12 close | can reattach | | |
-/// | 13 prompt | attachment | | |
-/// | 14 expire | timer | terminal | |
+/// | 9 input | byte count | typed | |
+/// | 10 fit | columns | rows | |
+/// | 11 close | can reattach | | |
+/// | 12 prompted | | | |
+/// | 13 expire | timer | terminal | |
 @_expose(wasm, "client_handle")
 func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: Int, z: Int) {
     let event: ClientState.Event = switch event {
@@ -46,11 +45,10 @@ func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: In
     case 6: .exit(attachment: x)
     case 7: .dropped(attachment: x, code: y)
     case 8: .malformed(attachment: x)
-    case 9: .retry(attachment: x)
-    case 10: .input(count: x, typed: y != 0)
-    case 11: .fit(.clamped(columns: x, rows: y))
-    case 12: .close(canReattach: x != 0)
-    case 13: .prompt(attachment: x)
+    case 9: .input(count: x, typed: y != 0)
+    case 10: .fit(.clamped(columns: x, rows: y))
+    case 11: .close(canReattach: x != 0)
+    case 12: .prompted
     default: .expire(timer: x, willDraw: keepsPromptRows(handle: y))
     }
     client.pointee.handle(event) { action in
@@ -70,11 +68,9 @@ func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: In
         case .sendResize(let size): perform(11, size.columns, size.rows)
         case .sendExit: perform(12)
         case .report: perform(13)
-        case .wait(let milliseconds, let attachment): perform(14, milliseconds, attachment)
+        case .typeCommand: perform(14)
         case .status(let status, let full): perform(15, status.rawValue, full ? 1 : 0)
-        case .awaitPrompt(let milliseconds, let attachment): perform(16, milliseconds, attachment)
-        case .typeCommand: perform(17)
-        case .schedule(let timer, let milliseconds): perform(18, timer, milliseconds)
+        case .schedule(let timer, let milliseconds): perform(16, timer, milliseconds)
         }
     }
 }

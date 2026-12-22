@@ -1,7 +1,7 @@
 // The browser's terminal client. A TerminalClient runs a terminal for a program, which reaches it on a protocol server,
 // with a WebSocket for each attachment as docs/protocol.md describes, or through a PTY the app opens. The protocol's
 // ClientState decides what happens, the same state a native client drives, in the view's module. The driver here
-// hands it each event and performs the actions it returns with the socket or PTY, a timer and the terminal.
+// hands it each event and performs the actions it returns with the socket or PTY, timers and the terminal.
 
 import { control, EventQueue, type PTY } from "./protocol.ts";
 import {
@@ -196,11 +196,10 @@ const enum Event {
     exit,
     dropped,
     malformed,
-    retry,
     input,
     fit,
     close,
-    prompt,
+    prompted,
     expire,
 }
 
@@ -239,9 +238,8 @@ export class Driver {
     #attachment = 0;
     /** The terminal's end of the PTY, which the program writes to. */
     #program: { columns: number; rows: number } | undefined;
-    #retry: { attachment: number; timer: ReturnType<typeof setTimeout> } | undefined;
-    /** The attachment whose shell the client waits on to draw its first prompt, or 0 while it waits on none. */
-    #promptWait = 0;
+    /** What the client types at the first prompt of the shell it starts, until it has. */
+    #command: string | undefined;
     /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
     #heard: [string, string, number] = ["", "", 0];
 
@@ -268,6 +266,7 @@ export class Driver {
         if (historyLimit !== undefined) checkHistoryLimit(historyLimit);
         this.#historyLimit = pty ? historyLimit : undefined;
         this.#options = options;
+        this.#command = options.command;
         this.#handles = { state: core.client_new(options.command === undefined ? 0 : 1, pty ? 1 : 0), terminal: -1 };
         clients.register(this, this.#handles);
     }
@@ -365,7 +364,6 @@ export class Driver {
             case 9: // write, a replay at x columns by y rows unless x is zero
                 if (x) this.#reset(x, y, false);
                 this.#send(this.#write(bytes!, x > 0));
-                this.#checkForPrompt();
                 break;
             case 10: // resizeTerminal
                 if (this.#handles.terminal < 0) break;
@@ -383,43 +381,23 @@ export class Driver {
             case 13: // report
                 if (this.#handles.terminal >= 0) this.#send(answer(core.thrush_report(this.#handles.terminal)));
                 break;
-            case 14: // wait
-                this.#wait(x, y);
-                break;
-            case 15: // status
-                this.#enter(x, y === 1);
-                break;
-            case 16: // awaitPrompt, for x milliseconds on attachment y
-                this.#promptWait = y;
-                setTimeout(() => this.#prompted(y), x);
-                this.#checkForPrompt();
-                break;
-            case 17: {
+            case 14: {
                 // typeCommand, encoded as typing it and pressing Return are under the program's modes
                 const terminal = this.#handles.terminal;
                 if (terminal < 0) break;
-                const command = encoder.encode(this.#options.command);
+                const command = encoder.encode(this.#command);
+                this.#command = undefined;
                 input(core, command);
                 this.#send(answer(core.thrush_text(terminal, command.length, 0)));
                 this.#send(answer(core.thrush_key(terminal, 9, 0)));
                 break;
             }
-            case 18: // schedule, timer x after y milliseconds
+            case 15: // status
+                this.#enter(x, y === 1);
+                break;
+            case 16: // schedule, timer x after y milliseconds
                 setTimeout(() => this.#handle(Event.expire, x, this.#handles.terminal), y);
         }
-    }
-
-    /** Ends the wait for the first prompt once the shell has drawn it. */
-    #checkForPrompt() {
-        const terminal = this.#handles.terminal;
-        if (this.#promptWait && terminal >= 0 && core.thrush_prompted(terminal)) this.#prompted(this.#promptWait);
-    }
-
-    /** Ends the wait for attachment's first prompt, as its shell draws it or for one that shows none. */
-    #prompted(attachment: number) {
-        if (this.#promptWait !== attachment) return;
-        this.#promptWait = 0;
-        this.#handle(Event.prompt, attachment);
     }
 
     /**
@@ -465,6 +443,7 @@ export class Driver {
         }
         const copied = core.thrush_copied(terminal);
         if (copied) copy(outputText(core, copied));
+        if (this.#command !== undefined && core.thrush_shows_prompt(terminal)) this.#handle(Event.prompted);
         return replies;
     }
 
@@ -594,23 +573,15 @@ export class Driver {
         });
     }
 
-    /** Tries again after `milliseconds`, or at once when the page comes back into view, since a hidden page's timers slow. */
-    #wait(milliseconds: number, attachment: number) {
-        this.#retry = { attachment, timer: setTimeout(() => this.#handle(Event.retry, attachment), milliseconds) };
-        document.addEventListener("visibilitychange", this.#visible);
-    }
-
+    /** Tries again at once as the page comes back into view, since a hidden page's timers slow. */
     readonly #visible = () => {
-        if (document.visibilityState === "visible" && this.#retry) this.#handle(Event.retry, this.#retry.attachment);
+        if (document.visibilityState === "visible") this.#handle(Event.show);
     };
 
     /** Enters a status, `full` when the server turned the last socket away because it has every shell it allows. */
     #enter(next: Status, full: boolean) {
-        if (next !== Status.waiting && this.#retry) {
-            clearTimeout(this.#retry.timer);
-            this.#retry = undefined;
-            document.removeEventListener("visibilitychange", this.#visible);
-        }
+        if (next === Status.waiting) document.addEventListener("visibilitychange", this.#visible);
+        else document.removeEventListener("visibilitychange", this.#visible);
         // A closed client holds no socket, not even one that closed while it waited to try again.
         if (next === Status.closed) this.#disconnect();
         this.#phase = next;

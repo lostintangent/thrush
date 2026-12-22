@@ -55,7 +55,7 @@ struct Reconnect {
         }
 
         func open() async -> ClientActor {
-            await ClientActor(size: size, sleepForRetry: { await clock.sleep(for: $0) }, makeSocket: makeSocket)
+            await ClientActor(size: size, sleep: { await clock.sleep(for: $0) }, makeSocket: makeSocket)
         }
         var client = await open()
         try await expect(.ready(resumed: false), from: client)
