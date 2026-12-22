@@ -56,9 +56,7 @@ private func currentLine(_ viewport: Viewport) -> String? {
 /// A terminal 20 × 4 whose rows read "error a", "x", "error b", "x", "error c", "x", "x", "x", "error d", "$", so six
 /// rows are in history.
 private func fourErrors() -> Terminal {
-    let terminal = Terminal(columns: 20, rows: 4,
-                            "error a\r\nx\r\nerror b\r\nx\r\nerror c\r\nx\r\nx\r\nx\r\nerror d\r\n$")
-    return terminal
+    Terminal(columns: 20, rows: 4, "error a\r\nx\r\nerror b\r\nx\r\nerror c\r\nx\r\nx\r\nx\r\nerror d\r\n$")
 }
 
 @Test func nextGoesOlderFromTheBottomOfTheCanvasAndBothWrap() {

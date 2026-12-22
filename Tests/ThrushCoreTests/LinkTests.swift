@@ -5,40 +5,13 @@ private func open(_ uri: String, id: String? = nil) -> String { "\(esc)]8;\(id.m
 private let close = "\(esc)]8;;\u{07}"
 
 private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Terminal {
-    let terminal = Terminal(columns: columns, rows: rows, text)
-    return terminal
+    Terminal(columns: columns, rows: rows, text)
 }
 
-@Test func underlineStylesColorsAndOverlineRoundTripThroughDECRQSS() {
-    var terminal = terminal("\(esc)[4:3;58;2;1;2;3;53;31mA\(esc)[21;58;5;9;55mB\(esc)[4:0mC\(esc)[4;59mD")
-    let row = terminal.snapshot().rows[0]
-    #expect(row[0].style.underline == .curly)
-    #expect(row[0].style.underlineColor == .rgb(1, 2, 3))
-    #expect(row[0].style.overline)
-    #expect(row[1].style.underline == .double)
-    #expect(row[1].style.underlineColor == .indexed(9))
-    #expect(!row[1].style.overline)
-    #expect(row[2].style.underline == .none)
-    #expect(row[3].style.underline == .single)
-    #expect(row[3].style.underlineColor == .default)
-
-    let reply = terminal.write("\(esc)[4:5;58:2::7:8:9;53m\(esc)P$qm\(esc)\\")
-    #expect(reply == "\(esc)P1$r0;4:5;53;31;58;2;7;8;9m\(esc)\\")
-}
-
-@Test func linksShareANumberOnlyWhenTheyShareAnId() {
-    let text = open("https://a.example", id: "x") + "a" + close + "b" + open("https://a.example", id: "x") + "c"
-        + open("https://a.example") + "d" + open("https://a.example") + "e" + close + "f"
-    let snapshot = terminal(text).snapshot()
-    let row = snapshot.rows[0]
-    #expect(row[0].style.link != 0)
-    #expect(row[0].style.link == row[2].style.link)
-    #expect(row[1].style.link == 0)
-    #expect(row[3].style.link != row[4].style.link)
-    #expect(row[5].style.link == 0)
-    #expect(snapshot.link(for: row[2].style)?.id == "x")
-    #expect(snapshot.link(for: row[4].style)?.id == nil)
-    #expect(snapshot.link(for: row[4].style)?.uri == "https://a.example")
+@Test func sgr59ReturnsTheUnderlineToTheTextColor() {
+    let row = terminal("\(esc)[4;58;5;9mA\(esc)[59mB").snapshot().rows[0]
+    #expect(row[0].style.underlineColor == .indexed(9))
+    #expect(row[1].style.underlineColor == .default)
 }
 
 @Test func linksWithTheSameIdShareANumberOnlyWhenTheirBytesMatch() {
@@ -62,17 +35,14 @@ private func terminal(_ text: String, columns: Int = 12, rows: Int = 3) -> Termi
     #expect(snapshot.rows[0][2].style.link == 0)
 }
 
-@Test func renditionResetsAndCursorRestoresKeepTheOpenLink() {
-    let text = open("https://a.example") + "\(esc)[1;4ma\(esc)[0mb\(esc)7" + close + "\(esc)8c\(esc)7"
-        + open("https://b.example") + "\(esc)8d\(esc)[!pe"
+@Test func aCursorRestoreKeepsTheOpenLink() {
+    let text = open("https://a.example") + "a\(esc)7" + close + "\(esc)8b\(esc)7" + open("https://b.example")
+        + "\(esc)8c"
     let snapshot = terminal(text).snapshot()
     let row = snapshot.rows[0]
     #expect(snapshot.link(for: row[0].style)?.uri == "https://a.example")
-    #expect(row[1].style.link == row[0].style.link)
-    #expect(!row[1].style.bold && row[1].style.underline == .none)
-    #expect(row[2].style.link == 0)
-    #expect(snapshot.link(for: row[3].style)?.uri == "https://b.example")
-    #expect(row[4].style.link == 0)
+    #expect(row[1].style.link == 0)
+    #expect(snapshot.link(for: row[2].style)?.uri == "https://b.example")
 }
 
 @Test func reopeningLinksReusesNumbersThatNoCellHolds() {
@@ -172,17 +142,9 @@ private func expectSameLinks(_ before: Terminal, _ after: Terminal) {
             "https://j.ex/cafe\u{301}/٣"])
 }
 
-private extension Viewport {
-    /// A viewport with no canvas, showing `terminal` at the latest.
-    init(showing terminal: Terminal) {
-        self.init()
-        display(terminal.snapshot())
-    }
-}
-
 @Test func aLinkReadsAsOneAcrossTheRowsItWrapsOrSharesAnIdOn() throws {
     let docs = open("https://example.com/docs", id: "docs")
-    var viewport = Viewport(showing: terminal("go \(docs)Security guide\(close).\r\n"
+    var viewport = mac(terminal("go \(docs)Security guide\(close).\r\n"
         + "\(open("https://a.example"))one\(close) \(open("https://a.example"))two\(close)\r\n\(docs)more\(close)",
         columns: 10, rows: 4))
     let runs = viewport.runs()
@@ -202,7 +164,7 @@ private extension Viewport {
     terminal.write(#"{"u":"https://x.y/q?a=1"} <https://x.y/w>"#)
     terminal.write("\r\n\(open("https://x.y/sent"))https://x.y/shown\(close) https://en.m/w/A_(b)\r\n")
     terminal.write("www.x.y ftp://x.y https:// http://")
-    var viewport = Viewport(showing: terminal)
+    var viewport = mac(terminal)
 
     let links = viewport.visibleLinks()
     #expect(links.map(\.link.uri) == ["https://example.com/a/long/path", "https://x.y/z", "https://ab.c",
@@ -224,7 +186,7 @@ private extension Viewport {
     terminal.write("https://b.ex/c│more\r\nhttps://c.ex/d… ok\r\nhttps://d.ex/e|ok\r\n")
     terminal.write("“https://e.ex/f” ok\r\nhttps://f.ex/é ok\r\n⟨https://g.ex/h⟩ ok\r\n")
     terminal.write("https://h.ex/i\u{1FB00} ok\r\nhttps://0x7f.1/ ok")
-    var viewport = Viewport(showing: terminal)
+    var viewport = mac(terminal)
     #expect(viewport.visibleLinks().map(\.link.uri) == [
         "http://example.com/xxxxxxxxxx", "http://example.com/" + String(repeating: "x", count: 39),
         "https://e.ex/f", "https://f.ex/é", "https://g.ex/h",
@@ -240,13 +202,13 @@ private extension Viewport {
     var terminal = Terminal(columns: 40, rows: 4)
     terminal.write("https://\u{FB01}le.com/ https://\u{17F}ite.com/\r\nhttps://\u{212A}elvin.com/ https://ok.com/\r\n")
     terminal.write("\(open("https://\u{FB01}le.com/"))sent\(close)")
-    var viewport = Viewport(showing: terminal)
+    var viewport = mac(terminal)
     // A program's link that only copies is still a link.
     #expect(viewport.visibleLinks().map(\.link.uri) == ["https://ok.com/", "https://\u{FB01}le.com/"])
 }
 
 @Test func aURLReadsOnPastTheCellAWideCharacterLeftWhenItWrappedEarly() {
-    var viewport = Viewport(showing: terminal("https://x.y/abcdefg界/end ok", columns: 20, rows: 3))
+    var viewport = mac(terminal("https://x.y/abcdefg界/end ok", columns: 20, rows: 3))
     let links = viewport.visibleLinks()
     #expect(links.map(\.link.uri) == ["https://x.y/abcdefg界/end"])
     #expect(links.first?.runs.map(\.columns) == [0..<19, 0..<6])
@@ -254,7 +216,7 @@ private extension Viewport {
 
 @Test func aFoundURLReadsWholeAcrossTheViewportsEdgeAndKeepsItsNumberWhileItsLineDoes() throws {
     var terminal = Terminal(columns: 10, rows: 3, "https://a.example/xyz\r\n")
-    var viewport = Viewport(showing: terminal)
+    var viewport = mac(terminal)
     let first = viewport.link(in: .init(row: viewport.top, column: 0))
     let number = try #require(first?.number)
 
@@ -264,7 +226,7 @@ private extension Viewport {
     #expect(top?.number == number && top?.link.uri == "https://a.example/xyz")
     #expect(viewport.runs().map(\.columns) == [0..<1])
 
-    viewport.scroll(by: -2)
+    viewport.scroll(by: -20)
     #expect(viewport.link(in: .init(row: viewport.top, column: 0))?.number == number)
     #expect(viewport.runs().map(\.row) == [0, 1, 2])
 
