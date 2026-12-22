@@ -615,6 +615,7 @@ add('CSI', 'split across writes', canvas + positions.middle, `${CSI}3`, ';4', 'H
 add('OSC 2', 'split across writes', canvas + positions.middle, `${OSC}2;ti`, `tle${ESC}`, '\\', { checkpoint: 'subject' }, '*');
 add('OSC 777', 'long, with ST split across writes', canvas + positions.middle, `${OSC}777;`, 'x'.repeat(16_384), ESC, '\\',
   { checkpoint: 'subject' }, 'after');
+add('SOS', 'split across writes', canvas + positions.middle, `${ESC}Xstr`, `ing${ESC}`, '\\', { checkpoint: 'subject' }, '*');
 
 // Operating system commands and other strings.
 const strings = {
@@ -703,6 +704,8 @@ const links = {
 for (const [variant, sequence] of Object.entries(links)) probe('OSC 8', variant, positions.middle, sequence, '*x');
 // A replay saves the cursor with the open link, so a client resumed before the link closes saves one too.
 probe('OSC 8', 'then DECSC, then closed and DECRC', positions.middle, `${ESC}7${link()}ab`, `${unlink}${ESC}8*`);
+// A link closed before a DECRC that restores a character set stays closed.
+probe('DECRC', 'with a character set, after a link', positions.middle, `${ESC}(0${ESC}7${ESC}(B${CSI}8;1H${link()}ab${unlink}${ESC}8`);
 probe('DECRC', 'after an underline style and color', positions.middle, `${CSI}4m${ESC}7${CSI}4:3;58;5;3m${ESC}8`, '*x');
 probe('DECALN', 'with an underline', positions.middle, `${CSI}4:3;58;5;3;53m${ESC}#8`);
 
@@ -740,6 +743,9 @@ addSized([10, 5], 'resize', 'narrower between wrapped lines, with history',
 addSized([10, 4], 'resize', 'narrower at the history limit, then DECRC',
   `${'h\r\n'.repeat(1000)}abcdefghijklmnopqrst\r\nsaved\r\nlast${CSI}3;1H${ESC}7${CSI}4;5H`,
   { resize: [5, 4] }, { checkpoint: 'resize 1' }, `${ESC}8*`);
+// Widening drops the rows of a line that its erased cells leave empty.
+addSized([10, 5], 'resize', 'wider over erased rows of a wrapped line',
+  `${'a'.repeat(25)}${CSI}2;1H${CSI}10X${CSI}3;1H${CSI}10X${CSI}4;1Hb`, { resize: [15, 5] }, { checkpoint: 'resize 1' }, '*');
 addSized([1, 2], 'resize', 'from one column', 'ABC', { checkpoint: 'subject' }, { resize: [6, 3] }, { checkpoint: 'resize 1' }, '*');
 // Narrowing that leaves the cursor on a wide character's right half, before a combining mark for it.
 // Without the canvas no line below the cursor reflows, so the cursor stays on its own line.
