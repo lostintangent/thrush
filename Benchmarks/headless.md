@@ -1,35 +1,35 @@
 # Headless recording measurements
 
-Thrush sustained **1,796.10 MiB/s** at 80 × 24 and resized a grid with 1,000 history rows in **0.204 ms at p95** in the slowest full-history case. The benchmark exercises the emulator directly, from incoming bytes to updated cells and generated replies.
+Thrush sustained **1,762.12 MiB/s** at 80 × 24 and resized a grid with 1,000 history rows in **0.215 ms at p95** in the slowest full-history case. The benchmark exercises the emulator directly, from incoming bytes to updated cells and generated replies.
 
 ## Recorded Mac measurements
 
-The runner made five consecutive Release runs on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.4. The Mac was on AC power with low-power mode off. Thermal state stayed nominal. None of the five runs reported contention on the Mac, with one-minute load averages from 6.78 to 7.67. The timings measure elapsed time in the emulator at the listed grid sizes.
+The runner made five consecutive Release runs on a 10-core Apple M1 Max with macOS 27.2.1 and Swift 6.4.4. The Mac was on AC power with low-power mode off. Thermal state stayed nominal. None of the five runs reported contention on the Mac, with one-minute load averages from 7.83 to 8.59. The timings measure elapsed time in the emulator at the listed grid sizes.
 
-Run 5 had the median 80 × 24 ASCII throughput. The workload tables use that complete run. Across the five runs, throughput ranged from 1,756.42 to 1,828.60 MiB/s, a spread of 72.18 MiB/s (4.02% of the median).
+Run 3 had the median 80 × 24 ASCII throughput. The workload tables use that complete run. Across the five runs, throughput ranged from 1,517.44 to 1,790.34 MiB/s, a spread of 272.90 MiB/s (15.49% of the median). Run 2 was slow only in its first two grids, and the other four fell within 46.00 MiB/s of one another.
 
 | Run | 80 × 24 ASCII (MiB/s) | One-minute load |
 | --- | ---: | ---: |
-| 1 | 1,820.30 | 7.67 |
-| 2 | 1,781.56 | 7.30 |
-| 3 | 1,756.42 | 7.03 |
-| 4 | 1,828.60 | 7.20 |
-| 5 | 1,796.10 | 6.78 |
+| 1 | 1,769.43 | 8.59 |
+| 2 | 1,517.44 | 8.55 |
+| 3 | 1,762.12 | 8.02 |
+| 4 | 1,790.34 | 7.83 |
+| 5 | 1,744.34 | 7.84 |
 
 The sustained-output test feeds 1,048,640 bytes of printable ASCII and line endings in 4 KiB chunks. The runner times this test first, so it writes the bytes 100 times to a terminal it doesn't time while the processor raises its clock from the launch. Then, after one warmup for each grid, it measures five passes. Each pass verifies the final rows, wrapping, cursor report and 1,000-row history. All three grids cleared the 100 MiB/s target.
 
 | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) |
 | --- | ---: | ---: | ---: |
-| 80 × 24 | 1,796.10 | 1.958 | 4.500 |
-| 40 × 32 | 1,103.33 | 3.333 | 3.750 |
-| 80 × 14 | 1,819.92 | 1.958 | 4.541 |
+| 80 × 24 | 1,762.12 | 2.000 | 4.583 |
+| 40 × 32 | 1,177.98 | 3.125 | 3.458 |
+| 80 × 14 | 1,776.81 | 2.000 | 4.542 |
 
-Each of those passes starts a new terminal, which fills its history as the output scrolls. A long build writes over a full history instead, so the runner also feeds the same bytes to a 240 × 60 terminal that keeps its history through every pass. The warmup fills it, and each measured pass writes over a full one. With the 10,000 rows an app can keep, it sustained 7% less than with 1,000 rows, still far above the target.
+Each of those passes starts a new terminal, which fills its history as the output scrolls. A long build writes over a full history instead, so the runner also feeds the same bytes to a 240 × 60 terminal that keeps its history through every pass. The warmup fills it, and each measured pass writes over a full one. With the 10,000 rows an app can keep, it sustained 4% less than with 1,000 rows, still far above the target.
 
 | History | Grid | Receive (MiB/s) | Chunk p95 (µs) |
 | --- | --- | ---: | ---: |
-| 1,000 rows | 240 × 60 | 2,088 | 1.958 |
-| 10,000 rows | 240 × 60 | 1,941 | 2.167 |
+| 1,000 rows | 240 × 60 | 2,013 | 2.125 |
+| 10,000 rows | 240 × 60 | 1,925 | 2.209 |
 
 The extra time is the processor's cache, not more work. Each line that scrolls into a full history takes the oldest row and blanks every column of it, 4 bytes a cell, so a pass touches every row in history. 10,000 rows of 240 columns hold 9.2 MiB of cells, within the 12 MiB cache the M1 Max's four performance cores share, and 1,000 rows hold 0.9 MiB. Measured the same way at 60 rows, the cost grows as 10,000 rows near that cache's size, and once they outgrow it at 320 columns, each line misses the cache when it takes the oldest row.
 
@@ -48,20 +48,20 @@ A view holds a copy of the terminal it draws while output streams, so the runner
 
 | History | Grid | Receive (MiB/s) | Chunk p95 (µs) |
 | --- | --- | ---: | ---: |
-| 1,000 rows, copy held | 80 × 24 | 616.8 | 8.250 |
-| 10,000 rows, copy held | 80 × 24 | 599.6 | 9.250 |
+| 1,000 rows, copy held | 80 × 24 | 578.9 | 8.916 |
+| 10,000 rows, copy held | 80 × 24 | 558.3 | 10.416 |
 
 Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 20 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
 
 | Active screen | Grid change | Resize p95 (ms) |
 | --- | --- | ---: |
-| Normal | 80 × 24 → 40 × 32 | 0.179 |
-| Normal | 40 × 32 → 80 × 14 | 0.159 |
-| Normal | 80 × 14 → 80 × 24 | 0.025 |
-| Alternate | 80 × 24 → 40 × 32 | 0.197 |
-| Alternate | 40 × 32 → 80 × 14 | 0.191 |
-| Normal, at zsh’s prompt | 80 × 24 → 40 × 32 | 0.204 |
-| Normal, at zsh’s prompt | 40 × 32 → 80 × 14 | 0.198 |
+| Normal | 80 × 24 → 40 × 32 | 0.200 |
+| Normal | 40 × 32 → 80 × 14 | 0.165 |
+| Normal | 80 × 14 → 80 × 24 | 0.027 |
+| Alternate | 80 × 24 → 40 × 32 | 0.201 |
+| Alternate | 40 × 32 → 80 × 14 | 0.164 |
+| Normal, at zsh’s prompt | 80 × 24 → 40 × 32 | 0.215 |
+| Normal, at zsh’s prompt | 40 × 32 → 80 × 14 | 0.209 |
 
 The last two rows resize at a two-line zsh prompt marked `redraw=1` under 1,100 lines of build output, where the resize keeps the prompt’s rows for zsh to draw again. After each resize the runner plays zsh’s redraw, untimed, and checks that the prompt shows once below the output.
 
@@ -81,12 +81,12 @@ Each recording first passes an independent reference check for cells, attributes
 
 | Recording | Output bytes per pass | Checkpoints | Receive (MiB/s) |
 | --- | ---: | ---: | ---: |
-| Shell workflow (`shell-workflow`) | 426 | 7 | 190.81 |
-| Vim detach and resume (`vim-resume`) | 10,810 | 10 | 640.47 |
-| Codex session (`codex-session`) | 18,382 | 11 | 281.05 |
-| Compiler output (`shell-log`) | 104,167 | 14 | 202.22 |
-| Swift source in Vim (`vim-swift-dark`) | 10,940 | 9 | 354.15 |
-| Swift source in Vim (`vim-swift-light`) | 10,455 | 9 | 349.33 |
+| Shell workflow (`shell-workflow`) | 426 | 7 | 187.87 |
+| Vim detach and resume (`vim-resume`) | 10,810 | 10 | 606.42 |
+| Codex session (`codex-session`) | 18,382 | 11 | 285.43 |
+| Compiler output (`shell-log`) | 104,167 | 14 | 204.27 |
+| Swift source in Vim (`vim-swift-dark`) | 10,940 | 9 | 352.66 |
+| Swift source in Vim (`vim-swift-light`) | 10,455 | 9 | 337.05 |
 | Claude Code emoji (`claude-emoji`) | 22,021 | 7 | 209.66 |
 
 Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample plays the recording on enough fresh terminals to apply at least 8 KiB, so every sample spans tens of microseconds, far longer than the clock’s 42 ns tick. The clock stops while the terminals resize or change palette. The report also gives p50 and p95 for one recorded write.
@@ -96,6 +96,11 @@ Receive throughput times `Terminal.write` alone over 25 samples and reports the 
 The runner also measures two client actions at 80 × 24. The previous shell prints 1,016 numbered lines, leaving 992 in history and 24 on screen. Starting a new shell moves lines 17 through 1,016 into history in order. Its first PTY read is the bracketed-paste enable and `thrush$ ` prompt from the recorded `shell-workflow`. After eight rows from this shell have entered history, preparing for replay retains exactly lines 25 through 1,016 from the previous shell. Each action must leave a blank grid and a visible cursor at row zero, column zero. Applying the recorded prompt must place the cursor in column eight and enable bracketed paste.
 
 The table and generated JSON give p50 and p95 over 25 passes after one warmup. The timers cover only the two synchronous client calls. Preparing input, applying the prompt and checking every retained row happen outside the timers.
+
+| Action | Grid | History rows | p50 (µs) | p95 (µs) |
+| --- | --- | ---: | ---: | ---: |
+| Starting a new shell | 80 × 24 | 992 → 1,000 | 28.000 | 29.292 |
+| Preparing a replay | 80 × 24 | 1,000 → 992 | 28.500 | 30.458 |
 
 ## Replaying a screen
 
@@ -110,28 +115,28 @@ Before any timing, a fresh terminal resumes from each replay and must match the 
 
 | Screen | Grid | History rows | Replay bytes | p50 (ms) | p95 (ms) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| links | 80 × 24 | 1,000 | 401,227 | 0.913 | 1.054 | 13,903,890 |
-| links | 40 × 32 | 1,000 | 209,244 | 0.559 | 0.564 | 8,462,542 |
-| marked session | 80 × 24 | 1,000 | 57,774 | 0.284 | 0.289 | 4,812,081 |
-| shell-log | 80 × 24 | 487 | 28,545 | 0.519 | 0.674 | 5,375,947 |
-| full history | 200 × 50 | 10,000 | 1,026,119 | 4.816 | 5.166 | 85,510,251 |
+| links | 80 × 24 | 1,000 | 401,227 | 0.919 | 0.931 | 13,898,457 |
+| links | 40 × 32 | 1,000 | 209,244 | 0.567 | 0.590 | 8,460,967 |
+| marked session | 80 × 24 | 1,000 | 57,774 | 0.289 | 0.301 | 4,812,623 |
+| shell-log | 80 × 24 | 487 | 28,545 | 0.526 | 0.553 | 5,375,130 |
+| full history | 200 × 50 | 10,000 | 1,026,119 | 4.944 | 5.295 | 85,528,832 |
 
 ## Drawing a screen
 
 Every renderer draws the rows ThrushCore builds. [Rendering](../docs/rendering.md#row-buffers) explains them. The runner draws a 200 × 60 screen of source code, listings and links in every style a program sets, with wide characters, emoji and box drawing, at 2× scale. It draws a 200 × 60 screen of a command's output, short lines with a colored count, a wide character and a combining accent that end far from the right edge, as most lines a shell prints do. It also draws a 200 × 60 build log through a viewport, as every view draws, with 150 plain URLs to find, one of them across each line's soft wrap. A touch screen marks the URLs, so it finds them for its frame, while a pointer leaves them unmarked until one is engaged, as on a Mac, so the log draws both ways and counts what the viewport finds after the frame. It draws the log once more with 10,000 rows of history in a canvas a column narrower, before the program answers that grid, so the cold drawing first resizes a copy of the terminal ahead of the answer and must fit one 120 Hz frame of 8.333 ms at p95. A cold drawing builds every row and numbers every glyph, as after a resize or a new font, and for the marked log it first finds the URLs. A warm drawing finds nothing changed, as when the cursor blinks, so it only lists the rows the renderer kept. Each pass must build every row and then none, every row of the styled screen must reach the last column, and the log must find all its URLs. It draws the latest 200 × 60 screen of the [marked session](#replaying-a-screen) in the Mac's 12 pt leading padding, where the command bar fits, and the same text from a shell that marks nothing beside it. The marked screen must draw a failed command's part of the bar and the unmarked one none, so the two rows show what the marks cost a frame. Last, it draws a 200 × 60 conversation as toy shows it, each message beside its sender's avatar in a box of 4 × 2 cells, with a picture in a box of 40 × 12 cells beside the middle rows, and the frame must list all five images with their PNGs.
 
-The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold frame retired. Resizing the copy adds about 2.0 million instructions to the log's cold frame, since it reflows only the few screens of history the new screen could take.
+The table gives p50 and p95 over 25 passes after three warmups, and the fewest instructions a cold frame retired. Resizing the copy adds about 2.1 million instructions to the log's cold frame, since it reflows only the few screens of history the new screen could take.
 
 | Screen | Grid | Quads | Glyphs | Links | Cold p50 (ms) | Cold p95 (ms) | Cold instructions | Warm p50 (µs) | Warm p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Styled screen | 200 × 60 | 18,240 | 110 | 0 | 0.377 | 0.426 | 6,507,499 | 7.542 | 9.209 |
-| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.121 | 0.126 | 1,771,752 | 7.333 | 7.584 |
-| Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.749 | 0.770 | 13,201,754 | 19.125 | 19.500 |
-| Linked log for a pointer | 200 × 60 | 9,724 | 49 | 150 | 0.316 | 0.318 | 5,449,085 | 8.958 | 9.333 |
-| Resized ahead | 199 × 60 | 23,781 | 49 | 150 | 0.864 | 0.883 | 15,200,781 | 18.958 | 19.375 |
-| Marked commands | 200 × 60 | 2,470 | 35 | 0 | 0.091 | 0.097 | 1,561,939 | 7.625 | 8.166 |
-| Unmarked commands | 200 × 60 | 2,469 | 35 | 0 | 0.092 | 0.094 | 1,561,870 | 7.500 | 7.792 |
-| Avatars and a picture | 200 × 60 | 3,603 | 38 | 0 | 0.283 | 0.292 | 3,730,059 | 7.791 | 8.375 |
+| Styled screen | 200 × 60 | 18,240 | 110 | 0 | 0.378 | 0.393 | 6,497,565 | 7.792 | 8.459 |
+| Shell output | 200 × 60 | 2,331 | 31 | 0 | 0.126 | 0.130 | 1,773,432 | 7.583 | 8.125 |
+| Linked log | 200 × 60 | 23,784 | 49 | 150 | 0.739 | 0.895 | 13,147,206 | 19.000 | 26.958 |
+| Linked log for a pointer | 200 × 60 | 9,724 | 49 | 150 | 0.305 | 0.321 | 5,444,310 | 9.875 | 10.833 |
+| Resized ahead | 199 × 60 | 23,781 | 49 | 150 | 0.871 | 0.890 | 15,222,362 | 18.708 | 20.209 |
+| Marked commands | 200 × 60 | 2,470 | 35 | 0 | 0.094 | 0.097 | 1,559,573 | 7.334 | 7.625 |
+| Unmarked commands | 200 × 60 | 2,469 | 35 | 0 | 0.097 | 0.100 | 1,559,601 | 7.500 | 8.000 |
+| Avatars and a picture | 200 × 60 | 3,603 | 38 | 0 | 0.278 | 0.288 | 3,705,457 | 7.750 | 8.250 |
 
 Text on the theme's colors [keeps its contrast](../docs/design/README.md#colors-a-program-sets), so a cold frame checks every cell on one of the palette's colors. The check adds about 1.3% to Styled screen's cold instructions, and Shell output's and Linked log's stay within noise.
 
@@ -145,9 +150,9 @@ A drag moves the selection's head to what's under the pointer or finger at every
 
 | Gesture | Grid | Moves | Drawn | Most rows built | Move p50 (µs) | Move p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Double click | 200 × 60 | 1,501 | 757 | 2 | 26.500 | 33.917 |
-| Long press | 200 × 60 | 3,002 | 2,994 | 3 | 16.833 | 26.292 |
-| Past the edge | 200 × 60 | 771 | 771 | 4 | 35.792 | 46.250 |
+| Double click | 200 × 60 | 1,501 | 757 | 2 | 26.042 | 33.041 |
+| Long press | 200 × 60 | 3,002 | 2,994 | 3 | 15.875 | 25.541 |
+| Past the edge | 200 × 60 | 771 | 771 | 4 | 36.000 | 47.167 |
 
 ## Finding
 
@@ -160,8 +165,8 @@ Instructions are what a keystroke, or a frame with find open, retired on average
 
 | Workload | Grid | Matches | p50 (µs) | p95 (µs) | Instructions | Closed p50 (µs) | Closed p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Typing | 200 × 60 | 2,114 | 866.500 | 913.875 | 13,095,899 | | |
-| Output streams | 200 × 60 | 2,114 | 77.250 | 81.208 | 1,073,907 | 34.084 | 36.042 |
+| Typing | 200 × 60 | 2,114 | 870.541 | 958.083 | 13,095,994 | | |
+| Output streams | 200 × 60 | 2,114 | 77.500 | 82.209 | 1,073,631 | 34.209 | 36.166 |
 
 ## Erasing a command
 
@@ -169,7 +174,7 @@ Text a delete key erases [fades out](../docs/rendering.md#when-a-frame-draws), s
 
 | Workload | Grid | Keys | Fading p50 (µs) | Fading p95 (µs) | Instructions | Plain p50 (µs) | Plain p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Holding Backspace | 200 × 60 | 149 | 32.917 | 35.375 | 412,755 | 31.833 | 34.750 |
+| Holding Backspace | 200 × 60 | 149 | 32.500 | 35.208 | 413,412 | 31.417 | 34.250 |
 
 ## Jumping between commands
 
@@ -177,11 +182,11 @@ The viewport jumps between a shell's commands and selects one command's output b
 
 | Session | Grid | Commands | Jumps | Jump p50 (µs) | Jump p95 (µs) | Selections | Select p50 (µs) | Select p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Marked session | 200 × 60 | 151 | 284 | 48.875 | 61.667 | 143 | 34.000 | 54.583 |
+| Marked session | 200 × 60 | 151 | 284 | 47.750 | 59.792 | 143 | 33.042 | 52.750 |
 
 | Build | Grid | Lines | Moves | Move p50 (µs) | Move p95 (µs) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Build log | 200 × 60 | 9,990 | 60 | 9.208 | 9.542 |
+| Build log | 200 × 60 | 9,990 | 60 | 9.042 | 9.334 |
 
 ## Reading the screen
 
@@ -189,7 +194,7 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 
 | Screen | Grid | Lines | UTF-16 units | p50 (µs) | p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Linked log | 200 × 60 | 30 | 10,262 | 263.458 | 270.458 | 4,857,798 |
+| Linked log | 200 × 60 | 30 | 10,262 | 267.250 | 293.709 | 4,857,791 |
 
 ## Receiving a large copy
 
@@ -197,7 +202,7 @@ A program can copy up to 10 MB to the clipboard with OSC 52, and the client hand
 
 | Copy | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| OSC 52, 10,000,004 bytes | 80 × 24 | 450.48 | 0.625 | 0.708 | 133,292 |
+| OSC 52, 10,000,004 bytes | 80 × 24 | 441.99 | 0.625 | 0.875 | 133,345 |
 
 ## Receiving images
 
@@ -205,7 +210,7 @@ Toy shows a conversation's avatars and pictures with kitty's graphics protocol a
 
 | Images | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 16 PNGs, 1,428,367 bytes | 80 × 24 | 139.93 | 23.708 | 31.291 | 162,555 |
+| 16 PNGs, 1,428,367 bytes | 80 × 24 | 144.00 | 23.125 | 26.625 | 162,550 |
 
 ## Hearing bells and notifications
 
@@ -213,7 +218,7 @@ A build or an agent rings the bell and posts notifications as its output streams
 
 | Log | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Build log, 1,389,476 bytes | 80 × 24 | 675.96 | 5.542 | 7.583 | 101,050 |
+| Build log, 1,389,476 bytes | 80 × 24 | 688.40 | 5.458 | 8.667 | 101,176 |
 
 ## Shaping the pointer
 
@@ -221,7 +226,7 @@ Toy splits its screen into panes whose edges a person drags. As the pointer move
 
 | Moves | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 12,000 moves, 3,808,972 bytes | 80 × 24 | 203.62 | 19.042 | 20.125 | 402,217 |
+| 12,000 moves, 3,808,972 bytes | 80 × 24 | 200.98 | 19.250 | 20.458 | 402,160 |
 
 ## Listing local addresses
 
@@ -229,8 +234,8 @@ A client lists the pages on the shell's computer that programs print, such as a 
 
 | Read | Grid | Listed | p50 (µs) | p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Cold | 200 × 60 | 8 | 482.625 | 519.083 | 8,471,443 |
-| Output streams | 200 × 60 | 8 | 41.958 | 47.250 | 497,730 |
+| Cold | 200 × 60 | 8 | 479.000 | 521.000 | 8,504,696 |
+| Output streams | 200 × 60 | 8 | 42.166 | 44.875 | 497,428 |
 
 ## Run the benchmark
 
