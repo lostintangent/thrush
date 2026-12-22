@@ -50,7 +50,7 @@ Last, each browser checks the package's `TerminalClient` against a `TerminalServ
 
 `ThrushServerTests` runs `thrush-server`, which serves a `TerminalServer`, on loopback, and types into its shells through the client an app uses. Each test has a server, a home and a work folder of its own, so they run side by side, and `swift test --filter ThrushServerTests` runs only them. A test that fails prints the screen it was waiting on and the server's log.
 
-- `ShellTests` covers any shell: a long output arrives whole and in order, a client that falls behind gets a replay, a resized screen equals a fresh client's, and a shell starts where its URL says and closes its client however it ends.
+- `ShellTests` covers any shell: a long output arrives whole and in order, a client that falls behind gets a replay, a resized screen equals a fresh client's, a second client takes a shell over until the person at the first takes it back, and a shell starts where its URL says and closes its client however it ends.
 - `ShellIntegrationTests` runs zsh, macOS's bash 3.2 and a bash 5.1 or later from Homebrew, when there is one, under the server's scripts, with startup files a script could trip on. Each must report its folder and running program, mark its commands and take a client's command at its first prompt. zsh's prompt must show once however the grid resizes.
 - `ServerFileTests` covers a server that an app runs from a file, and one that moves its shells onto a new build.
 

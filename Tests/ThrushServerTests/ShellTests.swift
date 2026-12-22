@@ -66,6 +66,34 @@ func aLongOutputArrivesInOrderAndEndsOnTheSameScreenReplayed(count: Int) async t
     }
 }
 
+/// A second client of a shell takes it over, and the first hears so and stays away until a person takes it back.
+@Test func aSecondClientTakesAShellUntilThePersonAtTheFirstTakesItBack() async throws {
+    try await ServerProcess.run { server in
+        let id = UUID().uuidString, first = await server.client(id: id).actor, second = await server.client(id: id).actor
+        // Reads past the output still on its way, and returns the change after it.
+        func next(after client: ClientActor) async throws -> ClientActor.Change {
+            var change = try await client.nextChange()
+            while change == .output { change = try await client.nextChange() }
+            return change
+        }
+        try await first.open()
+        try await first.type("echo one-$((6*7))\r")
+        try await first.read(until: "one-42")
+        try await second.open(resumed: true)
+        #expect(await second.snapshot().lines.contains("one-42"))
+        #expect(try await next(after: first) == .displaced)
+        #expect(await !first.attach())
+
+        try #require(await first.attach(reclaim: true))
+        #expect(try await first.nextChange() == .ready(resumed: true))
+        #expect(try await first.nextChange() == .replay)
+        #expect(try await next(after: second) == .displaced)
+        try await first.type("echo two-$((6*7))\r")
+        try await first.read(until: "two-42")
+        await first.closeShell()
+    }
+}
+
 /// The number a shell writes to `file`.
 private func number(in file: URL) async throws -> pid_t {
     var number: pid_t?
