@@ -2,18 +2,6 @@ import Testing
 @testable import ThrushCore
 import ThrushFixtures
 
-/// Cells 10 px square, from the canvas's top-left corner.
-private let cells = GridMetrics(scale: 1, pointSize: 10, lineHeight: 1, padding: (0, 0, 0, 0), advance: 10, ascent: 8,
-                                xHeight: 5, ascender: 7)
-
-/// A Mac's viewport onto `terminal`, whose canvas fits its grid.
-private func mac(_ terminal: Terminal) -> Viewport {
-    var viewport = Viewport()
-    viewport.layout(height: terminal.size.rows * 10, metrics: cells, inset: 0)
-    viewport.display(terminal.snapshot())
-    return viewport
-}
-
 /// The matches of `query` in `text` written to a terminal `columns` wide, as the cells each covers.
 private func matches(of query: String, in text: String, columns: Int = 5, matchCase: Bool = false) -> [Selection] {
     let terminal = Terminal(columns: columns, rows: 4, text)

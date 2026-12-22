@@ -106,51 +106,6 @@ import ThrushFixtures
     #expect(recycled.rows[1].text == "X")
 }
 
-/// History keeps the limit its terminal was made with through resizes, RIS and a new shell. Every reader's copy keeps
-/// the rows it had while the ring turns.
-@Test(arguments: [0, 1, 512, 600])
-func historyKeepsItsTerminalsLimit(limit: Int) {
-    var terminal = Terminal(columns: 4, rows: 2, historyLimit: limit)
-    var copies: [(terminal: Terminal, line: Int)] = []
-    for line in 0..<2_000 {
-        terminal.write("\(line)\r\n")
-        if line % 97 == 0 { copies.append((terminal.snapshot(), line)) }
-    }
-    for (copy, line) in copies {
-        #expect(copy.history.map(\.text) == (max(0, line - limit)..<line).map(String.init))
-        #expect(copy.rows.map(\.text) == ["\(line)", ""])
-    }
-
-    for size in [Terminal.Size(columns: 4, rows: 5), .init(columns: 3, rows: 2), .init(columns: 4, rows: 2)] {
-        terminal.resize(to: size)
-        #expect(terminal.history.count <= limit)
-    }
-    terminal.write("\(esc)c")
-    #expect(terminal.history.isEmpty)
-    terminal.startNewShell(at: .init(columns: 4, rows: 2))
-    for line in 0..<2_000 { terminal.write("\(line)\r\n") }
-    #expect(terminal.history.map(\.text) == (max(0, 1_999 - limit)..<1_999).map(String.init))
-}
-
-/// A client takes the history limit of the server it attaches to, so its replay keeps every row the server's
-/// terminal does. A new shell with a smaller limit evicts the oldest rows, and the count of evicted rows says so.
-@Test func replayAndNewShellTakeANewHistoryLimit() {
-    let size = Terminal.Size(columns: 4, rows: 2)
-    var server = Terminal(size: size, historyLimit: 6)
-    for line in 0..<8 { server.write("\(line)\r\n") }
-    var client = Terminal(size: size, historyLimit: 2)
-    client.prepareForReplay(at: size, historyLimit: 6)
-    _ = client.write(server.replay())
-    #expect(client.history.map(\.text) == (1...6).map(String.init))
-
-    let evicted = client.history.evictedRows
-    client.startNewShell(at: size, historyLimit: 3)
-    #expect(client.history.map(\.text) == ["5", "6", "7"])
-    #expect(client.history.evictedRows == evicted + 4 && client.history.currentShellCount == 0)
-    for line in 0..<5 { client.write("\(line)\r\n") }
-    #expect(client.history.map(\.text) == ["1", "2", "3"])
-}
-
 @Test func scrollRegionsReuseRowsAndLeaveEarlierCopiesIntact() {
     var terminal = Terminal(columns: 3, rows: 4)
     // Rows two through four scroll. The second row's combined glyph is a cluster that must not outlive its line.
@@ -269,114 +224,6 @@ func historyKeepsItsTerminalsLimit(limit: Int) {
     #expect(written(replayed) == Array(colors.dropLast()))
 }
 
-@Test func reflowCarriesEachCellsStyleIntoItsNewRow() {
-    var terminal = Terminal(columns: 4, rows: 3)
-    // The cursor moves below the line, so the line reflows rather than waiting for a repaint.
-    terminal.write((1...5).map { "\(esc)[3\($0)m\(Character(Unicode.Scalar(64 + $0)!))" }.joined() + "\r\n")
-    func colors() -> [[Terminal.Color]] {
-        let snapshot = terminal.snapshot()
-        return (snapshot.history + snapshot.rows).map { row in
-            (0..<row.columns).compactMap { row[$0].text.isEmpty ? nil : row[$0].style.foreground }
-        }.filter { !$0.isEmpty }
-    }
-    terminal.resize(to: .init(columns: 8, rows: 3))
-    #expect(colors() == [(1...5).map { .indexed(UInt8($0)) }])
-    terminal.resize(to: .init(columns: 2, rows: 3))
-    #expect(colors() == [[.indexed(1), .indexed(2)], [.indexed(3), .indexed(4)], [.indexed(5)]])
-}
-
-@Test func narrowingAWrappedLineKeepsItsFillPastTheText() {
-    var terminal = Terminal(columns: 8, rows: 3)
-    // The line's second row is filled red to the edge, as a diff or a prompt fills a line.
-    terminal.write("abcdefghi\(esc)[41m\(esc)[K\(esc)[m\r\n")
-    terminal.resize(to: .init(columns: 6, rows: 3))
-    var red = Terminal.Style()
-    red.background = .indexed(1)
-    let rows = terminal.snapshot().rows
-    #expect(rows[0].text == "abcdef" && rows[1].text == "ghi")
-    #expect((3..<6).map { rows[1][$0] } == Array(repeating: Terminal.Cell(text: "", width: 1, style: red), count: 3))
-}
-
-@Test func narrowingALongWrappedLineKeepsItsTailInHistory() {
-    var terminal = Terminal(columns: 48, rows: 2)
-    let glyphs = (0..<2048).map { String(Unicode.Scalar(0x4e00 + $0)!) }
-    terminal.write(glyphs.joined() + "\r\n")
-    terminal.resize(to: .init(columns: 2, rows: 2))
-
-    // Each glyph fills one row. The last glyph and the following blank fill the viewport.
-    let snapshot = terminal.snapshot()
-    #expect(snapshot.rows.map(\.text) == [glyphs.last!, ""])
-    #expect(snapshot.history.map(\.text) == Array(glyphs.dropLast().suffix(snapshot.history.limit)))
-    #expect(snapshot.history.allSatisfy { $0.isWrapped && $0[0].width == 2 && $0[1].width == 0 })
-}
-
-/// Without history, narrowing keeps the end of the line that runs off the top, in the reference's rows.
-@Test func narrowingWithoutHistoryKeepsTheEndOfTheTopLine() {
-    var terminal = Terminal(columns: 10, rows: 6, historyLimit: 0, "abcdefghijklmnopqrst\r\nABCDEFGHIJKLMNOPQRST\r\nx")
-    terminal.resize(to: .init(columns: 5, rows: 6))
-    #expect(terminal.snapshot().rows.map(\.text) == ["pqrst", "ABCDE", "FGHIJ", "KLMNO", "PQRST", "x"])
-}
-
-@Test func aResizeKeepsTheCursorOnItsLineWhenALineBelowItRewraps() {
-    // The line below takes the blank rows under it, and the cursor and the one it saved stay on x.
-    var fresh = Terminal(columns: 10, rows: 5, "x\r\nabcdefghijklmnopqrst\(esc)[1;2H\(esc)7")
-    fresh.resize(to: .init(columns: 5, rows: 5))
-    fresh.write("Y")
-    #expect(fresh.snapshot().rows.map(\.text) == ["xY", "abcde", "fghij", "klmno", "pqrst"])
-    fresh.write("\(esc)[5;1H\(esc)8Z")
-    #expect(fresh.snapshot().rows[0].text == "xZ")
-
-    // With history, the line above grows into it and the line below pushes rows off the bottom, so the cursor
-    // keeps its row. Widening pulls history back down for the line above, and leaves a blank row at the bottom
-    // for the line below.
-    var scrolled = Terminal(columns: 10, rows: 5,
-                            "1\r\n2\r\nabcdefghijklmnopqrst\r\nx\r\nabcdefghijklmnopqrst\(esc)[3;2H")
-    scrolled.resize(to: .init(columns: 5, rows: 5))
-    scrolled.write("Y")
-    var snapshot = scrolled.snapshot()
-    #expect(snapshot.history.map(\.text) == ["1", "2", "abcde", "fghij"])
-    #expect(snapshot.rows.map(\.text) == ["klmno", "pqrst", "xY", "abcde", "fghij"])
-    scrolled.resize(to: .init(columns: 10, rows: 5))
-    scrolled.write("Z")
-    snapshot = scrolled.snapshot()
-    #expect(snapshot.history.map(\.text) == ["1", "2"])
-    #expect(snapshot.rows.map(\.text) == ["abcdefghij", "klmnopqrst", "xYZ", "abcdefghij", ""])
-}
-
-@Test func narrowingAtTheHistoryLimitKeepsTheSavedCursorOnItsLine() {
-    // The wrapped line's new rows push as many off the top of a full history, so the saved line stays put.
-    var terminal = Terminal(columns: 10, rows: 4, historyLimit: 2,
-                            "1\r\n2\r\nabcdefghijklmnopqrst\r\nsaved\r\nlast\(esc)[3;1H\(esc)7\(esc)[4;5H")
-    terminal.resize(to: .init(columns: 5, rows: 4))
-    terminal.write("\(esc)8Z")
-    let snapshot = terminal.snapshot()
-    #expect(snapshot.history.map(\.text) == ["abcde", "fghij"])
-    #expect(snapshot.rows.map(\.text) == ["klmno", "pqrst", "Zaved", "last"])
-}
-
-@Test(arguments: ["", "\(esc)[?1049h"])
-func narrowingThroughAWideGlyphBlanksIt(screen: String) {
-    var terminal = Terminal(columns: 4, rows: 2, screen + "ab\(esc)[41m界\(esc)[m")
-    terminal.resize(to: .init(columns: 3, rows: 2))
-    var red = Terminal.Style()
-    red.background = .indexed(1)
-    let row = terminal.snapshot().rows[0]
-    #expect(row.text == "ab" && row[2] == Terminal.Cell(text: "", width: 1, style: red))
-}
-
-@Test func alternateScreenKeepsNoHistoryAfterTheNormalScreenShrinks() {
-    var terminal = Terminal(columns: 8, rows: 6)
-    terminal.resize(to: .init(columns: 8, rows: 3))
-    terminal.write("\(esc)[?1049h")
-    terminal.write((1...5).map { "alt \($0)" }.joined(separator: "\r\n"))
-    let alternate = terminal.snapshot()
-    #expect(alternate.history.isEmpty && alternate.rows.map(\.text) == ["alt 3", "alt 4", "alt 5"])
-
-    // A taller grid adds blank rows below a cursor on the bottom row, with no history to pull back.
-    terminal.resize(to: .init(columns: 8, rows: 5))
-    #expect(terminal.snapshot().rows.map(\.text) == ["alt 3", "alt 4", "alt 5", "", ""])
-}
-
 @Test func cursorBlinkHoldsOnlyTheStyleTheProgramChose() {
     var terminal = Terminal(columns: 4, rows: 1)
     func blink(after bytes: String) -> Bool? {
@@ -390,6 +237,182 @@ func narrowingThroughAWideGlyphBlanksIt(screen: String) {
     #expect(blink(after: "\(esc)[5 q\(esc)[?12l") == true)
     #expect(blink(after: "\(esc)[0 q") == nil)
     #expect(blink(after: "\(esc)[6 q\(esc)c") == nil)
+}
+
+@Test func rowEditsMoveCompleteStyledCellsAndPreserveEarlierCopies() {
+    var terminal = Terminal(columns: 8, rows: 2, "A\(esc)[1;31;44m界\u{301}BC\(esc)[0mDE")
+    let original = terminal.snapshot()
+    let wide = original.rows[0][1]
+    let continuation = original.rows[0][2]
+    #expect(wide.width == 2 && wide.text == "界\u{301}")
+    #expect(continuation.width == 0 && continuation.style == wide.style)
+    terminal.write("\(esc)[1;2H\(esc)[1;33;42m\(esc)[@")
+    let inserted = terminal.snapshot()
+    var eraseStyle = Terminal.Style()
+    eraseStyle.background = .indexed(2)
+    let blank = Terminal.Cell(text: "", width: 1, style: eraseStyle)
+    #expect(inserted.rows[0][1] == blank)
+    #expect(inserted.rows[0][2] == wide)
+    #expect(inserted.rows[0][3] == continuation)
+    #expect(inserted.rows[0][4] == original.rows[0][3])
+    #expect(inserted.rows[0].text == "A 界\u{301}BCDE")
+    #expect(inserted.cursorColumn == 1)
+    #expect(inserted.rows[1].generation == original.rows[1].generation)
+    #expect(inserted.rows[0].generation != original.rows[0].generation)
+
+    terminal.write("\(esc)[0P")
+    let deleted = terminal.snapshot()
+    #expect(deleted.rows[0].text == original.rows[0].text)
+    #expect(deleted.rows[0][1] == wide && deleted.rows[0][2] == continuation)
+    #expect(deleted.rows[0][7] == blank)
+    #expect(inserted.rows[0][1] == blank && original.rows[0][1] == wide)
+
+    terminal.write("\(esc)[99999999999999999999999P")
+    let clipped = terminal.snapshot()
+    #expect(clipped.rows[0].text == "A")
+    #expect(clipped.cursorColumn == 1)
+    #expect((1..<8).allSatisfy { clipped.rows[0][$0] == blank })
+}
+
+@Test(arguments: [("x", 65_535), ("e\u{301}", 32_767)])
+func repeatWritesAtMostSixtyFiveThousandScalars(text: String, repeats: Int) {
+    let terminal = Terminal(columns: 10, rows: 2, text + "\(esc)[2147483647b")
+    let snapshot = terminal.snapshot()
+    #expect(snapshot.cursorRow == 1 && snapshot.cursorColumn == (1 + repeats) % 10)
+    #expect(snapshot.rows[1][snapshot.cursorColumn - 1].text == text)
+}
+
+@Test func insertionAndDeletionRepairWideCellBoundaries() {
+    var terminal = Terminal(columns: 6, rows: 2, "A界BCD\(esc)[1;3H\(esc)[0@")
+    let row = terminal.snapshot().rows[0]
+    // Insertion blanks both halves of the wide character it cuts.
+    #expect((0..<6).map { row[$0].text } == ["A", "", "", "", "B", "C"])
+    #expect((0..<6).allSatisfy { row[$0].width == 1 })
+
+    for cursor in [2, 3] {
+        let deletion = Terminal(columns: 6, rows: 2, "A界BCD\(esc)[1;\(cursor)H\(esc)[P")
+        let row = deletion.snapshot().rows[0]
+        #expect(row.text == "A BCD")
+        #expect((0..<6).allSatisfy { row[$0].width == 1 })
+    }
+    terminal.write("\rABCD界\(esc)[1;2H\(esc)[@")
+    #expect(terminal.text(inRow: 0) == "A BCD")
+    #expect(terminal.snapshot().rows[0][5].width == 1)
+}
+
+@Test func tabsAndErasesRespectThePendingWrapColumn() {
+    var terminal = Terminal(columns: 19, rows: 2, "123456789ABCDEFGHIJ")
+    let original = terminal.snapshot().rows[0]
+    terminal.write("\r")
+    for column in [8, 16, 18, 18] {
+        terminal.write("\t")
+        #expect(terminal.snapshot().cursorColumn == column)
+        #expect(terminal.snapshot().rows[0].generation == original.generation)
+    }
+    terminal.write("x\t")
+    #expect(terminal.snapshot().cursorColumn == 19)
+    terminal.write("\(esc)[2K")
+    #expect(terminal.snapshot().cursorColumn == 19)
+    #expect(terminal.text(inRow: 0).isEmpty)
+    terminal.write("Z")
+    #expect(terminal.snapshot().cursorRow == 1 && terminal.snapshot().rows[1].isWrapped)
+    #expect(terminal.text(inRow: 1) == "Z")
+    terminal.write("\(esc)[2K")
+    #expect(terminal.snapshot().rows[1].isWrapped && terminal.snapshot().cursorColumn == 1)
+
+    for operation in ["@", "P"] {
+        let pending = Terminal(columns: 4, rows: 2, "ABCD" + "\(esc)[" + operation + "Z")
+        #expect(pending.text(inRow: 0) == "ABCZ")
+        #expect(pending.snapshot().cursorRow == 0)
+    }
+}
+
+@Test func aLoneCombiningMarkAtThePendingWrapTakesACell() {
+    let terminal = Terminal(columns: 4, rows: 2, "ABCD\(esc)[m\u{301}E")
+    #expect(terminal.snapshot().rows[1].isWrapped)
+    #expect(terminal.snapshot().rows[1][0].text == "\u{301}" && terminal.snapshot().rows[1][1].text == "E")
+    #expect(terminal.snapshot().cursorColumn == 2)
+
+    let unwrapped = Terminal(columns: 4, rows: 2, "\(esc)[?7lABCD\(esc)[m\u{301}")
+    #expect(unwrapped.snapshot().rows[0][3].text == "\u{301}" && unwrapped.snapshot().cursorColumn == 4)
+}
+
+@Test func eraseLineThroughCursorPreservesSoftWrapAndRepairsWideCells() {
+    var terminal = Terminal(columns: 5, rows: 3, "ABCDE界\u{301}Z\(esc)[2;1H\(esc)[1;33;42m")
+    let before = terminal.snapshot()
+    terminal.write("\(esc)[1K")
+    let frame = terminal.snapshot()
+    var fill = Terminal.Style()
+    fill.background = .indexed(2)
+    let blank = Terminal.Cell(text: "", width: 1, style: fill)
+    #expect(frame.rows[0].generation == before.rows[0].generation)
+    #expect(frame.rows[1].isWrapped && frame.rows[1].text == "  Z")
+    #expect(frame.rows[1][0] == blank && frame.rows[1][1] == blank)
+    #expect(frame.rows[1][2] == before.rows[1][2])
+    #expect(frame.cursorRow == 1 && frame.cursorColumn == 0)
+    #expect(before.rows[1][0].text == "界\u{301}")
+}
+
+@Test func eraseDisplayThroughCursorRetainsHistoryAndErasesPrecedingRows() {
+    var terminal = Terminal(columns: 5, rows: 3, "HIST\r\nFIRST\r\nABCDE界\u{301}Z\(esc)[3;1H\(esc)[1;33;42m")
+    let before = terminal.snapshot()
+    terminal.write("\(esc)[1J")
+    let frame = terminal.snapshot()
+    var fill = Terminal.Style()
+    fill.background = .indexed(2)
+    let blank = Terminal.Cell(text: "", width: 1, style: fill)
+    #expect(frame.history.count == 1 && frame.history[0].text == "HIST")
+    #expect(frame.history[0].generation == before.history[0].generation)
+    #expect(frame.rows.map(\.text) == ["", "", "  Z"])
+    #expect(frame.rows.allSatisfy { !$0.isWrapped })
+    for row in frame.rows[0..<2] { #expect((0..<5).allSatisfy { row[$0] == blank }) }
+    #expect(frame.rows[2][0] == blank && frame.rows[2][1] == blank)
+    #expect(frame.rows[2][2] == before.rows[2][2])
+    #expect(frame.cursorRow == 2 && frame.cursorColumn == 0)
+
+    let wrapped = Terminal(columns: 3, rows: 3, "ABCDEFGHI\(esc)[2;3H\(esc)[1J")
+    let top = wrapped.snapshot()
+    #expect(top.rows.map(\.text) == ["", "", "GHI"])
+    #expect(!top.rows[2].isWrapped)
+}
+
+@Test(arguments: [false, true])
+func eraseAboveCompletesAtTheBottomWithoutHistory(pendingWrap: Bool) {
+    var terminal = Terminal(columns: 3, rows: 3, "ABCDEFGHI")
+    if !pendingWrap { terminal.write("\(esc)[3;3H") }
+    terminal.write("\(esc)[1J")
+    let frame = terminal.snapshot()
+    #expect(frame.rows.allSatisfy { $0.text.isEmpty && !$0.isWrapped })
+    #expect(frame.cursorRow == 2 && frame.cursorColumn == (pendingWrap ? 3 : 2))
+    #expect(frame.history.isEmpty)
+    terminal.write("Z")
+    #expect(terminal.text(inRow: 2) == (pendingWrap ? "Z" : "  Z"))
+}
+
+@Test(arguments: ["K", "2K"])
+func erasingARowToItsEndEndsItsJoinWithTheRowBelow(erase: String) {
+    let wrapped = Terminal(columns: 5, rows: 3, "ABCDEFGHIJK\(esc)[2;1H" + "\(esc)[" + erase)
+    #expect(wrapped.snapshot().rows.map(\.isWrapped) == [false, true, false])
+
+    var progress = Terminal(columns: 20, rows: 3,
+                            "$ build\r\n10%\r" + "\(esc)[" + erase + "50%\r" + "\(esc)[" + erase + "100%")
+    progress.resize(to: .init(columns: 40, rows: 3))
+    #expect(progress.snapshot().rows.map(\.text) == ["$ build", "100%", ""])
+    #expect(progress.snapshot().rows.allSatisfy { !$0.isWrapped })
+}
+
+@Test func eraseAboveSeparatesTheNextVisibleRowWithoutChangingHistoryWraps() {
+    var terminal = Terminal(columns: 3, rows: 3, "ABCDEFGHIJKLMNOPQRSTU\(esc)[1;3H")
+    let before = terminal.snapshot()
+    terminal.write("\(esc)[1J")
+    let frame = terminal.snapshot()
+    #expect(frame.history.map(\.text) == ["ABC", "DEF", "GHI", "JKL"])
+    #expect(frame.history.map(\.isWrapped) == [false, true, true, true])
+    #expect(frame.history.map(\.generation) == before.history.map(\.generation))
+    #expect(frame.rows.map(\.text) == ["", "PQR", "STU"])
+    #expect(frame.rows.map(\.isWrapped) == [false, false, true])
+    #expect(frame.rows[1].generation != before.rows[1].generation && before.rows[1].isWrapped)
+    #expect(frame.cursorRow == 0 && frame.cursorColumn == 2)
 }
 
 @Test func aRowStaysAtSixtyFourBytes() {

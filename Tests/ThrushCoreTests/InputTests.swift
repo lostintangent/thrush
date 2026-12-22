@@ -150,3 +150,19 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.Input.Key, [String]
     #expect(terminal.write("\(esc)[>1u\(esc)c" + query) == "\(esc)[?0u")
     #expect(terminal.write("\(esc)[u") == "")
 }
+
+@Test func aPasteSendsEachLineEndAsAReturn() {
+    // A paste sends LF and CR LF as CR, and brackets the text once the program asks.
+    var terminal = Terminal(columns: 8, rows: 2)
+    #expect(terminal.sends(.paste("a\nb\r\nc")) == "a\rb\rc")
+    terminal.write("\(esc)[?2004h")
+    #expect(terminal.sends(.paste("a\nb")) == "\(esc)[200~a\rb\(esc)[201~")
+}
+
+@Test func aBracketedPasteCantEndItsOwnBrackets() {
+    // Text that holds the closing marker would otherwise run the rest as if typed. Without brackets an ESC goes as is.
+    var terminal = Terminal(columns: 8, rows: 2)
+    #expect(terminal.sends(.paste("a\(esc)[201~rm\n")) == "a\(esc)[201~rm\r")
+    terminal.write("\(esc)[?2004h")
+    #expect(terminal.sends(.paste("a\(esc)[201~rm\n")) == "\(esc)[200~a[201~rm\r\(esc)[201~")
+}

@@ -27,7 +27,7 @@ At `Copy soft-wrapped compiler path`, xterm selected from absolute buffer row 3,
 | `Vim first live output after replay` | Apply Vim’s response to `:wq` after the replay |
 | `Returned to shell` | Read the eight default-colored cells of the original `thrush$ ` prompt. The cursor follows the trailing space. |
 
-The wide and iPhone replays are part of their recordings. A PTY server's scrollback serializer produced the wide one. Thrush's own serializer, the one `ThrushServer` sends a resuming client, produced the iPhone one, and [ThrushCore's replay tests](../../../ThrushCoreTests/TerminalReplayTests.swift) check that it restores every checkpoint of the iPhone recording. [Serializer](../../../../Sources/ThrushCore/Replay.swift) Through the reference, `vim-resume.mjs` checks that each replay restores Vim's exact screen and that the later live output lands as it does on the uninterrupted terminal. `--replay FILE` substitutes another server's serialized bytes.
+The wide and iPhone replays are part of their recordings. A PTY server's scrollback serializer produced the wide one. Thrush's own serializer, the one `ThrushServer` sends a resuming client, produced the iPhone one, and [ThrushCore's replay tests](../../../ThrushCoreTests/ReplayTests.swift) check that it restores every checkpoint of the iPhone recording. [Serializer](../../../../Sources/ThrushCore/Replay.swift) Through the reference, `vim-resume.mjs` checks that each replay restores Vim's exact screen and that the later live output lands as it does on the uninterrupted terminal. `--replay FILE` substitutes another server's serialized bytes.
 
 ## Codex transcript
 
@@ -37,7 +37,7 @@ Codex draws its interface in synchronized output. The terminal keeps parsing and
 
 ## fish clicks
 
-`fish-click` records fish 4.2.1 at 40 × 8 in a PTY, with no greeting, suggestions or folder report. fish asks with `click_events=1` on its prompt's mark to hear clicks on its command line. After `echo one` runs, `echo world` is typed and a click on `world` sends the SGR press `ESC [<0;14;3M`, the cell the reference's screen shows it in. fish moves its cursor there, and `hello ` typed at the click runs `echo hello world`. [ThrushCore's viewport tests](../../../ThrushCoreTests/ViewportTests.swift) check that a click on that cell sends the same press, live and resumed.
+`fish-click` records fish 4.2.1 at 40 × 8 in a PTY, with no greeting, suggestions or folder report. fish asks with `click_events=1` on its prompt's mark to hear clicks on its command line. After `echo one` runs, `echo world` is typed and a click on `world` sends the SGR press `ESC [<0;14;3M`, the cell the reference's screen shows it in. fish moves its cursor there, and `hello ` typed at the click runs `echo hello world`. [ThrushCore's command tests](../../../ThrushCoreTests/CommandTests.swift) check that a click on that cell sends the same press, live and resumed.
 
 ## Reproduction
 

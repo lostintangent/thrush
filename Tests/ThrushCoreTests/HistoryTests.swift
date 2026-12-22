@@ -99,31 +99,6 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     #expect(local.snapshot().rows.map(\.text) == ["c", "d", "e"])
 }
 
-@Test func previousShellWrapsReflowAtTheNextGridWidth() throws {
-    var terminal = Terminal(columns: 4, rows: 4, "\(esc)[1mABCDEF\(esc)[0m\r\n-")
-    let wide = Terminal.Size(columns: 6, rows: 3)
-    terminal.startNewShell(at: wide)
-    let first = terminal.snapshot()
-    #expect(first.size == wide)
-    try #require(first.history.map(\.text) == ["ABCDEF", "-"])
-    #expect(first.history[0][5].style.bold)
-
-    terminal.write("a\r\nb\r\nc")
-    terminal.resize(to: .init(columns: 6, rows: 5))
-    let taller = terminal.snapshot()
-    #expect(taller.history.map(\.text) == ["ABCDEF", "-"])
-    #expect(taller.rows.map(\.text) == ["a", "b", "c", "", ""])
-
-    let narrow = Terminal.Size(columns: 3, rows: 3)
-    terminal.prepareForReplay(at: narrow)
-    let second = terminal.snapshot()
-    #expect(second.size == narrow)
-    try #require(second.history.map(\.text) == ["ABC", "DEF", "-"])
-    #expect(second.history.map(\.isWrapped) == [false, true, false])
-    #expect(second.history[1][2].style.bold)
-    #expect(first.history[0].text == "ABCDEF")
-}
-
 @Test func replacementAndLiveOutputShareTheThousandRowLimit() {
     let size = Terminal.Size(columns: 8, rows: 2)
     var terminal = Terminal(size: size)
@@ -172,77 +147,47 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
     #expect(terminal.write(output) == "\(esc)[1;2R")
 }
 
-/// A view puts the old grid where the resized screen will show its rows, by the rule the resize follows, so the
-/// resized screen's top row is the old row that many rows below the old screen's top. A taller grid pulls back
-/// only a cursor's own shell's history, and none on the alternate screen.
-@Test func resizeMovesRowsByTheRuleAViewFollows() {
-    let size = Terminal.Size(columns: 10, rows: 8)
-    func shell(_ lines: Int, prefix: String = "L", then: String = "") -> Terminal {
-        var terminal = Terminal(size: size)
-        terminal.write((1...lines).map { "\(prefix)\($0)" }.joined(separator: "\r\n") + then)
-        return terminal
+/// History keeps the limit its terminal was made with through resizes, RIS and a new shell. Every reader's copy keeps
+/// the rows it had while the ring turns.
+@Test(arguments: [0, 1, 512, 600])
+func historyKeepsItsTerminalsLimit(limit: Int) {
+    var terminal = Terminal(columns: 4, rows: 2, historyLimit: limit)
+    var copies: [(terminal: Terminal, line: Int)] = []
+    for line in 0..<2_000 {
+        terminal.write("\(line)\r\n")
+        if line % 97 == 0 { copies.append((terminal.snapshot(), line)) }
     }
-    var previousShell = shell(20)
-    previousShell.startNewShell(at: size)
-    previousShell.write((1...10).map { "M\($0)" }.joined(separator: "\r\n"))
-    let rows = [2, 5, 10, 13]
-    let cases: [(name: String, terminal: Terminal, moved: [Int])] = [
-        ("no history", shell(8), [6, 3, 0, 0]),
-        ("some history", shell(11), [6, 3, -2, -3]),
-        ("full history", shell(1_010), [6, 3, -2, -5]),
-        ("cursor higher up", shell(20, then: "\(esc)[4;1H"), [2, 0, 0, 0]),
-        ("cursor on the top row", shell(20, then: "\(esc)[H"), [0, 0, 0, 0]),
-        ("after a previous shell", previousShell, [6, 3, -2, -2]),
-        ("alternate page", shell(20, then: "\(esc)[?1049h" + (1...8).map { "A\($0)" }.joined(separator: "\r\n")), [6, 3, 0, 0]),
-    ]
-    for item in cases {
-        let before = item.terminal.snapshot()
-        #expect(rows.map { before.rowsIntoHistory(resizingTo: $0) } == item.moved, "\(item.name)")
-        for (target, moved) in zip(rows, item.moved) {
-            var resized = item.terminal
-            resized.resize(to: .init(columns: size.columns, rows: target))
-            let top = before.row(atAbsoluteIndex: before.history.count + moved).text
-            #expect(resized.snapshot().rows[0].text == top, "\(item.name) at \(target) rows")
-        }
+    for (copy, line) in copies {
+        #expect(copy.history.map(\.text) == (max(0, line - limit)..<line).map(String.init))
+        #expect(copy.rows.map(\.text) == ["\(line)", ""])
     }
+
+    for size in [Terminal.Size(columns: 4, rows: 5), .init(columns: 3, rows: 2), .init(columns: 4, rows: 2)] {
+        terminal.resize(to: size)
+        #expect(terminal.history.count <= limit)
+    }
+    terminal.write("\(esc)c")
+    #expect(terminal.history.isEmpty)
+    terminal.startNewShell(at: .init(columns: 4, rows: 2))
+    for line in 0..<2_000 { terminal.write("\(line)\r\n") }
+    #expect(terminal.history.map(\.text) == (max(0, 1_999 - limit)..<1_999).map(String.init))
 }
 
-/// A copy that draws only its screen leaves out the history a resize can't bring onto it, and still draws the screen
-/// and cursor a full resize does, however its lines wrap, after a previous shell and on the alternate screen.
-@Test func resizingOnlyTheScreenDrawsWhatAFullResizeDoes() {
-    let size = Terminal.Size(columns: 20, rows: 8)
-    // Lines from one character to four rows long, so widening joins them and narrowing splits them.
-    func lines(_ length: (Int) -> Int) -> String {
-        (0..<400).map { String(repeating: "\($0 % 10)", count: length($0)) }.joined(separator: "\r\n")
-    }
-    let mixed = lines { 1 + $0 * 37 % 80 }
-    func shell(_ lines: String = mixed, then: String = "") -> Terminal {
-        var terminal = Terminal(size: size)
-        terminal.write(lines + then)
-        return terminal
-    }
-    var previousShell = shell()
-    previousShell.startNewShell(at: size)
-    previousShell.write(String(mixed.suffix(300)))
-    let cases: [(name: String, terminal: Terminal, history: Bool)] = [
-        ("long history", shell(), true),
-        ("four-row lines", shell(lines { 61 + $0 % 20 }), true),
-        ("cursor higher up", shell(then: "\(esc)[3;5H"), true),
-        ("after a previous shell", previousShell, true),
-        ("alternate page", shell(then: "\(esc)[?1049hA\r\nB"), false),
-    ]
-    let sizes = [(19, 8), (7, 8), (21, 8), (39, 8), (200, 8), (20, 13), (20, 3), (41, 16), (200, 16), (9, 2)]
-    for item in cases {
-        for (columns, rows) in sizes {
-            var full = item.terminal, screen = item.terminal
-            full.resize(to: .init(columns: columns, rows: rows))
-            screen.resizeScreen(to: .init(columns: columns, rows: rows))
-            let (whole, drawn) = (full.snapshot(), screen.snapshot())
-            let name = "\(item.name) at \(columns)×\(rows)"
-            #expect(drawn.rows.map(\.text) == whole.rows.map(\.text), "\(name)")
-            #expect(drawn.rows.map(\.isWrapped) == whole.rows.map(\.isWrapped), "\(name)")
-            #expect(drawn.cursorRow == whole.cursorRow && drawn.cursorColumn == whole.cursorColumn, "\(name)")
-            #expect(!item.history || drawn.history.count < whole.history.count / 2, "\(name)")
-        }
-    }
+/// A client takes the history limit of the server it attaches to, so its replay keeps every row the server's
+/// terminal does. A new shell with a smaller limit evicts the oldest rows, and the count of evicted rows says so.
+@Test func replayAndNewShellTakeANewHistoryLimit() {
+    let size = Terminal.Size(columns: 4, rows: 2)
+    var server = Terminal(size: size, historyLimit: 6)
+    for line in 0..<8 { server.write("\(line)\r\n") }
+    var client = Terminal(size: size, historyLimit: 2)
+    client.prepareForReplay(at: size, historyLimit: 6)
+    _ = client.write(server.replay())
+    #expect(client.history.map(\.text) == (1...6).map(String.init))
+
+    let evicted = client.history.evictedRows
+    client.startNewShell(at: size, historyLimit: 3)
+    #expect(client.history.map(\.text) == ["5", "6", "7"])
+    #expect(client.history.evictedRows == evicted + 4 && client.history.currentShellCount == 0)
+    for line in 0..<5 { client.write("\(line)\r\n") }
+    #expect(client.history.map(\.text) == ["1", "2", "3"])
 }
