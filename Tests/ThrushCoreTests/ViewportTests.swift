@@ -98,6 +98,13 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     viewport.replace(replayScreen(["from scratch", "row two", "three", "four", "five"]))
     #expect(viewport.offset == viewport.historyCount)
     #expect(viewport.shown.first?.text == "from scratch")
+
+    // With nothing below surviving either, it rests at the end of the nearest line above that did.
+    viewport = Viewport()
+    viewport.display(replayScreen(["apple", "birch", "cedar", "elm", "fern", "ivy"]))
+    viewport.scroll(by: -(viewport.historyCount - 2))
+    viewport.replace(replayScreen(["first", "birch", "spruce", "oak", "pine", "end"]))
+    #expect(viewport.shown.first?.text == "birch")
 }
 
 @Test func replacingReplayUsesUniqueNeighborsAndRejectsAmbiguousEndpoints() {
@@ -117,12 +124,23 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     viewport.selection = viewport.terminal?.line(through: viewport.top)
     viewport.replace(replayScreen(["a", "repeat", "b", "live"]))
     #expect(viewport.selection == nil)
+
+    // Nor can a neighbour above that names one copy and a neighbour below that names another.
+    viewport = Viewport()
+    viewport.display(replayScreen(["x", "repeat", "y", "end", "live"]))
+    viewport.scroll(by: -(viewport.historyCount - 1))
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
+    viewport.replace(replayScreen(["x", "repeat", "z", "w", "repeat", "y", "end", "live"]))
+    #expect(viewport.selection == nil)
 }
 
 @Test func replacingReplayRequiresExactBytesBetweenUniqueSelectionEndpoints() {
     var viewport = Viewport()
     viewport.display(replayScreen(["head", "cafe\u{301}", "tail"]))
     viewport.selection = .init(anchor: .init(row: 0, column: 0), head: .init(row: 2, column: 3))
+    // The same bytes keep it, though the view is at the latest.
+    viewport.replace(replayScreen(["head", "cafe\u{301}", "tail"]))
+    #expect(selectedText(viewport) == "head\ncafe\u{301}\ntail")
     viewport.replace(replayScreen(["head", "café", "tail"]))
     #expect(viewport.offset == 0)
     #expect(viewport.selection == nil)
@@ -400,6 +418,22 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     viewport.display(next.snapshot())
     // The edited line is gone, so the view rests on the nearest line that remains, not history's oldest.
     #expect(viewport.canvasLines.first == "Line 20")
+
+    // Among copies of the top line, the place stays on the one whose neighbours agree, though a reflow brings another
+    // nearer. On one of several blank lines, it stays among them.
+    var wide = Terminal(columns: 20, rows: 4)
+    for i in 0..<10 { wide.write("\(i) \(String(repeating: "-", count: 18))\r\n") }
+    wide.write("$ ls\r\nx\r\n$ ls\r\ny\r\n\r\n\r\n\r\n\r\n\r\ntail\r\n$ ")
+    viewport = Viewport()
+    viewport.display(wide.snapshot())
+    viewport.scroll(by: 12 - viewport.top)
+    wide.resize(to: .init(columns: 10, rows: 4))
+    viewport.display(wide.snapshot())
+    #expect(viewport.shown.prefix(2).map(\.text) == ["$ ls", "y"])
+    viewport.scroll(by: 4)
+    wide.resize(to: .init(columns: 7, rows: 4))
+    viewport.display(wide.snapshot())
+    #expect(viewport.shown.allSatisfy { $0.text.isEmpty })
 }
 
 @Test func aPageScrollsHistoryOrGoesToAProgramThatTakesScrolling() {

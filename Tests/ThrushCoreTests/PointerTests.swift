@@ -128,8 +128,8 @@ import ThrushFixtures
     viewport.display("next\r\n", from: &terminal)
     #expect(named(viewport.drag(at(3, 3))) == "none")
 
-    // A triple click's line stays whole as history drops the rows above it, and its press ends once history drops the
-    // line's first row, though the pressed row stays.
+    // A triple click's line stays whole as history drops the rows above it, and its press and selection end once
+    // history drops the line's first row, though the pressed row stays.
     let wrapped = String(repeating: "w", count: 15)
     terminal = Terminal(columns: 10, rows: 4, historyLimit: 2, "top\r\n\(wrapped)\r\nshort")
     viewport = mac(terminal)
@@ -138,16 +138,24 @@ import ThrushFixtures
     _ = viewport.drag(at(0, 2))
     #expect(selectedText(viewport) == "\(wrapped)\nshort")
     viewport.display("\r\nd", from: &terminal)
-    #expect(named(viewport.drag(at(0, 3))) == "none")
+    #expect(named(viewport.drag(at(0, 3))) == "none" && viewport.selection == nil)
 }
 
 @Test func aDragEndsWhenTheGridOrTheScreenChanges() {
-    var terminal = Terminal(columns: 20, rows: 4, "one two\r\nthree")
+    var terminal = Terminal(columns: 20, rows: 4, "one two\r\nthree\r\n$ ls")
     var viewport = mac(terminal)
-    _ = viewport.press(1, at(0, 0))
-    terminal.resize(to: .init(columns: 20, rows: 3))
+    // Its selection follows its text as a narrower grid rewraps the line above it.
+    _ = viewport.press(1, before(1, 0))
+    _ = viewport.drag(at(1, 15))
+    terminal.resize(to: .init(columns: 5, rows: 3))
     viewport.display(terminal.snapshot())
     #expect(named(viewport.drag(at(1, 2))) == "none")
+    #expect(selectedText(viewport) == "three")
+    // One that runs past the end of a line, as Select All's can, ends on the line's last cell as the grid narrows.
+    viewport.selection = .init(anchor: .init(row: 0, column: 0), head: .init(row: 1, column: 4))
+    terminal.resize(to: .init(columns: 4, rows: 3))
+    viewport.display(terminal.snapshot())
+    #expect(viewport.selection?.head == .init(row: 1, column: 3) && selectedText(viewport) == "one two")
 
     _ = viewport.press(1, at(0, 0))
     viewport.display("\(esc)[?1049h", from: &terminal)
@@ -335,6 +343,10 @@ import ThrushFixtures
     _ = viewport.press(1, at(2, 3))
     viewport.programListens = false
     viewport.programListens = true
+    #expect(named(viewport.release(at(2, 3), modifiers: .shift)) == "none")
+    // A replay starts its reports afresh too.
+    _ = viewport.press(1, at(2, 3))
+    viewport.replace(terminal.snapshot())
     #expect(named(viewport.release(at(2, 3), modifiers: .shift)) == "none")
 }
 

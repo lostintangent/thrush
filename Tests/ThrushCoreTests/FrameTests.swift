@@ -667,6 +667,17 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     let answered = draw(narrow)
     #expect(answered?.rowsBuilt == narrow.rows)
     #expect(pictured(answered) == expected(terminal, links: links(terminal)))
+
+    // Scrolled back through more history than a resize can bring onto the screen, the copy reflows all of it.
+    terminal.write("\r\n" + numbered(0..<20))
+    viewport.display(terminal.snapshot())
+    viewport.scroll(by: -viewport.position)
+    let narrower = Terminal.Size(columns: 10, rows: 6)
+    viewport.resizeAhead(to: narrower)
+    resized = terminal
+    resized.resize(to: narrower)
+    func rows(_ terminal: Terminal) -> [String] { (0..<terminal.rowCount).map { terminal.row(atAbsoluteIndex: $0).text } }
+    #expect(viewport.terminal.map(rows) == rows(resized))
 }
 
 @Test func theSpinnerTakesTheCursorsColorWhereverItIs() {
@@ -747,11 +758,12 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
     #expect(shown.overlays.map(\.opacity) == [0.22] && viewport.nextFrame(after: 2) == nil)
 
     // A pointer that crosses the padding in a frame or two takes the bar only as far as it faded in, and it fades
-    // out over 0.15 s, here at a frame every 1/64 s.
+    // out over 0.15 s, here at a frame every 1/64 s. A reset builds every row again, since another terminal's rows
+    // can carry the same generations.
     viewport.reset()
     viewport.display(terminal.snapshot())
     viewport.hoverCommand(at: beside(1))
-    _ = draw(&viewport, at: 3)
+    #expect(draw(&viewport, at: 3).rowsBuilt == terminal.size.rows)
     let crossing = draw(&viewport, at: 3 + 1 / 64)
     viewport.hoverCommand(at: nil)
     var opacities: [Float] = []
