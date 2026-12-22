@@ -163,8 +163,8 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     padding.selection = .init(anchor: .init(row: 9, column: 0), head: .init(row: 9, column: 1))
     terminal.startNewShell(at: size)
     let screen = terminal.snapshot()
-    selected.replace(screen, keepingPreviousShell: true)
-    padding.replace(screen, keepingPreviousShell: true)
+    selected.replace(screen, as: .newShell)
+    padding.replace(screen, as: .newShell)
     selected.scroll(by: -selected.historyCount)
     #expect(selected.selection == .init(anchor: .init(row: 4, column: 0), head: .init(row: 4, column: 3)))
     #expect(padding.selection == nil)
@@ -505,7 +505,7 @@ private func agent(rows: Int = 21, mouse: Bool = false) -> Terminal {
         var terminal = from
         var viewport = Viewport(lifts: true)
         viewport.layout(height: 200, metrics: cells, inset: 0)
-        viewport.replace(terminal.snapshot(), keepingPreviousShell: true)
+        viewport.replace(terminal.snapshot(), as: .newShell)
         viewport.beginHold()
         viewport.layout(height: 400, metrics: cells, inset: 0)
         let shown = viewport.canvasLines
@@ -1353,9 +1353,9 @@ private extension Viewport {
 
     // The replay keeps the reader's place, and numbers its own links from the start, so the same number is
     // another link there.
-    for keepingPreviousShell in [false, true] {
+    for replacement in [Viewport.Replacement.replay, .newShell] {
         viewport.holdLink(held.number, lifted: true)
-        viewport.replace(next.snapshot(), keepingPreviousShell: keepingPreviousShell)
+        viewport.replace(next.snapshot(), as: replacement)
         hit = viewport.link(at: at(0, 1))
         #expect(viewport.top == 0 && hit?.number == held.number && hit?.link.uri == "https://new.example")
         #expect(viewport.engagedLink == nil)
@@ -1371,7 +1371,7 @@ private extension Viewport {
     var shown = viewport.showIfLiftHolds(terminal.snapshot())
     #expect(shown && viewport.lift == keyboard && viewport.canvasLines.last == "$ ls")
     _ = terminal.write("\u{1b}[?1049h".utf8)
-    shown = viewport.showIfLiftHolds(terminal.snapshot()) || viewport.showIfLiftHolds(agent().snapshot(), replacing: true)
+    shown = viewport.showIfLiftHolds(terminal.snapshot()) || viewport.showIfLiftHolds(agent().snapshot(), as: .replay)
     #expect(!shown && viewport.lift == keyboard && viewport.canvasLines.last == "$ ls")
     viewport.display(terminal.snapshot())
     #expect(viewport.lift == 0)

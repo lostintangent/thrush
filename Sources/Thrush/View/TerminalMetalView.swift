@@ -599,7 +599,7 @@ package final class TerminalMetalView: PlatformView {
 
     /// Shows what synchronized output released, or has the pacer draw at the deadline of what it still holds.
     private func show(_ released: Terminal?) {
-        if let released { accept(released) } else if synchronizedOutput.deadline != nil { scheduleNextFrame() }
+        if let released { take(released) } else if synchronizedOutput.deadline != nil { scheduleNextFrame() }
     }
 
     /// When the view next changes on its own after `time`: when its picture does, or when held output shows anyway.
@@ -613,73 +613,25 @@ package final class TerminalMetalView: PlatformView {
         framePacer.nextFrame = nextFrame(after: framePacer.frameTime)
     }
 
-    private func accept(_ next: Terminal, holdsForLift: Bool = true) {
+    /// Installs a replay, a kept screen or a new shell without disturbing its native responder.
+    func replaceDisplayedTerminal(_ next: Terminal, as replacement: Viewport.Replacement = .replay) {
+        synchronizedOutput.reset()
+        take(next, as: replacement)
+    }
+
+    /// Shows the program's next output, unless it shows already, or what replaces it.
+    private func take(_ next: Terminal, as replacement: Viewport.Replacement? = nil, holdsForLift: Bool = true) {
         #if os(iOS)
-        if waitingFrame == nil, viewport.source?.generation == next.generation { return }
+        let isSettled = waitingFrame == nil
         #else
         // A copy resized ahead counts its generations apart from the program's terminal, so the answer always
         // replaces it.
-        if !viewport.isResizedAhead, viewport.source?.generation == next.generation { return }
+        let isSettled = !viewport.isResizedAhead
         #endif
-        guard applyToViewport(next, holdsForLift: holdsForLift) else { return }
-        updateDisplayedFrame()
-    }
-
-    /// Install a replay, retained screen, or new shell without disturbing its native responder.
-    func replaceDisplayedTerminal(_ next: Terminal, keepingPreviousShell: Bool = false) {
-        synchronizedOutput.reset()
-        replace(next, keepingPreviousShell: keepingPreviousShell)
-    }
-
-    private func replace(_ next: Terminal, keepingPreviousShell: Bool, holdsForLift: Bool = true) {
-        guard applyToViewport(next, replaces: true, keepingPreviousShell: keepingPreviousShell,
-                              holdsForLift: holdsForLift) else { return }
+        if replacement == nil, isSettled, viewport.source?.generation == next.generation { return }
+        guard applyToViewport(next, as: replacement, holdsForLift: holdsForLift) else { return }
         #if os(macOS)
-        macInput.invalidateAccessibleText()
-        #endif
-        updateDisplayedFrame()
-    }
-
-    /// Applies `next` to `viewport`, or holds it until the turn or lift animation ends.
-    private func applyToViewport(_ next: Terminal, replaces: Bool = false, keepingPreviousShell: Bool = false,
-                                 holdsForLift: Bool = true) -> Bool {
-        #if os(iOS)
-        if holdsGridGeometry {
-            if waitingFrame != nil || next.size != viewport.source?.size {
-                holdFrame(next, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
-                if next.size == heldGrid {
-                    heldGrid = nil
-                    onHeldGridReady?()
-                }
-                return false
-            }
-        } else if holdsForLift, !viewport.isScrolling, isLiftAnimating {
-            if waitingFrame != nil {
-                holdFrame(next, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
-                return false
-            }
-            if viewport.lift > 0 {
-                if viewport.showIfLiftHolds(next, replacing: replaces, keepingPreviousShell: keepingPreviousShell) {
-                    return true
-                }
-                holdFrame(next, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
-                armLiftHoldBackstop()
-                return false
-            }
-        } else if waitingFrame != nil {
-            holdFrame(next, replaces: replaces, keepingPreviousShell: keepingPreviousShell)
-            releaseLiftHold(force: true)
-            return false
-        }
-        #endif
-        if replaces { viewport.replace(next, keepingPreviousShell: keepingPreviousShell) }
-        else { viewport.display(next) }
-        return true
-    }
-
-    /// Shows the viewport's new content.
-    private func updateDisplayedFrame() {
-        #if os(macOS)
+        if replacement != nil { macInput.invalidateAccessibleText() }
         if viewport.source?.size == gridSize { framePacer.awaitsAnswer = false }
         #endif
         showProgramColors()
@@ -689,6 +641,39 @@ package final class TerminalMetalView: PlatformView {
         #endif
         refreshInteraction()
         invalidateOutput()
+    }
+
+    /// Applies `next` to `viewport`, or holds it until the turn or lift animation ends.
+    private func applyToViewport(_ next: Terminal, as replacement: Viewport.Replacement?, holdsForLift: Bool) -> Bool {
+        #if os(iOS)
+        if holdsGridGeometry {
+            if waitingFrame != nil || next.size != viewport.source?.size {
+                holdFrame(next, as: replacement)
+                if next.size == heldGrid {
+                    heldGrid = nil
+                    onHeldGridReady?()
+                }
+                return false
+            }
+        } else if holdsForLift, !viewport.isScrolling, isLiftAnimating {
+            if waitingFrame != nil {
+                holdFrame(next, as: replacement)
+                return false
+            }
+            if viewport.lift > 0 {
+                if viewport.showIfLiftHolds(next, as: replacement) { return true }
+                holdFrame(next, as: replacement)
+                armLiftHoldBackstop()
+                return false
+            }
+        } else if waitingFrame != nil {
+            holdFrame(next, as: replacement)
+            releaseLiftHold(force: true)
+            return false
+        }
+        #endif
+        viewport.show(next, as: replacement)
+        return true
     }
 
     #if os(macOS)
@@ -706,7 +691,7 @@ package final class TerminalMetalView: PlatformView {
     /// Simulator provides the GPU completion callback in place of a drawable presentation handler.
     func presentFinal(_ next: Terminal) async {
         synchronizedOutput.reset()
-        accept(next, holdsForLift: false)
+        take(next, holdsForLift: false)
         guard active, isInOpenWindow, MetalContext.device != nil else { return }
         finishFinalFrame()
         await withCheckedContinuation { continuation in
@@ -761,7 +746,7 @@ package final class TerminalMetalView: PlatformView {
             // The new bounds and the first frame drawn for them commit together.
             nextFramePresentsWithTransaction = true
             updateGeometry()
-            if let waiting { show(waiting) }
+            if let waiting { take(waiting.screen, as: waiting.replacement) }
         }
     }
     /// Called when a frame at the grid the hold waits for arrives. It waits until the hold ends.
@@ -769,13 +754,8 @@ package final class TerminalMetalView: PlatformView {
     /// The grid the hold waits for a frame at, while the newest frame, waiting or shown, is at another.
     private var heldGrid: Terminal.Size?
     /// A frame the held picture can't show waits for the turn or lift animation to end, and a later frame takes
-    /// its place. It remembers whether a frame it took the place of replaced the screen, as a replay does.
-    private struct WaitingFrame {
-        var screen: Terminal
-        var replaces: Bool
-        var keepingPreviousShell: Bool
-    }
-    private var waitingFrame: WaitingFrame?
+    /// its place. It's still a replacement when one it took the place of was.
+    private var waitingFrame: (screen: Terminal, replacement: Viewport.Replacement?)?
 
     /// Publishes the grid that fits the canvas's destination viewport above the inset while the held frame stays on
     /// screen, in the turn's animation with the keyboard down and again when it ends. Returns whether the hold still
@@ -802,10 +782,9 @@ package final class TerminalMetalView: PlatformView {
         return layer.animationKeys()?.contains(where: { $0.hasPrefix("transform") }) == true
     }
 
-    private func holdFrame(_ next: Terminal, replaces: Bool, keepingPreviousShell: Bool) {
-        let earlier = waitingFrame
-        waitingFrame = WaitingFrame(screen: next, replaces: replaces || earlier?.replaces == true,
-                                    keepingPreviousShell: keepingPreviousShell || earlier?.keepingPreviousShell == true)
+    private func holdFrame(_ next: Terminal, as replacement: Viewport.Replacement?) {
+        let earlier = waitingFrame?.replacement
+        waitingFrame = (next, earlier == .newShell ? earlier : replacement ?? earlier)
     }
 
     private func clearLiftHold(keepingFrame: Bool = false) {
@@ -833,15 +812,7 @@ package final class TerminalMetalView: PlatformView {
                 layer.removeAnimation(forKey: key)
             }
         }
-        show(waiting, holdsForLift: false)
-    }
-
-    private func show(_ waiting: WaitingFrame, holdsForLift: Bool = true) {
-        if waiting.replaces {
-            replace(waiting.screen, keepingPreviousShell: waiting.keepingPreviousShell, holdsForLift: holdsForLift)
-        } else {
-            accept(waiting.screen, holdsForLift: holdsForLift)
-        }
+        take(waiting.screen, as: waiting.replacement, holdsForLift: false)
     }
     #endif
 
@@ -1195,7 +1166,7 @@ package final class TerminalMetalView: PlatformView {
         // output completes releases, and its layout presents with this frame.
         takingOutput = true
         beforeOutputDraw?()
-        if let released = synchronizedOutput.release(at: framePacer.frameTime) { accept(released) }
+        if let released = synchronizedOutput.release(at: framePacer.frameTime) { take(released) }
         takingOutput = false
         updateGeometry()
         #if os(macOS)

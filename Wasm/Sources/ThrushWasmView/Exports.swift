@@ -640,7 +640,7 @@ private final class View {
     var theme = TerminalTheme.dark
     var width = 0
     /// What the terminal's next copy replaces the content the view shows with, if anything.
-    var replaces: Replacement?
+    var replaces: Viewport.Replacement?
     /// The progress, title and working directory `thrush_changes` last reported.
     var report: [UInt8] = []
     /// Whether input since the cursor's blink last restarted took the view to the latest or let go of the selection,
@@ -648,20 +648,13 @@ private final class View {
     var redraws = false
     private var generation: UInt64?
 
-    enum Replacement {
-        /// A replay, where the view finds the reader's place.
-        case replay
-        /// A new shell's screen below the previous shell's, which keeps its rows where they were.
-        case newShell
-    }
-
     /// Takes the terminal's latest copy at `time`, unless synchronized output holds it.
     func display(_ terminal: Terminal, at time: Double) {
         if let replacement = replaces {
             replaces = nil
             generation = terminal.generation
             gate.reset()
-            viewport.replace(terminal, keepingPreviousShell: replacement == .newShell)
+            viewport.replace(terminal, as: replacement)
             return
         }
         let shown = terminal.generation != generation ? gate.submit(terminal, at: time) : gate.release(at: time)

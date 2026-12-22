@@ -545,7 +545,7 @@ import ThrushCore
             case .replaced:
                 shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
-                metalView?.replaceDisplayedTerminal(screen, keepingPreviousShell: true)
+                metalView?.replaceDisplayedTerminal(screen, as: .newShell)
                 hasScreen = true
                 phase = .connected
                 probe.observe?(.ready(resumed: false))

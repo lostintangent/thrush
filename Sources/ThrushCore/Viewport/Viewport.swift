@@ -267,19 +267,30 @@ package struct Viewport {
         restore(place, at: row, holdingPlace: holds, from: old)
     }
 
-    /// Shows `next` through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if `replacing`, unless it would
-    /// lower the lift, and returns whether it did. A host animating the lift holds content that would lower it until
-    /// the animation ends.
-    package mutating func showIfLiftHolds(_ next: consuming Terminal, replacing: Bool = false,
-                                          keepingPreviousShell: Bool = false) -> Bool {
+    /// What new content is, when it isn't the program's next output.
+    package enum Replacement {
+        /// A replay, where the viewport finds the reader's place again.
+        case replay
+        /// A new shell's screen below the previous shell's, whose rows keep their places in history.
+        case newShell
+    }
+
+    /// Shows `next` unless it would lower the lift, and returns whether it did. A host animating the lift holds content
+    /// that would lower it until the animation ends.
+    package mutating func showIfLiftHolds(_ next: consuming Terminal, as replacement: Replacement? = nil) -> Bool {
         var after = self
-        if replacing { after.replace(next, keepingPreviousShell: keepingPreviousShell) } else { after.display(next) }
+        after.show(next, as: replacement)
         guard after.lift >= lift else { return false }
         self = after
         return true
     }
 
-    package mutating func replace(_ next: consuming Terminal, keepingPreviousShell: Bool = false) {
+    /// Shows the program's next output, or what replaces it.
+    package mutating func show(_ next: consuming Terminal, as replacement: Replacement?) {
+        if let replacement { replace(next, as: replacement) } else { display(next) }
+    }
+
+    package mutating func replace(_ next: consuming Terminal, as replacement: Replacement = .replay) {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         isResizedAhead = false
         rows.reset()
@@ -289,7 +300,7 @@ package struct Viewport {
         (menuLink, pointedLink) = (nil, nil)
         endPress()
         clearOverlays()
-        if keepingPreviousShell {
+        if replacement == .newShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             let history = next.history.count
             display(next)
