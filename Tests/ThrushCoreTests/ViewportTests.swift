@@ -191,7 +191,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 @Test func onMacAShorterGridsWaitKeepsTheScreensTopRowUnderThePointer() {
     // The window shrinks under a shell with its cursor on the bottom row, and the latest moves past the screen's top
     // while the old grid still shows from it.
-    let terminal = Terminal(columns: 20, rows: 6,
+    var terminal = Terminal(columns: 20, rows: 6,
                             "see \(esc)]8;;https://b.io\u{7}the docs\(esc)]8;;\u{7}\r\n\n\n\n\n$ ")
     var viewport = Viewport()
     viewport.layout(height: 60, metrics: cells, inset: 0)
@@ -202,6 +202,12 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(viewport.link(at: at(0, 5))?.link.uri == "https://b.io")
     _ = viewport.press(3, at(0, 1))
     #expect(selectedText(viewport) == "see the docs")
+
+    // Shift scrolls back onto the screen's rows while the program reports the mouse. A wheel toward the latest from
+    // there goes to the latest the screen already shows, and the program hears nothing.
+    viewport.display("\(esc)[?1000h", from: &terminal)
+    viewport.scroll(by: -20)
+    #expect(viewport.scroll(by: 10, offeringToProgram: true) == 0 && viewport.position == 30)
 }
 
 @Test func outputHoldsTheLineUnderAScrollAndAShortPullSettlesAtTheLatest() {
@@ -224,15 +230,19 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 }
 
 @Test func aScrollInAFullScreenProgramPassesAtOnce() {
-    var viewport = phone(agent(mouse: true))
+    var terminal = agent(mouse: true)
+    var viewport = phone(terminal)
     viewport.beginScroll(offering: -25)
     #expect(viewport.passes)
     #expect(viewport.pass(-25) == -2)
-    #expect(viewport.pass(-7) == -1)
+    #expect(viewport.pass(-9) == -1)
     #expect(viewport.pass(4) == 0, "A turn back drops what the other way left over.")
     #expect(viewport.pass(8) == 1)
     viewport.endScroll()
     #expect(viewport.position == 0 && viewport.isAtLatest)
+    viewport.display("\(esc)[?1049l", from: &terminal)
+    viewport.beginScroll(offering: 8)
+    #expect(viewport.pass(8) == 0, "A screen switch drops what the other screen's scroll left over.")
 }
 
 @Test func aTurnThatChangesTheHeightAndTheInsetTogetherHoldsAPlaceOrKeepsTheCursorsRowInView() {
@@ -246,6 +256,11 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     viewport.endHold()
     viewport.layout(height: 400, metrics: cells, inset: keyboard)
     #expect(viewport.canvasLines.first == "row 35" && !viewport.isAtLatest)
+    // A text size twice as large holds it too, in rows twice as tall.
+    viewport.layout(height: 400, metrics: GridMetrics(scale: 1, pointSize: 20, lineHeight: 1, padding: (0, 0, 0, 0),
+                                                      advance: 20, ascent: 16, xHeight: 10, ascender: 14),
+                    inset: keyboard)
+    #expect(viewport.rowHeight == 20 && viewport.canvasLines.first == "row 35")
 
     viewport.scrollToLatest()
     viewport.layout(height: 200, metrics: cells, inset: 120)
@@ -264,6 +279,8 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     // The wait pulls 20 rows of history above the held grid's top, and the 20 the canvas shows past its bottom draw
     // around it.
     #expect(viewport.isAtLatest && viewport.lift == 0 && viewport.rowsAround == 20)
+    // The 20 below the screen's last row have no content, so on a canvas for all 80 only 60 draw.
+    #expect(viewport.frame(width: 200, height: 800, theme: .dark)?.rows.count == 60)
     // They only grow while the turn lasts, so a canvas that swings back keeps them.
     viewport.layout(height: 200, metrics: cells, inset: 0)
     #expect(viewport.rowsAround == 20)
@@ -329,6 +346,14 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     viewport.scroll(by: -120)
     #expect(viewport.scroll(by: 40, offeringToProgram: true) == 0)
     #expect(viewport.position == 130)
+
+    // Output during a scroll the program takes doesn't move the view. The scroll's later steps still go to the
+    // program, and the view would carry it nowhere but the latest.
+    viewport.scrollToLatest()
+    viewport.beginScroll(offering: -10)
+    viewport.display("\r\nmore", from: &terminal)
+    #expect(viewport.scroll(by: -10) == -1 && viewport.pass(-10) == -1 && viewport.position == 210)
+    #expect(viewport.latest == 220 && viewport.head(for: 150) == 220)
 }
 
 @Test func aScreenSwitchEndsTheScrollAndGoesToTheLatest() {
@@ -345,12 +370,16 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 }
 
 @Test func hidingTheKeyboardHoldsAPlaceInHistoryAndBringsOneNearTheScreenToTheLatest() {
-    var viewport = phone(shell())
+    var terminal = shell()
+    var viewport = phone(terminal)
     viewport.scroll(by: -140)
     #expect(viewport.position == 260 && !viewport.isAtLatest)
     viewport.cover(0)
     // The taller grid's latest pulls 19 rows of history back, past the place.
     #expect(viewport.position == 210 && viewport.isAtLatest)
+    // That latest is the screen's, so a program reporting the mouse hears a scroll from it.
+    viewport.display("\(esc)[?1000h", from: &terminal)
+    #expect(viewport.scroll(by: -10, offeringToProgram: true) == -1 && viewport.isAtLatest)
 
     viewport.cover(keyboard)
     viewport.scroll(by: -300)

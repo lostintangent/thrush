@@ -78,13 +78,13 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
         Terminal.RGB(red: UInt8(truncatingIfNeeded: hex >> 16), green: UInt8(truncatingIfNeeded: hex >> 8),
                      blue: UInt8(truncatingIfNeeded: hex))
     }
-    // The ink of each glyph in the first row, left to right.
+    // The ink of each glyph and line in the first row, left to right.
     func inks(_ text: String, theme: TerminalTheme = .light) throws -> [Terminal.RGB] {
         let terminal = Terminal(columns: 10, rows: 1, text)
         var builder = RowBuilder()
         let frame = draw(&builder, terminal, theme: theme)
         let colors = try #require(frame.colors)
-        return try #require(frame.rows.first?.quads).filter { $0.material == Material.glyph }.map {
+        return try #require(frame.rows.first?.quads).filter { $0.material == Material.glyph || $0.y > 0 }.map {
             $0.paint & 0x80000000 == 0 ? colors[Int($0.paint)] : rgb($0.paint)
         }
     }
@@ -98,6 +98,8 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     #expect(try inks("\(esc)]4;4;#005e9e\u{7}\(esc)[38;5;250;44mf") == [rgb(0xbcbcbc)])
     // In the dark theme, text on its light blue takes black.
     #expect(try inks("\(esc)[97;44ma", theme: .dark) == [rgb(0x000000)])
+    // An underline keeps its contrast too, under a blank cell as under text.
+    #expect(try inks("\(esc)[38;5;250;44;4m ") == [white])
 }
 
 @Test func aThemeWithOnlyABackgroundAndACursorDrawsTheirTextInBlackOrWhite() throws {
@@ -619,6 +621,10 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
                                                   RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks(),
                                                   RowLinks()]))
     #expect(pictured(frame).count == 4)
+    // On a canvas tall enough for every drawn row, the cursor draws on the prompt's.
+    let tall = metrics.canvas(for: .init(columns: 16, rows: 5))
+    let whole = viewport.frame(width: tall.width, height: tall.height, theme: .dark)
+    #expect(whole?.cursor != nil && whole?.cursor?.top == whole?.rows.last?.top)
     viewport.endHold()
     #expect(viewport.rowsAround == 0)
     // The turn ends on a canvas that takes as many rows below as the held frame did, without the row above.
