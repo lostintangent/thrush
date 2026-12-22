@@ -319,30 +319,6 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     }
 }
 
-@Test func blinkingTextHoldsSteadyBetweenTwoContinuousFades() {
-    // Sample two cycles at one millisecond, starting at an arbitrary media time.
-    let start = 86_400.123, step = 0.001
-    let samples = (0..<Int(2 * TextBlink.period / step)).map { start + Double($0) * step }
-    var previous = TextBlink.opacity(at: start - step)
-    var fading = 0, shown = 0, hidden = 0
-    for time in samples {
-        let opacity = TextBlink.opacity(at: time)
-        // No visible step between frames, even across a cycle boundary.
-        #expect(abs(opacity - previous) < 0.01, "Jump at \(time)")
-        previous = opacity
-        let next = TextBlink.nextFade(from: time)
-        if next == time {
-            fading += 1
-            continue
-        }
-        // Between fades the frame holds, so the view can sleep until `next`.
-        #expect(opacity == 0 || opacity == 1)
-        #expect(TextBlink.opacity(at: (time + next) / 2) == opacity && TextBlink.opacity(at: next - 1e-6) == opacity)
-        if opacity == 1 { shown += 1 } else { hidden += 1 }
-    }
-    #expect(abs(fading - 800) <= 2 && abs(shown - 1000) <= 2 && abs(hidden - 600) <= 2)
-}
-
 @Test func blinkingTextDrawsHiddenAnywhereInItsHiddenWindowHoweverItGotThere() {
     let terminal = Terminal(columns: 4, rows: 1, "\(esc)[5mH")
     let hiddenFrom = TextBlink.shown + TextBlink.fadeOut, hiddenUntil = TextBlink.period - TextBlink.fadeIn

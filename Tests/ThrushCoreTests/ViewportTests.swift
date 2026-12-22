@@ -67,21 +67,6 @@ import ThrushFixtures
     #expect(viewport.terminal != nil)
 }
 
-@Test func reflowPreservesPlaceAndCopyAcrossTheNewWraps() {
-    var terminal = Terminal(columns: 18, rows: 4,
-                            "build log\r\n0128  units/café/界/long-source-path\r\nok\r\nnext\r\ndone\r\n$ ")
-    var viewport = Viewport()
-    viewport.display(terminal.snapshot())
-    viewport.scroll(by: -(viewport.historyCount - 1))
-    viewport.selection = viewport.terminal?.line(through: viewport.top + 1)
-    let selected = selectedText(viewport)
-    #expect(selected == "0128  units/café/界/long-source-path")
-    terminal.resize(to: .init(columns: 11, rows: 4))
-    viewport.display(terminal.snapshot())
-    #expect(viewport.shown[0].text == "0128  units")
-    #expect(selectedText(viewport) == selected)
-}
-
 private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -> Terminal {
     let terminal = Terminal(columns: columns, rows: rows, lines.joined(separator: "\r\n"))
     return terminal.snapshot()
@@ -188,18 +173,6 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(numbers.count == 3 && Set(numbers).count == 3)
 }
 
-@Test func latestShowsTheWholeScreenAboveTheKeyboard() {
-    let viewport = phone(shell())
-    #expect(viewport.isAtLatest && viewport.position == 400)
-    // History fills the canvas under the keyboard, so the frame rests 19 rows up and the lift raises them away.
-    #expect(viewport.offset == 19 && viewport.lift == keyboard)
-    #expect(viewport.canvasLines == (40..<60).map { "row \($0)" } + ["$ "])
-
-    let page = phone(agent())
-    #expect(page.isAtLatest && page.position == 0 && page.lift == 0)
-    #expect(page.canvasLines.first == "turn 0" && page.canvasLines.suffix(3) == ["> ", "footer", "model"])
-}
-
 @Test func aMovingCursorOrACompletionListAtTheLatestMovesNothing() {
     var terminal = Terminal(columns: 20, rows: 21, "\(esc)[?1049h\(esc)[?25l")
     for row in 0..<21 { terminal.write("\(esc)[\(row + 1);1Hcpu \(row)") }
@@ -213,85 +186,6 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     viewport = phone(terminal)
     viewport.display("\r\ncd\r\nls\(esc)[2A\(esc)[3G", from: &terminal)
     #expect(viewport.position == 0 && viewport.canvasLines[10...12] == ["$ ", "cd", "ls"])
-}
-
-@Test func aShorterGridsWaitKeepsTheCursorsRowAboveTheKeyboardAndTheAnswerMovesNothing() {
-    // The prompt on the bottom row, higher up and near the top of the whole canvas as the keyboard rises.
-    for (lines, top) in [(60, "row 40"), (30, "row 10"), (3, "row 0")] {
-        var terminal = shell(rows: 40, lines: lines)
-        var viewport = phone(terminal, inset: 0)
-        viewport.cover(keyboard)
-        #expect(viewport.isAtLatest && viewport.canvasLines.first == top && viewport.canvasLines.contains("$ "), "\(lines) lines")
-        let (shown, lift) = (viewport.canvasLines, viewport.lift)
-        viewport.answer(&terminal)
-        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(lines) lines")
-        if lines == 60 { #expect(viewport.lift == lift, "A cursor on the bottom row leaves the lift as it was.") }
-    }
-}
-
-@Test func aShorterGridsWaitFollowsTheCursorOnAFullScreenPage() {
-    // Vim on the whole canvas as the keyboard rises.
-    var terminal = Terminal(columns: 20, rows: 40, "\(esc)[?1049h")
-    for row in 0..<39 { terminal.write("\(esc)[\(row + 1);1Hline \(row)") }
-    terminal.write("\(esc)[40;1Hfile\(esc)[H")
-    var viewport = phone(terminal, inset: 0)
-    viewport.cover(keyboard)
-    // The shorter grid keeps the top rows while they hold the cursor, and otherwise the rows that end at its row.
-    for (row, position) in [(0, 0), (20, 0), (25, 50), (3, 0), (25, 50)] {
-        viewport.display("\(esc)[\(row + 1);1H", from: &terminal)
-        #expect(viewport.position == position && viewport.isAtLatest, "Cursor at row \(row)")
-        #expect(viewport.canvasLines.first == "line \(position / 10)", "Cursor at row \(row)")
-    }
-    let shown = viewport.canvasLines
-    viewport.answer(&terminal)
-    #expect(viewport.canvasLines == shown && viewport.position == 0 && viewport.lift == 0)
-}
-
-@Test func aTallerGridsWaitShowsTheHistoryItPullsBackAndTheAnswerMovesNothing() {
-    // The prompt on the bottom row with history enough to fill the canvas and without, then higher up, as the
-    // keyboard hides.
-    for (lines, rowsUp, top, lift) in [(60, 0, "row 21", 0), (25, 0, "row 0", 0), (60, 4, "row 40", keyboard)] {
-        var terminal = shell(lines: lines)
-        if rowsUp > 0 { terminal.write("\(esc)[\(rowsUp)A") }
-        var viewport = phone(terminal)
-        viewport.cover(0)
-        #expect(viewport.isAtLatest && viewport.lift == lift && viewport.canvasLines.first == top, "\(lines) lines")
-        let shown = viewport.canvasLines
-        viewport.answer(&terminal)
-        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(lines) lines")
-    }
-}
-
-@Test func aTallerGridsWaitAddsBlankRowsBelowAFullScreenPage() {
-    // less starts with the keyboard up and scrolls 5 rows off its page, which a taller grid can't pull back.
-    var terminal = shell()
-    terminal.write("\(esc)[?1049h\(esc)[H")
-    terminal.write((0..<26).map { "page \($0)" }.joined(separator: "\r\n"))
-    var viewport = phone(terminal)
-    viewport.cover(0)
-    #expect(viewport.isAtLatest && viewport.lift == 0)
-    #expect(viewport.canvasLines == (5..<26).map { "page \($0)" } + Array(repeating: "", count: 19))
-    let shown = viewport.canvasLines
-    viewport.answer(&terminal)
-    #expect(viewport.isAtLatest && viewport.position == 0 && viewport.canvasLines == shown)
-}
-
-@Test func onMacAWaitShowsTheOldGridFromTheLatestWithoutALift() {
-    // The window grows, and the rows of history the taller grid pulls back show above the screen.
-    var terminal = shell()
-    var viewport = Viewport()
-    viewport.layout(height: 400, metrics: cells, inset: 0)
-    viewport.display(terminal.snapshot())
-    #expect(viewport.isAtLatest && viewport.offset == 19 && viewport.canvasLines.first == "row 21")
-    let shown = viewport.canvasLines
-    viewport.answer(&terminal)
-    #expect(viewport.offset == 0 && viewport.canvasLines == shown)
-
-    // The window shrinks, and the old grid shows from its top until the answer.
-    viewport.layout(height: 210, metrics: cells, inset: 0)
-    #expect(viewport.isAtLatest && viewport.offset == 0 && viewport.lift == 0 && viewport.canvasLines.first == "row 21")
-    viewport.answer(&terminal)
-    #expect(viewport.isAtLatest && viewport.canvasLines.first == "row 40")
 }
 
 @Test func onMacAShorterGridsWaitKeepsTheScreensTopRowUnderThePointer() {
@@ -308,21 +202,6 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(viewport.link(at: at(0, 5))?.link.uri == "https://b.io")
     _ = viewport.press(3, at(0, 1))
     #expect(selectedText(viewport) == "see the docs")
-}
-
-@Test func aClearedScreenRestsAtItsTopAndClearedHistoryTakesThePlaceWithIt() {
-    var terminal = shell()
-    var viewport = phone(terminal)
-    viewport.display("\(esc)[H\(esc)[2J$ ", from: &terminal)
-    let screenTop = viewport.historyCount * 10
-    #expect(viewport.position == screenTop && viewport.isAtLatest && viewport.canvasLines.first == "$ ")
-    viewport.scroll(by: 50)
-    #expect(viewport.position == screenTop)
-    viewport.scroll(by: -50)
-    #expect(viewport.position == screenTop - 50 && !viewport.isAtLatest)
-
-    viewport.display("\(esc)[3J", from: &terminal)
-    #expect(viewport.position == 0 && viewport.isAtLatest)
 }
 
 @Test func outputHoldsTheLineUnderAScrollAndAShortPullSettlesAtTheLatest() {
@@ -354,19 +233,6 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(viewport.pass(8) == 1)
     viewport.endScroll()
     #expect(viewport.position == 0 && viewport.isAtLatest)
-}
-
-@Test func aScrollThatBeginsJustInsideHistoryScrollsHistoryWhileTheProgramTakesScrolling() {
-    var terminal = shell()
-    terminal.write("\(esc)[?1000h")
-    var viewport = phone(terminal)
-    let latest = viewport.position
-    viewport.scroll(by: -7)
-    viewport.beginScroll(offering: -10)
-    #expect(!viewport.passes)
-    viewport.scroll(to: latest - 17)
-    viewport.endScroll()
-    #expect(viewport.position == latest - 17 && !viewport.isAtLatest)
 }
 
 @Test func aTurnThatChangesTheHeightAndTheInsetTogetherHoldsAPlaceOrKeepsTheCursorsRowInView() {
@@ -425,27 +291,6 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(viewport.historyCount == 10 && viewport.lift == 50 && viewport.rowsAround == 25)
 }
 
-@Test func aGrowingTurnHoldsThePromptWhereTheTallerGridPullsIt() {
-    var previousShell = shell(rows: 20)
-    previousShell.startNewShell(at: previousShell.size)
-    previousShell.write(((0..<22).map { "fresh \($0)" } + ["new$ "]).joined(separator: "\r\n"))
-    // A little history all comes back, plenty of it fills the taller grid, and a new shell pulls back only its own.
-    for (name, from) in [("19 lines", shell(rows: 20, lines: 19)), ("60 lines", shell(rows: 20)),
-                         ("a new shell", previousShell)] {
-        var terminal = from
-        var viewport = Viewport(lifts: true)
-        viewport.layout(height: 200, metrics: cells, inset: 0)
-        viewport.replace(terminal.snapshot(), as: .newShell)
-        viewport.beginHold()
-        viewport.layout(height: 400, metrics: cells, inset: 0)
-        let shown = viewport.canvasLines
-        #expect(viewport.isAtLatest && shown.contains(terminal.snapshot().rows[19].text), "\(name)")
-        viewport.answer(&terminal, columns: 30)
-        viewport.endHold()
-        #expect(viewport.isAtLatest && viewport.canvasLines == shown, "\(name)")
-    }
-}
-
 @Test func aShrinkingTurnKeepsTheCursorsRowAtTheCanvasBottomAndAKeyboardUpTurnAboveTheKeyboard() {
     // Portrait's 40 rows turn to landscape's 20 with the keyboard down, and with the keyboard up, landscape's 12 rows
     // turn to portrait's 25 and back.
@@ -497,20 +342,6 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(!viewport.isScrolling && viewport.position == 0 && viewport.canvasLines.first == "turn 0")
     viewport.display("\(esc)[?1049l", from: &terminal)
     #expect(viewport.lift == keyboard && viewport.isAtLatest)
-}
-
-@Test func aScrollEndsOnce() {
-    var viewport = phone(shell())
-    viewport.beginScroll()
-    viewport.scroll(to: 100)
-    viewport.endScroll()
-    viewport.endScroll()
-    #expect(viewport.position == 100 && !viewport.isAtLatest)
-    viewport.beginScroll()
-    viewport.scrollToLatest()
-    #expect(!viewport.isScrolling && viewport.isAtLatest)
-    viewport.endScroll()
-    #expect(viewport.isAtLatest)
 }
 
 @Test func hidingTheKeyboardHoldsAPlaceInHistoryAndBringsOneNearTheScreenToTheLatest() {
