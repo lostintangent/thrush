@@ -442,7 +442,7 @@ public struct Terminal: Sendable {
             modes.applicationKeypad = false
             return
         case .index:
-            restrict()
+            endPendingWrap()
             index()
         case .nextLine:
             screen.move(toColumn: 0)
@@ -452,7 +452,7 @@ public struct Terminal: Sendable {
             return
         case .reverseIndex:
             // RI moves up a row, or scrolls the region down at its top margin.
-            restrict()
+            endPendingWrap()
             if screen.row == screen.scrollRegion.lowerBound {
                 screen.scroll(screen.scrollRegion, down: 1, style: pen.eraseStyle)
             } else {
@@ -470,7 +470,7 @@ public struct Terminal: Sendable {
         }
         switch function {
         case .insertCharacters:
-            restrict()
+            endPendingWrap()
             screen.shift(.insert, inRow: screen.row, at: screen.column, count: parameter(0, default: 1),
                          style: pen.eraseStyle)
         case .cursorUp: screen.move(toRow: row(above: parameter(0, default: 1)), column: screen.column)
@@ -515,36 +515,36 @@ public struct Terminal: Sendable {
             if let range = EraseRange(rawValue: parameter(0)) { eraseLine(range) }
         case .insertLines:
             // IL and DL act only inside the scroll region, and return to the first column there.
-            restrict()
+            endPendingWrap()
             if screen.scrollRegion.contains(screen.row) {
                 screen.scroll(screen.row...screen.scrollRegion.upperBound, down: parameter(0, default: 1),
                               style: pen.eraseStyle)
                 screen.move(toColumn: 0)
             }
         case .deleteLines:
-            restrict()
+            endPendingWrap()
             if screen.scrollRegion.contains(screen.row) {
                 screen.scroll(screen.row...screen.scrollRegion.upperBound, up: parameter(0, default: 1),
                               style: pen.eraseStyle)
                 screen.move(toColumn: 0)
             }
         case .deleteCharacters:
-            restrict()
+            endPendingWrap()
             screen.shift(.delete, inRow: screen.row, at: screen.column, count: parameter(0, default: 1),
                          style: pen.eraseStyle)
         case .scrollUp:
             // SU never moves rows into history. A scroll can bring text beside a blank last cell under a
             // pending wrap. A replay reaches that pending wrap from the alternate screen, so on the alternate
             // screen itself SU and SD end it.
-            if screen.isAlternate { restrict() }
+            if screen.isAlternate { endPendingWrap() }
             screen.scroll(screen.scrollRegion, up: parameter(0, default: 1), style: pen.eraseStyle)
         case .scrollDown:
             // Unlike SU, SD opens rows in the default background rather than the pen's.
-            if screen.isAlternate { restrict() }
+            if screen.isAlternate { endPendingWrap() }
             screen.scroll(screen.scrollRegion, down: parameter(0, default: 1), style: Style())
         case .eraseCharacters:
             // ECH blanks cells from the cursor without moving it or the cells after them.
-            restrict()
+            endPendingWrap()
             screen.erase(screen.column..<(screen.column + parameter(0, default: 1)), inRow: screen.row,
                          style: pen.eraseStyle)
         case .primaryDeviceAttributes:
@@ -701,7 +701,7 @@ public struct Terminal: Sendable {
 
     /// Brings a cursor at the pending wrap back to the last column, as most functions that act at the cursor
     /// do first.
-    private mutating func restrict() { screen.move(toRow: screen.row, column: screen.column) }
+    private mutating func endPendingWrap() { screen.move(toRow: screen.row, column: screen.column) }
 
     // CUU and CUD stop at the scroll margin when they start inside the region, and at the screen's edge otherwise.
     private func row(above count: Int) -> Int {
@@ -919,6 +919,8 @@ public struct Terminal: Sendable {
     private mutating func softReset() {
         let kept = (tracking: modes.mouseTracking, sgr: modes.mouseSGR, appearance: modes.reportAppearance)
         resetModes()
+        pen = Style()
+        characterSets = CharacterSets()
         modes.mouseTracking = kept.tracking
         modes.mouseSGR = kept.sgr
         modes.reportAppearance = kept.appearance
@@ -934,6 +936,8 @@ public struct Terminal: Sendable {
     /// none.
     private mutating func fullReset() {
         resetModes()
+        pen = Style()
+        characterSets = CharacterSets()
         screen.reset()
         images = Images()
         progress = nil
@@ -948,15 +952,12 @@ public struct Terminal: Sendable {
         screen.setAlternate(enabled, pen: pen)
     }
 
-    /// Both resets return the modes, the pen and the character sets to their defaults, except LNM and the
-    /// blink that DECSET 12 chose, which survive.
+    /// Both resets return the modes to their defaults, except LNM and the blink that DECSET 12 chose, which survive.
     private mutating func resetModes() {
         var reset = Modes()
         reset.cursorBlink = modes.cursorBlink
         reset.newLine = modes.newLine
         modes = reset
-        pen = Style()
-        characterSets = CharacterSets()
     }
 
     private mutating func setModes(enabled: Bool, in chunk: Span<UInt8>) {

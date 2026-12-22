@@ -50,7 +50,7 @@ import ThrushCore
     }
 }
 
-@Test func sgrOperandLimitsAndCancellationMatchAtEverySplit() {
+@Test func sgrParameterLimitsAndCancellationMatchAtEverySplit() {
     let csi = "\u{1b}["
     let text = csi + "1;4;38:2::9:8:7;48;5;42mA" + csi + "0;31;7\u{18}B"
         + csi + "3" + String(repeating: ":1", count: 31) + ";4:0;7mC"
@@ -65,9 +65,9 @@ import ThrushCore
     var changed = initial
     changed.italic = true
     changed.inverse = true
-    changed.underline = .none // The zero in 4:0 is the 32nd colon field.
+    changed.underline = .none // The zero in 4:0 is the 32nd subparameter.
     var unbold = changed
-    unbold.bold = false // Operand 32 is 22. The following reset is past the limit.
+    unbold.bold = false // Parameter 32 is 22. The following reset is past the limit.
     // CAN cancels the reset before B. The empty SGR before E resets all attributes.
     let expected = [initial, initial, changed, unbold, .init()]
 

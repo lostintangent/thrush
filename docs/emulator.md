@@ -275,7 +275,7 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | A whole sequence's parameter bytes are found as one run, by a scan kept out of line | `Parser.endOfParameters`, used by `readControlSequence` and `header(in:from:)` | sgr +3.8%, cursor +2.1%, codex +2.1% if inlined |
 | A string's text is read as runs | `Parser.readSequence` | codex +22.8% |
 | Base64 decodes inline in each caller | `Base64.decode`, for OSC 52 and images | a 10 MB copy +3.1% out of line |
-| SGR applies its operands as it reads them, in order | `Style.applySGR`, one reader kept out of line | sgr +41%, codex +21.5%, vim +17%, sgr +8% if inlined |
+| SGR applies its parameters as it reads them, in order | `Style.applySGR`, one reader kept out of line | sgr +41%, codex +21.5%, vim +17%, sgr +8% if inlined |
 | Each family's functions are performed by their own small function | `perform`'s family switch | scroll +10.3%, region +6.1%, ascii +5.1% |
 | C0's `perform` stays small enough to inline into `write`, with tabs and backspace kept out of line | `Terminal.tab` and `Terminal.backspace` | scroll +8.9%, region +3.4%, ascii +2% in cycles if tabs inline, scroll +1.4% if backspace does |
 | DCS's `perform` also inlines into `write`, with its DECRQSS answer built out of line | `Style.statusString` | sgr +2.9% to +4.7% in cycles if inlined |
