@@ -1,7 +1,7 @@
 """What the end-to-end runners share: waiting and reports, the mock server, the packaged Mac app and its
 window, the UI test runner, thrush-server, and captures read in sRGB and checked against the theme specifications."""
 import collections
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import functools
 from itertools import groupby
 import json
@@ -59,39 +59,65 @@ def save(path, value):
 
 
 @contextmanager
+def running(command, log, env=None):
+    """Runs a command in a process group of its own, which ends with the block, and yields its process."""
+    with log.open("w") as output, subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
+                                                   start_new_session=True) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                # macOS refuses to signal a group whose processes have all just exited.
+                with suppress(PermissionError, ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+
+
+def printed(pattern, log):
+    """What `pattern` captures from a line of `log`, or None until the line is there."""
+    match = re.search(pattern, log.read_text(errors="replace"), re.M)
+    return match and match[1]
+
+
+@contextmanager
 def mock_server(out):
     """Serves the scripted tests in peers/mock-server.ts on a loopback port and yields its address."""
     log = out / "mock-server.log"
-    with log.open("w") as output:
-        server = subprocess.Popen(["bun", "Tests/E2E/peers/mock-server.ts"], stdout=output, stderr=subprocess.STDOUT,
-                                  cwd=ROOT, env=dict(os.environ, THRUSH_HOST="127.0.0.1", THRUSH_PORT="0"))
-        try:
-            def endpoint():
-                if server.poll() is not None:
-                    raise RuntimeError("The mock server exited: " + log.read_text())
-                match = re.search(r"^Thrush mock server listening at (http://127\.0\.0\.1:\d+)$", log.read_text(), re.M)
-                return match.group(1) if match else None
-            # Bun has taken 80 seconds to listen while a hosted runner pages the newly booted simulator in.
-            address = wait("the mock server", endpoint, 180)
-            print(f"Mock server ready at {address}", flush=True)
-            yield address
-        finally:
-            server.terminate()
-            try:
-                server.wait(10)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
+    env = dict(os.environ, THRUSH_HOST="127.0.0.1", THRUSH_PORT="0")
+    with running(["bun", "Tests/E2E/peers/mock-server.ts"], log, env) as process:
+        # Bun has taken 80 seconds to listen while a hosted runner pages the newly booted simulator in.
+        address = wait("the mock server's address", lambda: printed(
+            r"^Thrush mock server listening at (http://127\.0\.0\.1:\d+)$", log), 180, process)
+        print(f"Mock server ready at {address}", flush=True)
+        yield address
 
 
-def mac_app(out, **source):
-    """Packages the end-to-end test app for the Mac and saves what it was built from."""
-    subprocess.run([ROOT / "scripts/build-app.sh", "e2e", "mac"], cwd=ROOT, check=True)
-    bundle = ROOT / ".build/e2e/mac/Thrush.app"
-    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+def open_run(parser):
+    """Parses a runner's options, and opens the empty folder `--output` names for its captures and logs."""
+    parser.add_argument("--output", type=Path, required=True, help="A new or empty folder for the captures and logs.")
+    options = parser.parse_args()
+    out = options.output = options.output.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        parser.error("Use an empty output folder.")
+    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+    report_failures(out)
+    # Leave through every block that cleans up, such as a disposable phone's.
+    signal.signal(signal.SIGTERM, lambda signum, _: sys.exit(128 + signum))
+    return options
+
+
+def build_app(platform, out):
+    """Packages the end-to-end test app for `mac` or `simulator`, and saves what it was built from."""
+    run_logged(["scripts/build-app.sh", "e2e", platform], out / "build.log", 900)
+    bundle = ROOT / ".build/e2e" / platform / "Thrush.app"
+    info = plistlib.loads((bundle / ("Contents/Info.plist" if platform == "mac" else "Info.plist")).read_bytes())
     save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
-                                   toolchain=info["ThrushToolchain"], **source,
-                                   os=subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()))
+                                   toolchain=info["ThrushToolchain"]))
     return bundle
 
 
@@ -329,23 +355,10 @@ def build_server(out):
 @contextmanager
 def server(executable, data, shell, log):
     """Runs thrush-server with `shell` on a free loopback port and yields its address."""
-    with log.open("w") as output, subprocess.Popen(
-        [executable, "--port", "0", "--data-dir", data, "--shell", shell],
-        cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
-    ) as process:
-        try:
-            # Trust only the port bound by this process, read from its own output.
-            listener = wait("thrush-server's loopback listener", lambda: re.search(
-                r"Listening on: (http://127\.0\.0\.1:\d+)/", log.read_text(errors="replace")), 30, process)
-            yield listener[1]
-        finally:
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=8)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+    with running([executable, "--port", "0", "--data-dir", data, "--shell", shell], log) as process:
+        # Trust only the port bound by this process, read from its own output.
+        yield wait("thrush-server's address", lambda: printed(
+            r"^Listening on: (http://127\.0\.0\.1:\d+)/$", log), 30, process)
 
 
 # Independent reference from the approved theme specifications.

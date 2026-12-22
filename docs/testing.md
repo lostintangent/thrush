@@ -71,7 +71,7 @@ scripts/build-app.sh e2e simulator
 
 The Mac app is `.build/e2e/mac/Thrush.app`. The iPhone app at `.build/e2e/simulator/Thrush.app` installs as `app.thrush.e2e`. Pass `--endpoint` with the http or ws base URL of a server, and the app hands it to the sample as its `server` default.
 
-`scripts/test-e2e.sh mac|iphone|live|app TEST` runs one test on your Mac and keeps its captures, checks and logs in `.build/e2e/results/PLATFORM-TEST`. Options after the test go to its runner. The [E2E workflow](../.github/workflows/e2e.yml) runs the same command on a disposable hosted runner and uploads that folder as an artifact. Each test has a limit of about twice its slowest passing run, so a test that hangs fails in its own step, and its job still uploads the folder and shuts down any phone the test left running. A failing test ends its output with the first failure, including the first assertion or compiler error from the log it read, and the folder to look in.
+`scripts/test-e2e.sh mac|iphone|live TEST` runs one test on your Mac and keeps its captures, checks and logs in `.build/e2e/results/PLATFORM-TEST`. Options after the test go to its runner. The [E2E workflow](../.github/workflows/e2e.yml) runs the same command on a disposable hosted runner and uploads that folder as an artifact. Each test has a limit of about twice its slowest passing run, so a test that hangs fails in its own step, and its job still uploads the folder and shuts down any phone the test left running. A failing test ends its output with the first failure, including the first assertion or compiler error from the log it read, and the folder to look in.
 
 ```sh
 scripts/test-e2e.sh iphone links
@@ -128,7 +128,7 @@ Each Mac test opens the packaged window on your Mac, or on a disposable hosted M
 
 ### Live workflows
 
-`scripts/test-e2e.sh live mac` or `live simulator` takes the shell, Vim and Codex workflows through real programs in the app's window. It needs Homebrew's GNU Bash 5 or later, and its first run fetches the native Codex CLI 0.166.0 and checks it against the release's checksums. The launcher builds the app, starts a private `thrush-server` and removes its shell workspace after the run. On the simulator it first opens the system keyboard in a throwaway prompt, and it deletes its disposable iPhone afterward.
+`scripts/test-e2e.sh live mac` or `live simulator` takes the shell, Vim and Codex workflows through real programs in the app's window. It needs Homebrew's GNU Bash 5 or later, and its first run fetches the native Codex CLI 0.166.0 and checks it against the release's checksums. The runner builds the app, starts a private `thrush-server` and removes its shell workspace after the run. On the simulator it first opens the system keyboard in a throwaway prompt, and it deletes its disposable iPhone afterward.
 
 The app's `WorkflowDriver.swift` types and pastes through the same view an app embeds. On Mac that's AppKit's responder and a private pasteboard, and on iPhone the terminal's UIKit text client, the English software keyboard and native rotation, both at the app's normal font and geometry. A loopback relay forwards the original WebSocket messages and hands each output frame to the pinned reference. The controller, `Tests/E2E/live/controller.ts`, holds each step until the app reports a settled layout or acknowledges a checkpoint. Each checkpoint must match the reference's cells and lines at the view's actual grid in a frame the GPU completed, and the client's received and applied byte counts must match what the relay forwarded.
 
@@ -140,7 +140,7 @@ The app's `WorkflowDriver.swift` types and pastes through the same view an app e
 
 It runs shell, Vim and Codex, the happy paths. Name one workflow with `--workflow`, and `--appearance light` for the light palette. On iPhone, each captured checkpoint must show all eight key row controls and three rows of letter keys, and hold the Duo's grid above the keyboard, 45 × 18 in portrait, or 71 × 11 after Vim turns to landscape. Every checkpoint must sit at the latest with the grid showing its screen's rows, and every capture must show the whole grid inside the window and above the key row's glass and shadow, with glyphs to check.
 
-`server.json` records the server source, CLI version and response source, and `source.json` the app build, executable SHA-256, platform and appearance. Each workflow's folder holds its native `workflow-report.json`, the controller's `controller-report.json` and the original captures. If a workflow fails, `controller-at-failure.json` keeps the relay's observations, and if the app had already exited, the folder keeps its crash report and, on the simulator, what the system logged about ending it.
+`source.json` names the commit and toolchain the app was built from, and `programs.json` the Bash and Codex it ran. Each workflow's folder holds its native `workflow-report.json`, the controller's `controller-report.json` and the original captures. If a workflow fails, `controller-at-failure.json` keeps the relay's observations, and if the app had already exited, the folder keeps its crash report and, on the simulator, what the system logged about ending it.
 
 ## Before a release
 

@@ -66,7 +66,7 @@ case "$platform $test" in
     "iphone "*) run=(python3 -B Tests/E2E/iphone/simulator.py --test "$test") ;;
     "live mac" | "live simulator")
         programs
-        run=(python3 -B Tests/E2E/launch.py --platform "$test" --bash "$bash" --codex-bin "$PWD/$codex_dir/codex") ;;
+        run=(python3 -B Tests/E2E/live/workflows.py --platform "$test" --bash "$bash" --codex-bin "$PWD/$codex_dir/codex") ;;
     *) echo "$usage" >&2; exit 2 ;;
 esac
 

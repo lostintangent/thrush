@@ -4,12 +4,10 @@ import argparse
 import contextlib
 import filecmp
 import json
-import os
 from pathlib import Path
 import plistlib
 import re
 import shutil
-import signal
 import struct
 import subprocess
 import sys
@@ -17,20 +15,19 @@ import tempfile
 import time
 import uuid
 
-# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+# Runners in mac/, iphone/ and live/ import their modules from Tests/E2E.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
-from harness import ROOT, mock_server, save
+from harness import mock_server, save
 
 APP_ID = "app.thrush.e2e"
 TERMINAL_TESTS = {"shell", "editor", "prompt", "glyphs", "log", "vim", "styles", "colors", "links"}
 
-# Tests that capture and check their own evidence rather than one frame.
 PHONE = "iPhone Duo"
 
 
 def run(*command, timeout=90, check=True):
-    result = subprocess.run(command, text=True, capture_output=True, timeout=timeout, cwd=ROOT)
+    result = subprocess.run(command, text=True, capture_output=True, timeout=timeout, cwd=harness.ROOT)
     if check and result.returncode:
         raise RuntimeError(f"{Path(command[0]).name} {command[1]} failed ({result.returncode}): "
                            + (result.stdout + result.stderr)[-2000:])
@@ -56,52 +53,78 @@ class Hung(subprocess.TimeoutExpired):
     """A screenshot that hung and isn't taken again."""
 
 
-def screenshot(device, path, timeout=90, check=True, evidence=None, retry=True):
-    """Captures the phone's primary display. simctl reads the frame from SimRenderServer, a process on the Mac,
-    which a busy hosted Mac sometimes leaves hanging. A hung capture is killed and, with `retry`, taken once more
-    with a fresh limit, and the time it hung doesn't count against the run's waits. A second hang fails."""
-    for attempt in (1, 2):
-        started, began = time.time(), time.monotonic()
-        try:
-            return sim("io", device, "screenshot", SCREEN, "--mask=black", str(path), timeout=timeout, check=check)
-        except subprocess.TimeoutExpired as error:
-            # The Mac's log shows whether simctl reached the simulator service and whether the render server answered.
-            kept = (evidence or Path(path).parent) / time.strftime("screenshot-host-%H%M%S.log", time.localtime(started))
-            print(f"simctl io screenshot hung for {timeout} s. Keeping the Mac's log of it in {kept.name}.",
-                  file=sys.stderr, flush=True)
-            keep_log(kept, "log", "show", "--debug", start=started - 5, end=time.time(), timeout=LOG_LIMIT, predicate=(
-                'process IN {"simctl", "SimRenderServer", "SimMetalHost"}'
-                ' OR (process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
-                ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
-            if attempt == 2 or not retry:
-                raise Hung(error.cmd, error.timeout) from error
-            harness.stalled += time.monotonic() - began
-            harness.retry_after_host(f"screenshot {Path(path).name} at {time.strftime('%H:%M:%S', time.gmtime(started))} UTC",
-                            f"simctl io screenshot hung for {timeout:g} s; see {kept.name}")
+class Screenshots:
+    """Captures a phone's primary display for one checkpoint, however many tries that checkpoint takes.
+
+    simctl reads the frame from SimRenderServer, a process on the Mac, which a busy hosted Mac sometimes leaves
+    hanging. The checkpoint's first hung capture is killed and taken once more with a fresh limit, and the time it
+    hung doesn't count against the run's waits. A second hang fails."""
+
+    def __init__(self, device, evidence):
+        self.device, self.evidence, self.hung = device, evidence, False
+
+    def take(self, path):
+        while True:
+            started, began = time.time(), time.monotonic()
+            try:
+                sim("io", self.device, "screenshot", SCREEN, "--mask=black", str(path), timeout=SHOT_LIMIT)
+                return
+            except subprocess.TimeoutExpired as error:
+                # The Mac's log shows whether simctl reached the simulator service and whether the render server answered.
+                kept = self.evidence / time.strftime("screenshot-host-%H%M%S.log", time.localtime(started))
+                print(f"simctl io screenshot hung for {SHOT_LIMIT} s. Keeping the Mac's log of it in {kept.name}.",
+                      file=sys.stderr, flush=True)
+                keep_log(kept, "log", "show", "--debug", start=started - 5, timeout=LOG_LIMIT, predicate=(
+                    'process IN {"simctl", "SimRenderServer", "SimMetalHost"}'
+                    f' OR (process BEGINSWITH "com.apple.CoreSimulator" AND {SERVICE_NEWS}) OR {MEMORY_STOPS}'))
+                if self.hung:
+                    raise Hung(error.cmd, error.timeout) from error
+                self.hung = True
+                harness.stalled += time.monotonic() - began
+                harness.retry_after_host(f"screenshot {path.name} at {time.strftime('%H:%M:%S', time.gmtime(started))} UTC",
+                                         f"simctl io screenshot hung for {SHOT_LIMIT} s; see {kept.name}")
 
 
-def keep_log(path, *command, start, end, predicate, timeout=180):
-    """Keep the last 2 MB of what a `log show` command finds between two moments."""
+def upright(raw, landscape, turned):
+    """The upright picture of a window in a raw capture: `raw`, or `turned` when it had to be turned. simctl can return
+    the framebuffer as the phone is mounted even after UIKit rotated the window scene left."""
+    header = raw.read_bytes()[:24]
+    if header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("simctl did not return a PNG framebuffer.")
+    width, height = struct.unpack(">II", header[16:24])
+    if not landscape or width >= height:
+        return raw
+    run("/usr/bin/sips", "-r", "90", str(raw), "--out", str(turned), timeout=10)
+    return turned
+
+
+# What CoreSimulator's processes log, without a line for each listener, and what the kernel stops for memory.
+SERVICE_NEWS = 'NOT eventMessage CONTAINS "listener=true"'
+MEMORY_STOPS = ('(process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))')
+
+
+def keep_log(path, *command, start, predicate, end=None, timeout=180):
+    """Keep the last 2 MB of what a `log show` command finds from `start` to `end`, or to now."""
     stamp = lambda moment: time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(moment))
     try:
-        logs = run(*command, "--start", stamp(start), "--end", stamp(end), "--style", "compact", "--info",
+        logs = run(*command, "--start", stamp(start), "--end", stamp(end or time.time()), "--style", "compact", "--info",
                    "--predicate", predicate, timeout=timeout, check=False)
         path.write_text((logs.stdout + logs.stderr)[-2_000_000:])
     except subprocess.TimeoutExpired as error:
         path.write_text(f"{error}\n")
 
 
+def keep_phone_log(path, device, **window):
+    """Keep what a `log show` on the phone finds."""
+    keep_log(path, "xcrun", "simctl", "spawn", device, "log", "show", **window)
+
+
 def keep_app_log(device, path):
     """Keep the app's recent log, with what the system logged about ending it when no crash report says why."""
     # The driver's HTTP polling would otherwise fill the log with network lines.
-    predicate = ('(process == "ThrushE2E" AND NOT subsystem IN {"com.apple.network", "com.apple.CFNetwork", '
-                 f'"com.apple.securityd"}}) OR eventMessage CONTAINS "{APP_ID}"')
-    try:
-        logs = sim("spawn", device, "log", "show", "--last", "3m", "--style", "compact", "--predicate", predicate,
-                   timeout=20, check=False)
-        path.write_text((logs.stdout + logs.stderr)[-100_000:])
-    except subprocess.TimeoutExpired:
-        pass
+    keep_phone_log(path, device, start=time.time() - 180, timeout=20, predicate=(
+        '(process == "ThrushE2E" AND NOT subsystem IN {"com.apple.network", "com.apple.CFNetwork", '
+        f'"com.apple.securityd"}}) OR eventMessage CONTAINS "{APP_ID}"'))
 
 
 def device_state(device):
@@ -118,10 +141,9 @@ def keep_shutdown_logs(device, out, since):
     # names itself and its pid when it connects. The kernel logs any process it stops for memory, and
     # simdiskimaged and cryptexd log each runtime disk image they mount and unmount.
     keep_log(out / "simulator-host.log", "log", "show", "--debug", **window, predicate=(
-        '(process BEGINSWITH "com.apple.CoreSimulator" AND NOT eventMessage CONTAINS "listener=true")'
+        f'(process BEGINSWITH "com.apple.CoreSimulator" AND {SERVICE_NEWS})'
         ' OR eventMessage CONTAINS "name=com.apple.CoreSimulator.CoreSimulatorService"'
-        ' OR process IN {"simdiskimaged", "cryptexd"}'
-        ' OR (process == "kernel" AND (eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam"))'))
+        f' OR process IN {{"simdiskimaged", "cryptexd"}} OR {MEMORY_STOPS}'))
     keep_crash_reports(out, since)
     try:
         runtimes = sim("runtime", "list", "-j", timeout=60, check=False)
@@ -134,8 +156,8 @@ def keep_shutdown_logs(device, out, since):
     with (out / "simulator-reboot.log").open("w") as log:
         subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], stdout=log, stderr=subprocess.STDOUT,
                        timeout=300, check=True)
-    keep_log(out / "simulator-shutdown.log", "xcrun", "simctl", "spawn", device, "log", "show", **window,
-             predicate='process == "launchd_sim" OR messageType == fault')
+    keep_phone_log(out / "simulator-shutdown.log", device, **window,
+                   predicate='process == "launchd_sim" OR messageType == fault')
 
 
 def simulator_host_crash(out):
@@ -163,18 +185,12 @@ def keep_link_logs(device, out, since):
     """Keep what the phone logged about opening links and launching Safari since `since`, and any crash report."""
     # lsd and SpringBoard log each link an app asks to open, and SpringBoard logs how long it gives each
     # Safari launch and why it ended one. A full disk can also stop a launch.
-    predicate = ('(process IN {"lsd", "SpringBoard"} AND eventMessage CONTAINS[c] "open")'
-                 ' OR (eventMessage CONTAINS "com.apple.mobilesafari" AND category IN {"Watchdog", "Process", "job", "process"})'
-                 ' OR (process == "MobileSafari" AND messageType >= error)')
     disk = shutil.disk_usage(Path.home())
-    kept = f"The Mac has {disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB.\n"
-    try:
-        logs = sim("spawn", device, "log", "show", "--start", time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(since)),
-                   "--style", "compact", "--info", "--predicate", predicate, timeout=180, check=False)
-        kept += (logs.stdout + logs.stderr)[-2_000_000:]
-    except subprocess.TimeoutExpired as error:
-        kept += f"{error}\n"
-    (out / "links-system.log").write_text(kept)
+    print(f"The Mac has {disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB.", flush=True)
+    keep_phone_log(out / "links-system.log", device, start=since, predicate=(
+        '(process IN {"lsd", "SpringBoard"} AND eventMessage CONTAINS[c] "open")'
+        ' OR (eventMessage CONTAINS "com.apple.mobilesafari" AND category IN {"Watchdog", "Process", "job", "process"})'
+        ' OR (process == "MobileSafari" AND messageType >= error)'))
     keep_crash_reports(out, since)
 
 
@@ -285,7 +301,7 @@ def install_and_locate_app(device, app):
 
 class Phone:
     def __init__(self, device, endpoint, app, out, scratch):
-        self.device, self.endpoint, self.app, self.out, self.scratch = device, endpoint, app, out, scratch
+        self.device, self.endpoint, self.out, self.scratch = device, endpoint, out, scratch
         self.state_path = install_and_locate_app(device, app) / "capture-state.json"
 
     def launch(self, test, appearance, orientation, keyboard, *, extra_arguments=()):
@@ -297,8 +313,6 @@ class Phone:
             args.append("--capture-landscape")
         if keyboard == "hidden":
             args.append("--hide-keyboard")
-        elif keyboard == "visible":
-            args.append("--keyboard")
         result = sim("launch", "--terminate-running-process", self.device, APP_ID, *args, timeout=100)
         match = re.search(rf"^{re.escape(APP_ID)}: (\d+)$", result.stdout, re.M)
         if not match:
@@ -370,23 +384,6 @@ class Phone:
         except FileNotFoundError:
             return {}
 
-    def screenshot(self, path, timeout=90, check=True, retry=True):
-        screenshot(self.device, path, timeout, check, evidence=self.out, retry=retry)
-
-    def oriented_image(self, raw, orientation):
-        # simctl may return a portrait-mounted framebuffer even after UIKit rotated the
-        # window scene left. Preserve that raw capture alongside its upright presentation.
-        with raw.open("rb") as f:
-            header = f.read(24)
-        if header[:8] != b"\x89PNG\r\n\x1a\n":
-            raise ValueError("simctl did not return a PNG framebuffer.")
-        width, height = struct.unpack(">II", header[16:24])
-        if orientation == "landscape" and width < height:
-            upright = self.scratch / "landscape.png"
-            run("/usr/bin/sips", "-r", "90", str(raw), "--out", str(upright))
-            return upright
-        return raw
-
     def frame(self, test, appearance, orientation, keyboard, pid, layout_only=False, suffix=""):
         name = f"{test}-{appearance}-{orientation}{suffix}"
         path = self.out / (name + ".png")
@@ -407,11 +404,10 @@ class Phone:
                 return state["keyboardHeight"] < 90
             return True
 
-        # A hung screenshot is taken once more in each checkpoint, however many times its wait tries.
-        hang_retry = True
+        screenshots = Screenshots(self.device, self.out)
 
         def capture():
-            nonlocal last_error, observed, since, hang_retry
+            nonlocal last_error, observed, since
             state = self.state()
             if not matches(state):
                 observed = None
@@ -430,12 +426,8 @@ class Phone:
                 return state
             for attempt in (1, 2):
                 candidate.unlink(missing_ok=True)
-                retries = len(harness.retries)
                 try:
-                    try:
-                        self.screenshot(candidate, timeout=SHOT_LIMIT, retry=hang_retry)
-                    finally:
-                        hang_retry = hang_retry and len(harness.retries) == retries
+                    screenshots.take(candidate)
                     break
                 except RuntimeError as error:
                     print(f"{name} screenshot attempt {attempt}: {error}", file=sys.stderr, flush=True)
@@ -444,18 +436,18 @@ class Phone:
             if self.state() != state:
                 last_error = "The displayed generation or layout changed during capture."
                 return False
-            upright = self.oriented_image(candidate, orientation)
+            shown = upright(candidate, orientation == "landscape", self.scratch / "landscape.png")
             try:
                 if keyboard == "visible":
-                    harness.keyboard(harness.Capture(upright, appearance), state)
+                    harness.keyboard(harness.Capture(shown, appearance), state)
             except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError,
                     struct.error) as error:
-                last_error = f"{upright}: {error}"
+                last_error = f"{shown}: {error}"
                 return False
-            if upright != candidate:
+            if shown != candidate:
                 candidate.replace(self.out / (name + "-framebuffer.png"))
-            upright.replace(path)
-            save(self.out / (name + ".json"), dict(state, framebufferRotationDegrees=90 if upright != candidate else 0))
+            shown.replace(path)
+            save(self.out / (name + ".json"), state)
             return state
 
         candidate.unlink(missing_ok=True)
@@ -465,10 +457,9 @@ class Phone:
             if candidate.exists():
                 candidate.replace(self.out / (name + "-failed.png"))
             elif not layout_only and observed is None:
-                try:
-                    self.screenshot(self.out / (name + "-failed.png"), timeout=15, check=False, retry=False)
-                except subprocess.TimeoutExpired:
-                    pass
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    sim("io", self.device, "screenshot", SCREEN, "--mask=black", str(self.out / (name + "-failed.png")),
+                        timeout=15, check=False)
             raise RuntimeError(f"{name}: {last_error}") from error
 
     def capture_named(self, test, options):
@@ -491,27 +482,13 @@ def prepare_workflow_phone(device, app, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True, help="An empty directory for captures, metadata, logs and video.")
-    parser.add_argument("--test", required=True, help="A recorded screen to capture alone.")
+    parser.add_argument("--test", required=True, choices=sorted(TERMINAL_TESTS), help="A recorded screen to capture alone.")
     parser.add_argument("--layout-only", action="store_true", help="Save a stable named-test layout without screenshot IO.")
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--keyboard", choices=("visible", "hidden", "any"), default="any")
-    args = parser.parse_args()
-    if args.test not in TERMINAL_TESTS:
-        parser.error(f"Unknown test {args.test}. Choose one of {', '.join(sorted(TERMINAL_TESTS))}.")
-    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
-    out = args.output.resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        parser.error("The output directory must be empty.")
-    harness.report_failures(out)
-    app = ROOT / ".build/e2e/simulator/Thrush.app"
-    harness.run_logged(["scripts/build-app.sh", "e2e", "simulator"], out / "build.log", 400)
-    with (app / "Info.plist").open("rb") as f:
-        info = plistlib.load(f)
-    save(out / "source.json", dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
-                                        toolchain=info["ThrushToolchain"]))
+    args = harness.open_run(parser)
+    out, app = args.output, harness.build_app("simulator", args.output)
     with mock_server(out) as endpoint, disposable_phone(out) as device, tempfile.TemporaryDirectory(dir=out) as work:
         phone = None
         try:
@@ -530,7 +507,4 @@ def main():
 
 
 if __name__ == "__main__":
-    def interrupted(signum, _frame):
-        raise SystemExit(128 + signum)
-    signal.signal(signal.SIGTERM, interrupted)
     main()

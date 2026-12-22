@@ -4,7 +4,6 @@ before anything scrolls. Minimize and restore its window, then close and reopen 
 its socket and that its output, scrolling, typing and the cursor each draw."""
 import argparse
 import json
-import os
 from pathlib import Path
 import shlex
 import shutil
@@ -13,7 +12,7 @@ import sys
 import tempfile
 import time
 
-# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+# Runners in mac/, iphone/ and live/ import their modules from Tests/E2E.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 
@@ -57,15 +56,8 @@ def canvas_under_toolbar(out):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=Path)
-    args = parser.parse_args()
-    out = args.output.resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        parser.error("The output directory must be empty.")
-    harness.report_failures(out)
-    app = harness.mac_app(out)
+    out = harness.open_run(argparse.ArgumentParser(description=__doc__)).output
+    app = harness.build_app("mac", out)
     server_binary = harness.build_server(out)
     # The probe waits on the capture with the shell ticking, so the window lookup compiles first.
     harness.window_finder()
@@ -112,5 +104,4 @@ def main():
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     main()

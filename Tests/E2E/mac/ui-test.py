@@ -5,13 +5,12 @@ with Reduce Transparency and Reduce Motion off, or Reduce Transparency on with -
 --appearance in Dark or Light, and this Mac goes back after."""
 import argparse
 from contextlib import contextmanager
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+# Runners in mac/, iphone/ and live/ import their modules from Tests/E2E.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
 
@@ -80,20 +79,14 @@ def persons_mac(appearance, reduces_transparency=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("test", nargs="?", help="Leave it out with --build-only to compile every Mac UI test.")
-    parser.add_argument("--output", required=True, type=Path, help="A new or empty directory for captures and logs.")
     parser.add_argument("--build-only", action="store_true", help="Compile the test without driving the app.")
     parser.add_argument("--appearance", choices=("dark", "light"), help="Put this Mac in Dark or Light for the test.")
     parser.add_argument("--reduce-transparency", action="store_true",
                         help="Keep Reduce Transparency on for the test, as some people do.")
-    args = parser.parse_args()
+    args = harness.open_run(parser)
+    out = args.output
     if args.test not in TESTS and not (args.test is None and args.build_only):
         parser.error(f"Choose one of {', '.join(TESTS)}.")
-    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
-    out = args.output.resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        parser.error("Use an empty output directory.")
-    harness.report_failures(out)
     if args.test is None:
         # CI compiles every Mac UI test on each push, since only a dispatched run drives one.
         for source in TESTS.values():
@@ -108,7 +101,7 @@ def main():
         if args.build_only:
             return
         result = work / "result.xcresult"
-        bundle = harness.mac_app(out)
+        bundle = harness.build_app("mac", out)
         with harness.mock_server(out) as endpoint:
             harness.configure(plan, THRUSH_E2E_APP=str(bundle), THRUSH_CAPTURE_ENDPOINT=endpoint)
             try:

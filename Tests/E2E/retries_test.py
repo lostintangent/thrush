@@ -2,7 +2,6 @@
 """Checks the end-to-end runners' retries for a stalled or crashed host with stubs, so no simulator is needed. These
 paths almost never run on a hosted Mac, and each one must still fail a Thrush failure the first time. It also checks
 the evidence the runners keep when XCTest waits on the app: its running animations and XCTest's spindump."""
-import importlib.util
 import json
 from pathlib import Path
 import shutil
@@ -18,15 +17,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import harness
 from iphone import simulator
+from live import workflows
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 400, 800)
-
-
-def load_launch():
-    spec = importlib.util.spec_from_file_location("launch", HERE / "launch.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 class Subprocess:
@@ -105,7 +98,7 @@ class HostWait(Run):
 class Screenshot(Run):
     def test_a_hang_is_taken_once_more_and_named(self):
         taken = self.screenshots("hang", "ok")
-        simulator.screenshot("D", self.out / "a.png", timeout=75, evidence=self.out)
+        simulator.Screenshots("D", self.out).take(self.out / "a.png")
         self.assertEqual(len(taken), 2)
         self.assertEqual(len(harness.retries), 1)
         self.assertIn("the host answered after", harness.retries[0])
@@ -113,18 +106,16 @@ class Screenshot(Run):
     def test_a_second_hang_fails(self):
         self.screenshots("hang", "hang")
         with self.assertRaises(simulator.Hung):
-            simulator.screenshot("D", self.out / "a.png", timeout=75, evidence=self.out)
+            simulator.Screenshots("D", self.out).take(self.out / "a.png")
 
     def test_a_checkpoint_retries_one_hang_however_the_retry_ends(self):
-        launch = load_launch()
         driver = self.out / "driver"
         driver.mkdir()
         marker = driver / "capture-003.json"
         marker.write_text(json.dumps({"eventIndex": 3, "name": "Shell prompt", "windowSize": [400, 800]}))
-        self.patch(launch, "subprocess", Subprocess(run=lambda command, *args, **kwargs: subprocess.CompletedProcess(command, 0)))
         taken = self.screenshots("hang", "fail", "hang")
         with self.assertRaises(simulator.Hung):
-            launch.collect_capture(marker, self.out, "simulator", "D")
+            workflows.collect_capture(marker, self.out, "simulator", "D")
         self.assertEqual((len(taken), len(harness.retries)), (3, 1))
 
     def test_a_frame_retries_one_hang_however_its_wait_goes_round(self):
@@ -137,8 +128,6 @@ class Screenshot(Run):
                 return dict(pid=1, test="log", appearance="dark", orientation="portrait", gpuCompleted=True,
                             generation=2, columns=45, rows=36, keyboardHeight=0, accessoryHeight=0)
 
-            def oriented_image(self, raw, orientation):
-                return raw
         taken = self.screenshots("hang", "fail", "hang")
         with self.assertRaises(simulator.Hung):
             Phone(self.out).frame("log", "dark", "portrait", None, 1, None)

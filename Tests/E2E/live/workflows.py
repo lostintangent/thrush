@@ -1,33 +1,31 @@
 #!/usr/bin/env python3
-"""Run a packaged Thrush host against real processes on a disposable terminal server."""
+"""Run the shell, Vim and Codex workflows through real programs in the packaged end-to-end test app."""
 import argparse
-from contextlib import ExitStack, contextmanager, suppress
-import hashlib
+from contextlib import ExitStack, contextmanager
 import importlib.util
 import json
 import os
 from pathlib import Path
-import plistlib
 import re
 import shlex
 import shutil
-import signal
-import struct
 import subprocess
 import sys
 import tempfile
 import time
 from urllib.request import urlopen
 
+# Runners in mac/, iphone/ and live/ import their modules from Tests/E2E.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
-from harness import ROOT
+from harness import ROOT, running, wait
 from iphone import simulator
+import pixels
 
 WORKFLOWS = ("shell", "vim", "codex")
 RECORDINGS = {"shell": "shell-workflow", "vim": "vim-resume", "codex": "codex-session"}
 ORIGIN = re.compile(r"http://127\.0\.0\.1:[0-9]+")
 CODEX_VERSION = "codex-cli 0.166.0"
-BUNDLE_ID = "app.thrush.e2e"
 # The host writes a crashed end-to-end test app's report here, for the Mac app and the iPhone Simulator's alike.
 CRASH_REPORTS = Path.home() / "Library/Logs/DiagnosticReports"
 # Longer than the native driver's 150 seconds without a new controller phase.
@@ -57,37 +55,6 @@ def private_environment(root):
 def executable(path, contents):
     path.write_text(contents)
     path.chmod(0o700)
-
-
-@contextmanager
-def service(argv, log, env):
-    with log.open("xb") as output, subprocess.Popen(
-        argv, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True
-    ) as process:
-        try:
-            yield process
-        finally:
-            if process.poll() is None:
-                # macOS refuses to signal a group whose processes have all just exited.
-                with suppress(PermissionError, ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=8)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
-
-
-def wait_for(process, log, read, seconds):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        result = read()
-        if result:
-            return result
-        if process.poll() is not None:
-            raise RuntimeError(f"{process.args[0]} exited with status {process.returncode}. See {log}")
-        time.sleep(0.05)
-    raise TimeoutError(f"Timed out waiting for {process.args[0]}. See {log}")
 
 
 def configure_workspace(work, home, env, codex, responses):
@@ -153,16 +120,10 @@ def live_pty(root, output, bash, codex, workflows, asks_codex=True):
             responses = stack.enter_context(provider.local_responses(
                 provider.QUESTION, provider.MODEL, check_single_answer=asks_codex))
         server = harness.build_server(output)
-        digest = hashlib.sha256(server.read_bytes()).hexdigest()
         endpoint = stack.enter_context(harness.server(server, data, shell, output / "pty-server.log"))
-        source = json.loads((data / "source.json").read_bytes())
-        source["executableSHA256"] = digest
         work.mkdir(mode=0o700)
         configure_workspace(work, home, env, codex, responses)
-        metadata = dict(source, bash=bash_version, workflows=list(workflows))
-        if responses:
-            metadata.update(codex=CODEX_VERSION, responses="local published songbird stream")
-        (output / "server.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        harness.save(output / "programs.json", dict(bash=bash_version, codex=responses and CODEX_VERSION))
         yield endpoint, work, env
 
 
@@ -194,7 +155,7 @@ def image_path(output, marker, checkpoint_name):
     return output / f"{marker.stem}-{name}.png"
 
 
-def collect_capture(marker, output, platform, target, *, require_keyboard=False):
+def collect_capture(marker, output, platform, target):
     request = json.loads(marker.read_bytes())
     index = request["eventIndex"]
     if (type(index) is not int or index < 0 or marker.stem not in (f"capture-{index:03d}", f"capture-{index:03d}-history")
@@ -202,42 +163,28 @@ def collect_capture(marker, output, platform, target, *, require_keyboard=False)
         raise ValueError(f"invalid screenshot request in {marker}")
     image = image_path(output, marker, request["name"])
     raw = output / (marker.stem + "-framebuffer.png")
+    screenshots = simulator.Screenshots(target, output)
     # The deadline measures Thrush, so it leaves out a screenshot the Mac hung on and took again.
     deadline = harness.clock() + 160
     error = "No native image received"
-    retry = True
-    with (output / "capture.log").open("ab") as log:
+    with (output / "capture.log").open("a") as log:
         while harness.clock() < deadline:
             try:
                 if platform == "mac":
-                    harness.capture(int(target), raw)
+                    harness.capture(int(target), image)
                 else:
-                    retries = len(harness.retries)
-                    # One hung screenshot is taken again, and a second hang in the same checkpoint fails.
-                    try:
-                        simulator.screenshot(target, raw, timeout=simulator.SHOT_LIMIT, retry=retry)
-                    finally:
-                        retry = retry and len(harness.retries) == retries
-                with raw.open("rb") as stream:
-                    header = stream.read(24)
-                if header[:8] != b"\x89PNG\r\n\x1a\n":
-                    raise ValueError("Native capture did not produce a PNG")
-                width, height = struct.unpack(">II", header[16:24])
-                if platform == "simulator" and request["windowSize"][0] > request["windowSize"][1] and width < height:
-                    subprocess.run(["/usr/bin/sips", "-r", "90", raw, "--out", image], check=True,
-                                   stdout=log, stderr=subprocess.STDOUT, timeout=10)
-                else:
-                    raw.replace(image)
-                verify = [sys.executable, ROOT / "Tests/E2E/workflow-pixels.py", image, marker]
-                if require_keyboard:
-                    verify.append("--require-keyboard")
-                subprocess.run(verify, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=15)
+                    screenshots.take(raw)
+                    width, height = request["windowSize"]
+                    if simulator.upright(raw, width > height, image) == raw:
+                        raw.replace(image)
+                shown = pixels.check(harness.Capture(image, request["appearance"]), request)
+                log.write(f"{request['name']}: {shown}\n")
                 break
             except simulator.Hung:
                 raise
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 error = str(exc)
-                log.write((error + "\n").encode())
+                log.write(f"{request['name']}: {error}\n")
                 log.flush()
                 time.sleep(0.25)
         else:
@@ -260,8 +207,7 @@ def await_report(name, host, controller, driver, output, platform, target):
         if failure.exists():
             raise RuntimeError(failure.read_text(errors="replace").strip() or str(failure))
         for marker in sorted(set(driver.glob("capture-*.json")) - captured):
-            collect_capture(marker, output, platform, target,
-                            require_keyboard=platform == "simulator")
+            collect_capture(marker, output, platform, target)
             captured.add(marker)
             deadline = time.monotonic() + DRIVER_PATIENCE
         report = driver / "workflow-report.json"
@@ -325,40 +271,40 @@ def verify_vim_replay(driver, output):
     pair = []
     for name in ("Vim before detach", "Vim serialized replay"):
         marker = driver / f"capture-{index[name]:03d}.json"
-        pair += [image_path(output, marker, name), marker]
+        state = json.loads(marker.read_bytes())
+        pair += [harness.Capture(image_path(output, marker, name), state["appearance"]), state]
     cursor = events[index["Vim before detach"]]["checkpoint"]["cursor"]
-    subprocess.run([sys.executable, ROOT / "Tests/E2E/workflow-pixels.py", *pair[:2], "--compare-grid", *pair[2:],
-                    "--block-cursor", str(cursor["row"]), str(cursor["column"])], check=True, timeout=60)
+    print("Vim after resuming: " + pixels.compare_grids(*pair, (cursor["row"], cursor["column"])), flush=True)
 
 
-def run_workflow(name, upstream, work, env, app_executable, output, appearance, device, documents):
+def run_workflow(name, upstream, work, env, app, output, appearance, device, documents):
     output.mkdir()
     log = output / "controller.log"
     controller = ["bun", ROOT / "Tests/E2E/live/controller.ts", "--workflow", name,
                   "--upstream", upstream, "--work", work, "--report", output / "controller-report.json"]
-    with service(controller, log, env) as proxy:
+    with running(controller, log, env) as proxy:
         # Like the mock server, bun can take over a minute to listen on a starved hosted runner.
-        endpoint, control = wait_for(proxy, log, lambda: controller_origins(log), 180)
+        endpoint, control = wait("the live controller's addresses", lambda: controller_origins(log), 180, proxy)
         driver = Path(tempfile.mkdtemp(prefix="thrush-live-", dir=documents)) if device else output
         try:
             options = ["--endpoint", endpoint, "--workflow-driver", control, "--workflow-output", str(driver),
-                       "--appearance", appearance,
-                       "--keyboard" if device else "--hide-keyboard"]
+                       "--appearance", appearance, *([] if device else ["--hide-keyboard"])]
             if device:
-                command = ["xcrun", "simctl", "launch", "--console", "--terminate-running-process", device, BUNDLE_ID]
+                command = ["xcrun", "simctl", "launch", "--console", "--terminate-running-process", device,
+                           simulator.APP_ID]
             else:
-                command = [app_executable, "-NSAppSleepDisabled", "YES"]
+                command = [app / "Contents/MacOS/ThrushE2E", "-NSAppSleepDisabled", "YES"]
             with ExitStack() as processes:
                 host = None
                 try:
                     launched = time.time()
-                    host = processes.enter_context(service([*command, *options], output / "app.log",
+                    host = processes.enter_context(running([*command, *options], output / "app.log",
                                                            os.environ if device else env))
                     if not device:
                         # macOS keeps a script-launched app behind the active one. Once its driver starts,
                         # Launch Services brings the window to the front as opening it from the Finder would.
-                        wait_for(host, output / "app.log", (driver / "workflow-events.log").exists, 60)
-                        subprocess.run(["open", "-a", app_executable.parents[2]], check=True, timeout=20)
+                        wait("the app's workflow driver", (driver / "workflow-events.log").exists, 60, host)
+                        subprocess.run(["open", "-a", app], check=True, timeout=20)
                     report = await_report(name, host, proxy, driver, output, "simulator" if device else "mac",
                                           device or str(host.pid))
                     verify_controller(name, output, driver)
@@ -372,7 +318,7 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                     try:
                         with urlopen(control + "/observations", timeout=5) as response:
                             observations = json.load(response)
-                        (output / "controller-at-failure.json").write_text(json.dumps(observations, indent=2) + "\n")
+                        harness.save(output / "controller-at-failure.json", observations)
                     except (OSError, ValueError) as error:
                         print(f"Could not retain controller observations: {error}", file=sys.stderr)
                     if host is not None and host.poll() is not None:
@@ -389,7 +335,7 @@ def run_workflow(name, upstream, work, env, app_executable, output, appearance, 
                         # simctl --console is the console reader. Release our app before the next
                         # workflow, which also replaces it if a loaded runner's simctl hangs here.
                         try:
-                            subprocess.run(["xcrun", "simctl", "terminate", device, BUNDLE_ID],
+                            subprocess.run(["xcrun", "simctl", "terminate", device, simulator.APP_ID],
                                            timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                         except subprocess.TimeoutExpired as error:
                             print(f"Simulator termination: {error}", file=sys.stderr)
@@ -403,51 +349,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=("mac", "simulator"))
     parser.add_argument("--appearance", choices=("dark", "light"), default="dark", help="Native terminal appearance (default: dark)")
-    parser.add_argument("--output", type=Path, required=True, help="New or empty native evidence directory")
     parser.add_argument("--workflow", action="append", choices=WORKFLOWS,
                         help="Select workflows. Defaults to shell, vim and codex.")
     parser.add_argument("--bash", default=shutil.which("bash"), help="GNU Bash with Readline bracketed paste")
     parser.add_argument("--codex-bin", default=shutil.which("codex"), help="Installed native Codex 0.166.0 executable")
-    args = parser.parse_args()
-    workflows = args.workflow or list(WORKFLOWS)
+    args = harness.open_run(parser)
+    out, workflows = args.output, args.workflow or list(WORKFLOWS)
     if len(set(workflows)) != len(workflows):
         parser.error("Choose each workflow once")
     if args.bash is None:
         parser.error("Pass --bash pointing to GNU Bash with Readline bracketed paste")
-    out = args.output.resolve()
-    app = ROOT / ".build/e2e" / args.platform / "Thrush.app"
-    bash = Path(args.bash).absolute()
-    codex = Path(args.codex_bin).absolute() if args.codex_bin else None
-    os.chdir(ROOT)
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        parser.error("The output directory must be empty")
-    harness.report_failures(out)
-    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
-    # Xcode can mount a read-only Metal toolchain under the build user's home.
-    harness.run_logged(["scripts/build-app.sh", "e2e", args.platform], out / "build.log", 900)
+    app = harness.build_app(args.platform, out)
     harness.run_logged(["bun", "install", "--cwd", "Tests/Fixtures/reference", "--frozen-lockfile"],
                        out / "reference-install.log", 120)
     with tempfile.TemporaryDirectory(prefix="thrush-live-") as scratch, ExitStack() as stack:
-        endpoint, work, env = stack.enter_context(live_pty(Path(scratch), out, bash, codex, workflows))
-        with (app / ("Contents/Info.plist" if args.platform == "mac" else "Info.plist")).open("rb") as file:
-            info = plistlib.load(file)
-        app_executable = (app / "Contents/MacOS" if args.platform == "mac" else app) / info["CFBundleExecutable"]
-        digest = hashlib.sha256(app_executable.read_bytes()).hexdigest()
-        (out / "source.json").write_text(json.dumps(dict(commit=info["ThrushGitCommit"], dirty=info["ThrushWorktreeDirty"],
-            toolchain=info["ThrushToolchain"], platform=args.platform, appearance=args.appearance, executableSHA256=digest), indent=2) + "\n")
+        endpoint, work, env = stack.enter_context(live_pty(Path(scratch), out, args.bash, args.codex_bin, workflows))
         device = documents = None
         if args.platform == "simulator":
             device = stack.enter_context(simulator.disposable_phone(out))
             documents = simulator.prepare_workflow_phone(device, app, out)
         for name in workflows:
             print(f"Running live {name} in the packaged {args.platform} host", flush=True)
-            run_workflow(name, endpoint, work, env, app_executable, out / name, args.appearance, device, documents)
+            run_workflow(name, endpoint, work, env, app, out / name, args.appearance, device, documents)
     print(out)
 
 
 if __name__ == "__main__":
-    def interrupted(signum, _frame):
-        raise SystemExit(128 + signum)
-    signal.signal(signal.SIGTERM, interrupted)
     main()

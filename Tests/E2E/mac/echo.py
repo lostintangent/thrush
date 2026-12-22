@@ -16,16 +16,15 @@ keys are counted as untimed."""
 import argparse
 import json
 import math
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-# Runners in mac/ and iphone/ import their modules from Tests/E2E.
+# Runners in mac/, iphone/ and live/ import their modules from Tests/E2E.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import harness
-import launch
+from live import workflows
 
 # The programs that echo a key as soon as they read it, so the whole wait for its frame is Thrush's.
 ECHO_AT_ONCE = {"shell", "vim"}
@@ -37,19 +36,13 @@ def percentile(values, fraction):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--bash", required=True, help="GNU Bash with Readline bracketed paste")
     parser.add_argument("--codex-bin", required=True, help="the installed native Codex 0.166.0 executable")
-    args = parser.parse_args()
-    out = args.output.resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        parser.error("The output directory must be empty.")
-    harness.report_failures(out)
-    app = harness.mac_app(out)
+    args = harness.open_run(parser)
+    out, app = args.output, harness.build_app("mac", args.output)
     report = out / "echo.json"
-    with tempfile.TemporaryDirectory() as scratch, launch.live_pty(
-            Path(scratch), out, args.bash, args.codex_bin, launch.WORKFLOWS, asks_codex=False) as (endpoint, _, _):
+    with tempfile.TemporaryDirectory() as scratch, workflows.live_pty(
+            Path(scratch), out, args.bash, args.codex_bin, workflows.WORKFLOWS, asks_codex=False) as (endpoint, _, _):
         command = ["/usr/bin/open", "-W", "-n", "-a", app, "--stdout", out / "host.stdout.log",
                    "--stderr", out / "host.log", "--args", "--endpoint", endpoint, "--appearance", "dark",
                    "--echo", report]
@@ -115,5 +108,4 @@ def judge(result):
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     main()
