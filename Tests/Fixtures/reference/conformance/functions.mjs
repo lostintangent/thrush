@@ -212,6 +212,9 @@ probe('SGR 1', 'with an indexed color', positions.middle, `${CSI}1;34m`, '*');
 probe('SGR 38;5', 'bright index with bold', positions.middle, `${CSI}1;38;5;4m`, '*');
 probe('SGR 4', 'carried into an erase', positions.middle, `${CSI}4;43m`, `${CSI}K*`);
 probe('SGR 9', 'carried into wide text', positions.middle, `${CSI}9;53m`, '界');
+// One cell repainted in far more colors than its row has columns, between plain cells and two colored ones.
+probe('SGR 38;5', 'changed on one cell more often than the row has columns', `${CSI}2;19H${CSI}31mx${CSI}32my${positions.middle}`,
+  Array.from({ length: 60 }, (_, index) => `${CSI}38;5;${index + 16}mx\b`).join(''));
 
 // Modes. Each set and reset is followed by the action the mode changes.
 const decModes = {

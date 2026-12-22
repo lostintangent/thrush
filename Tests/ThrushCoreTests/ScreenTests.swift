@@ -173,31 +173,6 @@ import ThrushFixtures
     #expect(released.rows[0].text == "ABC")
 }
 
-@Test func rowsKeepEveryStyleWhileTheirStyleListsAreCompacted() {
-    var terminal = Terminal(columns: 4, rows: 2)
-    func style(_ index: Int) -> Terminal.Style {
-        var style = Terminal.Style()
-        style.foreground = .rgb(UInt8(index), 255, 0)
-        style.background = .indexed(UInt8(255 - index))
-        style.bold = true
-        style.strikethrough = index.isMultiple(of: 2)
-        return style
-    }
-    func write(_ index: Int, at column: Int) {
-        let strike = index.isMultiple(of: 2) ? 9 : 29
-        terminal.write("\(esc)[1;\(column)H\(esc)[1;\(strike);38;2;\(index);255;0;48;5;\(255 - index)mX")
-    }
-    // The last three columns take a new style on every write, so the row's list fills and is
-    // compacted several times while the first column keeps one style from the middle of the list.
-    for index in 0..<12 { write(index, at: index % 3 + 2) }
-    write(99, at: 1)
-    let earlier = terminal.snapshot()
-    for index in 12..<40 { write(index, at: index % 3 + 2) }
-    let row = terminal.snapshot().rows[0]
-    #expect((0..<4).map { row[$0].style } == [99, 39, 37, 38].map(style))
-    #expect((0..<4).map { earlier.rows[0][$0].style } == [99, 9, 10, 11].map(style))
-}
-
 @Test func aRowWithMoreStylesThanItsCellsNameKeepsEveryStyleThroughResizeAndReplay() {
     // A cell names one of 510 styles in its row, so a row of 600 colors keeps the last ones in its overflow. Half
     // blocks between the letters print the way an image does.
