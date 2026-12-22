@@ -97,24 +97,10 @@ func exposedKeepsPromptRows(handle: Int) -> Bool { keepsPromptRows(handle: handl
 /// F1 to F12.
 @_expose(wasm, "thrush_key")
 func key(handle: Int, key: Int, modifiers: Int) -> Int {
-    let key: Terminal.Input.Key = switch key {
-    case 0: .up
-    case 1: .down
-    case 2: .right
-    case 3: .left
-    case 4: .home
-    case 5: .end
-    case 6: .pageUp
-    case 7: .pageDown
-    case 8: .delete
-    case 9: .enter
-    case 10: .escape
-    case 11: .backspace
-    case 12: .tab
-    case 13: .insert
-    default: .function(key - 13)
-    }
-    return type(handle, .key(key, modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
+    let keys: [Terminal.Input.Key] = [.up, .down, .right, .left, .home, .end, .pageUp, .pageDown, .delete, .enter,
+                                      .escape, .backspace, .tab, .insert]
+    return type(handle, .key(key < keys.count ? keys[key] : .function(key - 13),
+                             modifiers: .init(rawValue: UInt8(truncatingIfNeeded: modifiers))))
 }
 
 /// Encodes a chord, such as Control-C, on the key that types `scalar` alone and `shifted` with Shift, or 0 where
