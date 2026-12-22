@@ -96,7 +96,6 @@ package struct Recording: Sendable {
 
     private struct RawEvent: Decodable {
         let name: String
-        let offsetMicroseconds: Int
         let bytes: Data?
         let input: Data?
         let reply: Data?
@@ -119,7 +118,6 @@ package struct Recording: Sendable {
 
     package struct Event: Sendable {
         package let name: String
-        package let offsetMicroseconds: Int
         package let bytes: [UInt8]
         package let input: [UInt8]
         package let reply: [UInt8]
@@ -143,21 +141,13 @@ package struct Recording: Sendable {
             if let resize { terminal.resize(to: .init(columns: resize.columns, rows: resize.rows)) }
         }
 
-        package func encodedInput(using terminal: Terminal) -> [UInt8]? {
-            semanticInput.map { terminal.encode($0) }
-        }
-
         package func verify(_ terminal: Terminal) throws {
-            if let encoded = encodedInput(using: terminal), encoded != input {
+            if let encoded = semanticInput.map({ terminal.encode($0) }), encoded != input {
                 throw Failure("\(name) input: expected \(Checkpoint.printable(input)), "
                               + "got \(Checkpoint.printable(encoded))")
             }
             guard let checkpoint else { return }
-            try check(Checkpoint(terminal, name: name, includesHistory: true), against: checkpoint)
-        }
-
-        private func check(_ actual: Checkpoint, against expected: Checkpoint) throws {
-            let differences = actual.differences(from: expected)
+            let differences = Checkpoint(terminal, name: name, includesHistory: true).differences(from: checkpoint)
             guard differences.isEmpty else {
                 throw Failure("\(name): " + differences.prefix(4).map(\.description).joined(separator: "; "))
             }
@@ -184,8 +174,7 @@ package struct Recording: Sendable {
         guard recording.version == 1 else { throw Failure("Unsupported recording version \(recording.version)") }
         guard recording.columns > 0, recording.rows > 0 else { throw Failure("Missing terminal grid") }
         let events = try recording.events.map { event in
-            Event(name: event.name, offsetMicroseconds: event.offsetMicroseconds,
-                  bytes: Array(event.bytes ?? Data()), input: Array(event.input ?? Data()),
+            Event(name: event.name, bytes: Array(event.bytes ?? Data()), input: Array(event.input ?? Data()),
                   reply: Array(event.reply ?? Data()), resize: event.resize, palette: event.palette?.thrushPalette,
                   lifecycle: event.lifecycle, copy: event.copy,
                   normalHistoryRowsBefore: event.normalHistoryRowsBefore, historyRowsBefore: event.historyRowsBefore,
