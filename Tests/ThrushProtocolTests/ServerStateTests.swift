@@ -93,7 +93,7 @@ struct ServerStateTests {
 
     @Test func resumesAShellItAdopts() {
         var server = Server()
-        server.state.adopt("a", at: size(80, 24)) { #expect($0 == .schedule("a", timer: 1, milliseconds: 30_000)) }
+        #expect(server(.adopt("a", size(80, 24))) == [.schedule("a", timer: server.timer, milliseconds: 30_000)])
         #expect(server(.attach(1, "a", size(100, 30)))
             == server.resize("a", size(100, 30)) + [.ready(1, resumed: true), .replay(1, "a")])
         #expect(server(.binary(1)) == [.forward(1, "a")])
@@ -204,16 +204,14 @@ struct ServerStateTests {
         var server = Server(limit: 2)
         _ = server(.attach(1, "a", size(80, 24)))
         _ = server(.attach(2, "b", size(80, 24)))
-        _ = server(.program("a", running: true))
         _ = server(.detach(1))
         _ = server(.detach(2))
         // "a" has been idle longest, but the program running in it keeps it.
-        #expect(server(.attach(3, "c", size(80, 24))) == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
-        _ = server(.program("c", running: true))
+        #expect(server(.attach(3, "c", size(80, 24), running: ["a"]))
+            == [.kill("b"), .spawn("c", size(80, 24)), .ready(3, resumed: false)])
         _ = server(.detach(3))
-        #expect(server(.attach(4, "d", size(80, 24))) == [.close(4, code: 4001)])
-        _ = server(.program("a", running: false))
-        #expect(server(.attach(5, "d", size(80, 24))) == [.kill("a"), .spawn("d", size(80, 24)), .ready(5, resumed: false)])
+        #expect(server(.attach(4, "d", size(80, 24), running: ["a", "c"])) == [.close(4, code: 4001)])
+        #expect(server(.attach(5, "d", size(80, 24), running: ["c"])) == [.kill("a"), .spawn("d", size(80, 24)), .ready(5, resumed: false)])
     }
 
     @Test func endsAShellWithNoIDWhenItsSocketCloses() {

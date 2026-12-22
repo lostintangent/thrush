@@ -150,7 +150,7 @@ private actor RecordingPTY: PTY {
     await opening.value
     #expect(await pty.closes == 1)
     #expect(await actor.status == .closed)
-    #expect(await actor.show(userInitiated: true) == false)
+    #expect(await actor.show(reclaim: true) == false)
 }
 
 @MainActor @Test func releasingClientClosesItsPendingRead() async throws {

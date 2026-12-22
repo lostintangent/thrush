@@ -301,12 +301,12 @@ extension ClientActor {
     }
 
     /// Shows the client to the view whose `lifetime` this is, or returns nil once another view attached it since.
-    func show(lifetime: UInt64, userInitiated: Bool, palette: Terminal.Palette, cursor: Terminal.RGB,
+    func show(lifetime: UInt64, reclaim: Bool, palette: Terminal.Palette, cursor: Terminal.RGB,
               cellPixels: (width: Int, height: Int)?) async -> TerminalClient.Showing? {
         guard isNewest(lifetime) else { return nil }
         let report = terminal.setPalette(palette, cursor: cursor)
         terminal.cellPixels = cellPixels
-        show(userInitiated: userInitiated)
+        show(reclaim: reclaim)
         let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
         let showing = TerminalClient.Showing(status: status, screen: screen, shellRevision: shellRevision)
         // An app's PTY kept its shell while the view was hidden, so that shell hears a new appearance now.

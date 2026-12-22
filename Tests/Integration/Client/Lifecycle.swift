@@ -49,7 +49,7 @@ struct Lifecycle {
         try await checkpoint("owner-b")
 
         let beforeReclaim = await first.snapshot()
-        guard await first.show(userInitiated: true) else { throw Failure("Could not reclaim the shell") }
+        guard await first.show(reclaim: true) else { throw Failure("Could not reclaim the shell") }
         try await first.send(.text("r")) // Delivered only after the same shell replays.
         try await first.sendResize(to: .init(columns: 20, rows: 3))
         try await expectReady(first, resumed: true, retaining: beforeReclaim)
@@ -188,7 +188,7 @@ struct Lifecycle {
     private func expectClosed(_ client: ClientActor, fileID: String = #fileID, line: Int = #line) async throws {
         try await expectEqual(client.status, .closed, "A closed or exited shell's state", fileID: fileID, line: line)
         guard await !client.show() else { throw Failure("Foreground restarted a closed shell", fileID: fileID, line: line) }
-        if await client.show(userInitiated: true) {
+        if await client.show(reclaim: true) {
             throw Failure("Showing a closed client restarted its shell", fileID: fileID, line: line)
         }
         try await rejectInput(.text("stale"), to: client, fileID: fileID, line: line)

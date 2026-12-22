@@ -33,14 +33,19 @@ package struct GridPacer: Sendable {
 
     /// The grid the program and its terminal have.
     package private(set) var size: Terminal.Size
-    /// The timer that runs while it rests after taking a grid, or nil when it can take one at once.
-    private var resting: Int?
-    /// The newest grid it waits to take once it rests.
+    /// The rest it takes after a grid, or nil when it can take one at once.
+    private var rest: Rest?
+    /// The newest grid that waits for the rest to end.
     private var pending: Terminal.Size?
-    /// Whether the program wrote since it took a grid, which a slow prompt does only once it has drawn for it.
-    private var drawn = false
-    /// Whether it has rested 50 ms, so its rest ends once the program draws.
-    private var rested = false
+
+    private struct Rest: Sendable {
+        /// The timer that runs.
+        var timer: Int
+        /// Whether the program wrote since it took the grid, which a slow prompt does only once it has drawn for it.
+        var drawn = false
+        /// Whether 50 ms have passed, so the rest ends once the program draws.
+        var overdue = false
+    }
 
     /// How long it rests after it takes a grid, in milliseconds.
     package static var resizeInterval: Int { 50 }
@@ -56,7 +61,7 @@ package struct GridPacer: Sendable {
     package mutating func handle(_ event: Event, timer: Int, _ perform: (Action) -> Void) -> Terminal.Size? {
         switch event {
         case .ask(let size):
-            guard resting == nil else {
+            guard rest == nil else {
                 pending = size
                 return nil
             }
@@ -65,17 +70,16 @@ package struct GridPacer: Sendable {
         case .take(let size):
             take(size, timer: timer, perform)
         case .wrote:
-            drawn = true
-            if rested { return wake(timer: timer, perform) }
+            rest?.drawn = true
+            if rest?.overdue == true { return wake(timer: timer, perform) }
         case .expire(let ended, let willDraw):
-            guard resting == ended else { return nil }
-            if drawn || rested && !willDraw { return wake(timer: timer, perform) }
+            guard let rest, rest.timer == ended else { return nil }
+            if rest.drawn || rest.overdue && !willDraw { return wake(timer: timer, perform) }
             // The rest goes on for a program that hasn't drawn for its grid yet, as a slow prompt hasn't, even with no
             // grid waiting, since one that comes before the program draws must wait for that too. One sure to draw rests
             // past the limit, until it writes.
-            if !rested {
-                rested = true
-                resting = timer
+            if !rest.overdue {
+                self.rest = Rest(timer: timer, overdue: true)
                 perform(.schedule(timer: timer, milliseconds: Self.drawLimit - Self.resizeInterval))
             }
         }
@@ -87,17 +91,14 @@ package struct GridPacer: Sendable {
         pending = nil
         guard size != self.size else { return }
         self.size = size
-        resting = timer
-        drawn = false
-        rested = false
+        rest = Rest(timer: timer)
         perform(.resize(size))
         perform(.schedule(timer: timer, milliseconds: Self.resizeInterval))
     }
 
     /// Ends the rest, and takes the grid that waited for it.
     private mutating func wake(timer: Int, _ perform: (Action) -> Void) -> Terminal.Size? {
-        resting = nil
-        rested = false
+        rest = nil
         guard let size = pending else { return nil }
         take(size, timer: timer, perform)
         return size

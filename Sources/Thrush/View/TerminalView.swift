@@ -433,7 +433,7 @@ import ThrushCore
                 guard let self, size == measured else { return }
                 // The new grid arrives as output, so a screen from before it can't draw after it.
                 try await client.actor.sendResize(to: measured)
-                await start(client, userInitiated: false, stamp: stamp)
+                await start(client, reclaim: false, stamp: stamp)
             }
         }
 
@@ -470,14 +470,14 @@ import ThrushCore
             perform { [weak self] client, stamp in
                 // Let the read that reported displacement finish before starting another.
                 await self?.reader?.value
-                await self?.start(client, userInitiated: true, stamp: stamp)
+                await self?.start(client, reclaim: true, stamp: stamp)
             }
         }
 
-        private func start(_ client: TerminalClient, userInitiated: Bool, stamp: UInt64) async {
+        private func start(_ client: TerminalClient, reclaim: Bool, stamp: UInt64) async {
             guard lifetime == stamp, attached, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
-            guard let showing = await client.actor.show(lifetime: clientLifetime, userInitiated: userInitiated,
+            guard let showing = await client.actor.show(lifetime: clientLifetime, reclaim: reclaim,
                                                         palette: theme.palette, cursor: theme.cursor,
                                                         cellPixels: metalView.metrics?.cellPixels),
                   lifetime == stamp else { return }

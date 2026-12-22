@@ -316,7 +316,7 @@ public final class TerminalServer: @unchecked Sendable {
             let shell = Shell(pty, size: size, historyLimit: historyLimit)
             _ = shell.terminal.write(Span(viewing: saved.replay.bytes))
             keep(shell, as: id)
-            state.adopt(id, at: size) { perform($0) }
+            handle(.adopt(id, size))
             _ = pty.write(saved.input)
         }
     }
@@ -335,13 +335,8 @@ public final class TerminalServer: @unchecked Sendable {
                 guard let request = Upgrade.take(socket.endpoint) else { socket.cancel(); return }
                 let key = request.id.map(Key.id) ?? .socket(a)
                 connection.key = key
-                // A new shell in a full server may end a detached one, so the server learns which still run a program.
-                if shells[key] == nil, shells.count >= self.state.limit {
-                    for (id, shell) in shells where self.state.attachment(of: id) == nil {
-                        handle(.program(id, running: shell.pty.program() != nil))
-                    }
-                }
-                handle(.attach(a, key, request.size, endsWithSocket: request.id == nil), request: request)
+                let running = shells.filter { $0.value.pty.program() != nil }.map(\.key)
+                handle(.attach(a, key, request.size, endsWithSocket: request.id == nil, running: running), request: request)
                 read(a, connection)
             case .failed: socket.cancel(); disconnect(a)
             case .cancelled: disconnect(a)

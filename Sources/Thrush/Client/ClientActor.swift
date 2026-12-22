@@ -129,10 +129,10 @@ package actor ClientActor {
     /// Shows the client. Returns true when its status changes, as when it starts opening.
     /// Only a user action can reclaim a displaced shell. A closed client stays closed.
     @discardableResult
-    package func show(userInitiated: Bool = false) -> Bool {
+    package func show(reclaim: Bool = false) -> Bool {
         restartReads(shown: true)
         let before = status
-        handle(.show(reclaim: userInitiated))
+        handle(.show(reclaim: reclaim))
         return status != before
     }
 

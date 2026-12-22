@@ -433,7 +433,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
     let actor = client.actor, theme = TerminalTheme.light
     func shows(_ lifetime: UInt64) async -> Bool {
-        await actor.show(lifetime: lifetime, userInitiated: false, palette: theme.palette, cursor: theme.cursor,
+        await actor.show(lifetime: lifetime, reclaim: false, palette: theme.palette, cursor: theme.cursor,
                          cellPixels: nil) != nil
     }
     let removed = actor.beginViewLifetime()
@@ -464,7 +464,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let client = TerminalClient { _ in sockets.webSocketTask(with: url) }
     defer { await client.close() }
     let theme = TerminalTheme.light
-    _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
+    _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), reclaim: false,
                                 palette: theme.palette, cursor: theme.cursor, cellPixels: nil)
     #expect(try await client.actor.nextChange() == .ready(resumed: false))
 
@@ -483,7 +483,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { for reader in removed { reader.cancel() } }
     try await waitFor("The first view must be waiting on the shell.") { waiting }
 
-    _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
+    _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), reclaim: false,
                                 palette: theme.palette, cursor: theme.cursor, cellPixels: nil)
     var changes: [ClientActor.Change] = []
     let current = Task { changes.append(try await client.actor.nextChange()) }
