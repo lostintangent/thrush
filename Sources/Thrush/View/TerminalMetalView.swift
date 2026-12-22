@@ -89,16 +89,7 @@ package final class TerminalMetalView: PlatformView {
         didSet { if drawsFocused != oldValue { invalidateFrame() } }
     }
 
-    /// The GPU the view draws with, or nil where there's none.
-    package let device: (any MTLDevice)?
-
-    /// Creates a terminal view using the system's default Metal device.
-    package override convenience init(frame: CGRect) { self.init(frame: frame, device: Self.systemDevice) }
-    /// The system's default device, which every view looks up once between them.
-    private static let systemDevice = MTLCreateSystemDefaultDevice()
-    /// Creates a terminal view for the specified Metal device.
-    package init(frame: CGRect, device: (any MTLDevice)?) {
-        self.device = device
+    package override init(frame: CGRect) {
         super.init(frame: frame)
         configure()
     }
@@ -145,7 +136,7 @@ package final class TerminalMetalView: PlatformView {
             name: AccessibilitySettings.prefersNonBlinkingTextInsertionIndicatorDidChangeNotification, object: nil
         )
         followCursorPreference()
-        metalLayer.device = device
+        metalLayer.device = MetalContext.device
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         #if os(macOS)
@@ -715,7 +706,7 @@ package final class TerminalMetalView: PlatformView {
     func presentFinal(_ next: Terminal) async {
         forgetSynchronizedOutput()
         accept(next, holdsForLift: false)
-        guard active, isInOpenWindow, device != nil else { return }
+        guard active, isInOpenWindow, MetalContext.device != nil else { return }
         finishFinalFrame()
         await withCheckedContinuation { continuation in
             finalFrameWaiter = continuation
@@ -882,7 +873,6 @@ package final class TerminalMetalView: PlatformView {
         // An image whose texture is ready draws in the next frame.
         didSet { renderer?.imageReady = { [weak self] in self?.invalidateFrame() } }
     }
-    private var preparingDeviceID: UInt64?
     private var prepareTask: Task<Void, Never>?
     private lazy var framePacer = FramePacer(view: self)
     /// Ticks while a drag holds the selection past the rows' top or bottom.
@@ -1021,7 +1011,7 @@ package final class TerminalMetalView: PlatformView {
     /// layer lets them go as its size changes back. Its commands complete before the screen gives back the last
     /// frame's surface, and a layer back at its size by then would keep that surface.
     private func releaseSurfacesOnceDrawn() {
-        guard releasesSurfaces, showsFrame, inFlight == 0, let queue = renderer?.queue else { return }
+        guard releasesSurfaces, showsFrame, inFlight == 0, let queue = renderer?.context.queue else { return }
         metalLayer.drawableSize = CGSize(width: 1, height: 1)
         guard let drawable = metalLayer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
             #if os(macOS)
@@ -1104,29 +1094,21 @@ package final class TerminalMetalView: PlatformView {
     #endif
 
     private func prepareRenderer() {
-        guard let device, preparingDeviceID != device.registryID else { return }
-        prepareTask?.cancel()
-        preparingDeviceID = device.registryID
-        renderer = nil
-        // A program another view built makes the renderer at once, so a new view draws as it shows.
-        if let pipeline = ShaderPipelines.shared.finished(for: device) {
-            do { renderer = try MetalRenderer(device: device, pipeline: pipeline) } catch {
-                preparingDeviceID = nil
-                NSLog("Thrush Metal setup failed: %@", String(describing: error))
-            }
+        guard renderer == nil, prepareTask == nil, MetalContext.device != nil else { return }
+        // A context another view made gives this one its renderer at once, so it draws as it shows.
+        if let context = MetalContext.shared {
+            renderer = MetalRenderer(context)
             return
         }
         prepareTask = Task { [weak self] in
             do {
-                let pipeline = try await ShaderPipelines.shared.pipeline(for: device)
-                guard let self, !Task.isCancelled, self.device?.registryID == device.registryID else { return }
-                self.renderer = try MetalRenderer(device: device, pipeline: pipeline)
-                self.invalidateFrame()
+                let context = try await MetalContext.make()
+                self?.renderer = MetalRenderer(context)
+                self?.invalidateFrame()
             } catch {
-                guard let self, !Task.isCancelled else { return }
-                self.preparingDeviceID = nil
                 NSLog("Thrush Metal setup failed: %@", String(describing: error))
             }
+            self?.prepareTask = nil
         }
     }
 

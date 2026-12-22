@@ -78,9 +78,8 @@ private final class OffscreenTerminal {
 
     init() async throws {
         device = try #require(MTLCreateSystemDefaultDevice())
-        let program = try await ShaderPipelines.shared.pipeline(for: device)
-        renderer = try MetalRenderer(device: device, pipeline: program)
-        view = TerminalMetalView(frame: .zero, device: device)
+        renderer = MetalRenderer(try await MetalContext.make())
+        view = TerminalMetalView(frame: .zero)
     }
 
     func draw(_ terminal: Terminal?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
@@ -1241,14 +1240,11 @@ func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
 
 @MainActor
 @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func simultaneousViewsShareTheDevicePipeline() async throws {
-    let device = try #require(MTLCreateSystemDefaultDevice())
-    let cache = ShaderPipelines()
-    async let first = cache.pipeline(for: device)
-    async let next = cache.pipeline(for: device)
+func simultaneousViewsShareOneContext() async throws {
+    async let first = MetalContext.make()
+    async let next = MetalContext.make()
     let (a, b) = try await (first, next)
-    let warmed = try await cache.pipeline(for: device)
-    #expect(a === b && b === warmed && cache.finished(for: device) === a)
+    #expect(a.pipeline === b.pipeline && a.queue === b.queue && MetalContext.shared?.pipeline === a.pipeline)
 }
 
 @MainActor

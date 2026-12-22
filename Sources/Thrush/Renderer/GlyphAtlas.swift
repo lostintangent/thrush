@@ -4,7 +4,7 @@ import Foundation
 import Metal
 import ThrushCore
 
-/// A glyph's place on the atlas's page, in the layout of `Tile` in the shader source in ShaderPipeline.swift.
+/// A glyph's place on the atlas's page, in the layout of `Tile` in the shader source in MetalContext.swift.
 struct GlyphTile {
     /// The tile's top left, in pixels.
     let origin: SIMD2<UInt16>
@@ -12,7 +12,7 @@ struct GlyphTile {
     let kind: UInt16
 }
 
-/// One page of glyph tiles, 4 MiB at first, that every view on a device draws from in the same font and scale. When it
+/// One page of glyph tiles, 4 MiB at first, that every view draws from in the same font and scale. When it
 /// fills, the atlas starts over on an empty page, and each view builds its rows again before it next draws. A frame
 /// the GPU hasn't finished keeps the page it reads.
 final class GlyphAtlas {
@@ -91,7 +91,7 @@ final class GlyphAtlas {
                                   fontFamily: String? = nil) throws -> GlyphAtlas {
         inUse.removeAll { $0() == nil }
         if let atlas = inUse.lazy.compactMap({ $0() }).first(where: {
-            $0.device.registryID == device.registryID && $0.metrics == metrics && $0.fontFamily == fontFamily
+            $0.metrics == metrics && $0.fontFamily == fontFamily
         }) { return atlas }
         let atlas = try GlyphAtlas(device: device, metrics: metrics, fontFamily: fontFamily)
         inUse.append { [weak atlas] in atlas }
@@ -175,7 +175,7 @@ final class GlyphAtlas {
         uploadCount += 1
     }
 
-    /// Encode before the render encoder, on the queue every view on the device draws through, so a tile one view
+    /// Encode before the render encoder, on the queue every view draws through, so a tile one view
     /// uploads is on the page before another view's frame reads it.
     func encodeUploads(into commandBuffer: any MTLCommandBuffer) throws {
         guard !uploads.isEmpty else { return }

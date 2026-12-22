@@ -49,7 +49,7 @@ import ThrushCore
     defer { await client.close() }
     let metalView = TerminalMetalView(frame: .zero)
     // Its renderer is ready as it lays out, as every view's after the first is, as when 20 tabs are restored.
-    _ = try await ShaderPipelines.shared.pipeline(for: try #require(metalView.device))
+    _ = try await MetalContext.make()
     let host = NSHostingView(rootView: VisibilityHost(client: client, metalView: metalView, selected: false))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 240),
                           styleMask: .borderless, backing: .buffered, defer: false)

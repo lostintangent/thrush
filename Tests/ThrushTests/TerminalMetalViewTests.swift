@@ -219,7 +219,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
     // Its renderer is ready as it lays out, as every view's after the first is.
-    _ = try await ShaderPipelines.shared.pipeline(for: try #require(view.device))
+    _ = try await MetalContext.make()
     #if os(macOS)
     _ = NSApplication.shared
     let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)

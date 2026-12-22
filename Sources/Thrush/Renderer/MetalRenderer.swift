@@ -24,9 +24,7 @@ final class MetalRenderer {
         let images: Set<UInt32>
     }
 
-    let device: any MTLDevice
-    let queue: any MTLCommandQueue
-    private let pipeline: any MTLRenderPipelineState
+    let context: MetalContext
     private var colorTable: (any MTLBuffer)?
     private var atlas: GlyphAtlas?
     /// The atlas's generation the tiles and rows belong to, or nil until the renderer keeps a whole frame.
@@ -42,19 +40,7 @@ final class MetalRenderer {
     /// Called once an image's texture is ready, so the view draws it.
     var imageReady: (() -> Void)?
 
-    /// The queue every renderer on a device draws through, since Metal orders a glyph's upload before the draws that
-    /// read it only within one queue.
-    private static var queues: [UInt64: any MTLCommandQueue] = [:]
-
-    init(device: any MTLDevice, pipeline: any MTLRenderPipelineState) throws {
-        self.device = device
-        guard let queue = Self.queues[device.registryID] ?? device.makeCommandQueue() else {
-            throw RendererFailure.allocation
-        }
-        Self.queues[device.registryID] = queue
-        self.queue = queue
-        self.pipeline = pipeline
-    }
+    init(_ context: MetalContext) { self.context = context }
 
     /// Whether the renderer kept no whole frame, or another view has started the atlas they share over since. A frame
     /// lists rows and glyphs by what the renderer kept, so the viewport's rows start over before the next one.
@@ -79,7 +65,7 @@ final class MetalRenderer {
         guard let target = pass.colorAttachments[0].texture else { throw RendererFailure.missingRenderTarget }
         generation = nil
         if atlas?.metrics != metrics || atlas?.fontFamily != fontFamily {
-            atlas = try GlyphAtlas.shared(on: device, for: metrics, fontFamily: fontFamily)
+            atlas = try GlyphAtlas.shared(on: context.device, for: metrics, fontFamily: fontFamily)
         }
         guard let atlas else { throw RendererFailure.allocation }
         let initialUploads = atlas.uploadCount
@@ -109,14 +95,14 @@ final class MetalRenderer {
             rows.removeAll()
         }
         showImages(frame?.images ?? [])
-        guard let buffer = queue.makeCommandBuffer() else { throw RendererFailure.allocation }
+        guard let buffer = context.queue.makeCommandBuffer() else { throw RendererFailure.allocation }
         try atlas.encodeUploads(into: buffer)
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else {
             // Other views can draw the glyphs this buffer uploads, so it commits without the frame.
             buffer.commit()
             throw RendererFailure.missingEncoder
         }
-        encoder.setRenderPipelineState(pipeline)
+        encoder.setRenderPipelineState(context.pipeline)
         func clip(to rows: Range<Int>) {
             guard !rows.isEmpty else { return }
             encoder.setScissorRect(MTLScissorRect(x: 0, y: rows.lowerBound, width: target.width, height: rows.count))
@@ -178,8 +164,9 @@ final class MetalRenderer {
     /// A buffer of its own for `values`, so a frame still drawing keeps the last one's.
     private func buffer<Value>(of values: [Value]) throws -> any MTLBuffer {
         try values.withUnsafeBytes { bytes in
-            guard let buffer = bytes.isEmpty ? device.makeBuffer(length: 1)
-                : device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count) else { throw RendererFailure.allocation }
+            guard let buffer = bytes.isEmpty ? context.device.makeBuffer(length: 1)
+                : context.device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count)
+            else { throw RendererFailure.allocation }
             return buffer
         }
     }
@@ -210,7 +197,7 @@ final class MetalRenderer {
                 let replaced = images[image.id].flatMap { $0.alternate == image.alternate ? $0.texture : nil }
                 shown[image.id] = ImageTexture(version: image.version, size: size, alternate: image.alternate,
                                                rect: rect, texture: replaced)
-                let (device, id, version) = (device, image.id, image.version)
+                let (device, id, version) = (context.device, image.id, image.version)
                 Task.detached(priority: .userInitiated) { [weak self] in
                     let texture = Self.texture(from: png, width: Int(size.x), height: Int(size.y), on: device)
                     await self?.show(texture, id: id, version: version, size: size)

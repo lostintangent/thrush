@@ -132,23 +132,25 @@ fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas 
 }
 """#
 
-/// Concurrent views share the in-progress build and the finished program for their GPU.
-@MainActor
-final class ShaderPipelines {
-    static let shared = ShaderPipelines()
-    /// The builds in progress, which a view that shows meanwhile waits for.
-    private var tasks: [UInt64: Task<any MTLRenderPipelineState, any Error>] = [:]
-    private var finished: [UInt64: any MTLRenderPipelineState] = [:]
+/// What every view draws with: the GPU, one queue, since Metal orders a glyph's upload before the draws that read it only
+/// within a queue, and the shader program. The first view to draw makes it.
+struct MetalContext {
+    /// The system's default GPU, or nil where there's none.
+    static let device = MTLCreateSystemDefaultDevice()
 
-    /// The program for the GPU, once a build has finished, so a view that shows after the first makes its renderer at
-    /// once.
-    func finished(for device: any MTLDevice) -> (any MTLRenderPipelineState)? { finished[device.registryID] }
+    let device: any MTLDevice
+    let queue: any MTLCommandQueue
+    let pipeline: any MTLRenderPipelineState
 
-    func pipeline(for device: any MTLDevice) async throws -> any MTLRenderPipelineState {
-        let id = device.registryID
-        if let pipeline = finished[id] { return pipeline }
-        if let task = tasks[id] { return try await task.value }
-        let task = Task.detached(priority: .userInitiated) {
+    /// The context once it's made, so a view that shows after the first makes its renderer at once.
+    @MainActor private(set) static var shared: MetalContext?
+    @MainActor private static var making: Task<MetalContext, any Error>?
+
+    /// Makes the context, or waits for it while another view does.
+    @MainActor static func make() async throws -> MetalContext {
+        if let shared { return shared }
+        let task = making ?? Task.detached(priority: .userInitiated) {
+            guard let device, let queue = device.makeCommandQueue() else { throw RendererFailure.allocation }
             let library = try await device.makeLibrary(source: gridShader, options: nil)
             let desc = MTLRenderPipelineDescriptor()
             desc.label = "Thrush cell grid"
@@ -161,12 +163,14 @@ final class ShaderPipelines {
             color.destinationRGBBlendFactor = .oneMinusSourceAlpha
             color.sourceAlphaBlendFactor = .one
             color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            return try await device.makeRenderPipelineState(descriptor: desc)
+            return MetalContext(device: device, queue: queue,
+                                pipeline: try await device.makeRenderPipelineState(descriptor: desc))
         }
-        tasks[id] = task
-        defer { if tasks[id] == task { tasks[id] = nil } }
-        let pipeline = try await task.value
-        finished[id] = pipeline
-        return pipeline
+        making = task
+        // A build that fails can start again.
+        defer { making = nil }
+        let context = try await task.value
+        shared = context
+        return context
     }
 }
