@@ -1110,7 +1110,7 @@ func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() asy
     _ = terminal.write((escape + "?25lAB  CD").utf8)
     var viewport = viewport(terminal)
     // Find shows a match on the top row before the view's first frame, which draws it at its own size.
-    viewport.findNext("AB", matchCase: true)
+    viewport.find("AB", matchCase: true, next: true)
     let still = try host.draw(&viewport, theme: .dark)
     let paper = still[Probe.edges[0] + 1, Probe.top + 1]
     let above = (x: Probe.edges[1], y: Probe.top - 2), left = (x: Probe.edges[0] - 2, y: Probe.top + Probe.height / 2)
@@ -1599,7 +1599,7 @@ func writesTheBrowserViewsReferences() async throws {
         let canvas = metrics.canvas(for: terminal.size)
         var viewport = viewport(terminal, metrics: metrics)
         _ = try host.draw(&viewport, theme: theme, width: canvas.width, height: canvas.height, at: 6)
-        viewport.findNext("\u{2192} go", matchCase: true)
+        viewport.find("\u{2192} go", matchCase: true, next: true)
         var pop: Pixels?
         for refresh in 0...4 {
             pop = try host.draw(&viewport, theme: theme, width: canvas.width, height: canvas.height,

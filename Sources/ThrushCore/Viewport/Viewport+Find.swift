@@ -15,36 +15,33 @@ extension Viewport {
     /// The current match's number, counting from 1 at the newest, or 0 when none is current.
     package var currentMatchNumber: Int { currentMatch.map { matches.count - $0 } ?? 0 }
 
-    /// Finds `query` and makes the next match current, one older than the current match, then shows it below the
-    /// canvas's top `barHeight` pixels. With a new query or Match Case changed, the current match is instead the
-    /// newest that starts at or before the current match's start, or else the end of the last row shown.
-    package mutating func findNext(_ query: String, matchCase: Bool, barHeight: Int = 0) {
-        find(query, matchCase: matchCase, older: true, barHeight: barHeight)
-    }
+    /// Whether find has a query.
+    package var hasQuery: Bool { !query.isEmpty }
 
-    /// Finds `query` and makes the previous match current, one newer than the current match, as
-    /// ``findNext(_:matchCase:barHeight:)`` does.
-    package mutating func findPrevious(_ query: String, matchCase: Bool, barHeight: Int = 0) {
-        find(query, matchCase: matchCase, older: false, barHeight: barHeight)
-    }
-
-    /// Clears the query and selects the current match, leaving the view where it is.
-    package mutating func endFind() {
-        if let index = currentMatch { selection = matches[index] }
-        (query, matches, currentMatchStart) = ([], [], nil)
-    }
-
-    /// Finds `text` and makes the match one older or one newer current, as ``findNext(_:matchCase:barHeight:)``
-    /// describes.
-    private mutating func find(_ text: String, matchCase: Bool, older: Bool, barHeight: Int) {
+    /// Finds `text`, and returns whether that changed the query or Match Case. If it did, the newest match that starts
+    /// at or before the current match's start, or else the end of the last row shown, becomes current. If not, the
+    /// `next` match does, one older than the current match, or else the previous, one newer, and with `next` nil the
+    /// current match stays. The match shows below the canvas's top `barHeight` pixels.
+    @discardableResult
+    package mutating func find(_ text: String, matchCase: Bool, next: Bool?, barHeight: Int = 0) -> Bool {
         var query: [UInt32] = []
         Self.appendScalars(of: text, foldingCase: !matchCase, to: &query)
-        let isNew = query != self.query || matchCase != matchesCase
+        let isNew = query != self.query || matchCase != self.matchCase
         if isNew {
-            (self.query, matchesCase) = (query, matchCase)
+            (self.query, self.matchCase) = (query, matchCase)
             findMatches()
         }
-        showMatch(older: isNew ? nil : older, barHeight: barHeight)
+        if isNew || next != nil { showMatch(older: isNew ? nil : next, barHeight: barHeight) }
+        return isNew
+    }
+
+    /// Clears the query and selects the current match, leaving the view where it is. Returns whether there was one.
+    @discardableResult
+    package mutating func endFind() -> Bool {
+        let match = currentMatch.map { matches[$0] }
+        if let match { selection = match }
+        (query, matches, currentMatchStart) = ([], [], nil)
+        return match != nil
     }
 
     /// Makes a match current, pops it and shows it below the canvas's top `barHeight` pixels: the one `older` or
@@ -71,7 +68,7 @@ extension Viewport {
     mutating func findMatches() {
         matches.removeAll()
         guard let box, !query.isEmpty else { return }
-        box.terminal.appendMatches(of: query, foldingCase: !matchesCase, from: Cell(row: 0, column: 0), to: &matches)
+        box.terminal.appendMatches(of: query, foldingCase: !matchCase, from: Cell(row: 0, column: 0), to: &matches)
     }
 
     /// Updates the matches after output on the same grid and screen, from `old` and the rows evicted since. A row in
@@ -102,7 +99,7 @@ extension Viewport {
         }
         var start = Cell(row: row, column: 0)
         if let last = matches.last { start = max(start, Cell(row: last.head.row, column: last.head.column + 1)) }
-        box.terminal.appendMatches(of: query, foldingCase: !matchesCase, from: start, to: &matches)
+        box.terminal.appendMatches(of: query, foldingCase: !matchCase, from: start, to: &matches)
     }
 
     /// Appends the values of `text`'s scalars, with their case folded when `foldingCase`. Out of line, so the query

@@ -2,38 +2,40 @@ import CoreGraphics
 import ThrushCore
 
 extension TerminalMetalView {
-    /// Finds `query` and makes the next match current, or else the previous, then reveals it below the canvas's top
-    /// `barHeight` points, as ``Viewport/findNext(_:matchCase:barHeight:)`` does.
-    func find(_ query: String, matchCase: Bool, next: Bool, barHeight: CGFloat = 0) {
+    /// Finds `query` and shows its current match below the canvas's top `barHeight` points, as
+    /// ``Viewport/find(_:matchCase:next:barHeight:)`` does, and tells VoiceOver. With `next` nil it returns false and
+    /// does nothing for a query it already found.
+    func find(_ query: String, matchCase: Bool, next: Bool?, barHeight: CGFloat = 0) -> Bool {
         let pixels = Int((barHeight * (metrics?.scale ?? 1)).rounded(.up))
-        updateViewport {
-            if next { $0.findNext(query, matchCase: matchCase, barHeight: pixels) }
-            else { $0.findPrevious(query, matchCase: matchCase, barHeight: pixels) }
-        }
+        let isNew = updateViewport { $0.find(query, matchCase: matchCase, next: next, barHeight: pixels) }
+        guard isNew || next != nil else { return false }
         invalidateFrame()
+        announceMatches(stepped: next != nil)
+        return true
     }
 
-    /// Clears the query and selects the current match.
-    func endFind() {
-        updateViewport { $0.endFind() }
+    /// Clears the query and selects the current match. Returns whether there was one.
+    func endFind() -> Bool {
         invalidateFrame()
+        return updateViewport { $0.endFind() }
     }
 
     /// The number of matches, and the current match's number counting from the newest, or 0 when none is current.
     var matchCount: (count: Int, current: Int) { (viewport.matches.count, viewport.currentMatchNumber) }
 
-    /// What a find control shows: "2 of 6", or how many matches there are while none is current, or "Not found".
-    func matchStatus(query: String) -> String {
-        guard !query.isEmpty else { return "" }
+    /// What a find control shows: "2 of 6", or how many matches there are while none is current, or "Not found", and
+    /// nothing before it finds a query.
+    var matchStatus: String {
+        guard viewport.hasQuery else { return "" }
         let (count, current) = matchCount
         if count == 0 { return "Not found" }
         return current > 0 ? "\(current) of \(count)" : count == 1 ? "1 match" : "\(count) matches"
     }
 
     /// Tells VoiceOver the status, and after a step, the line the current match is on too.
-    func announceMatches(query: String, stepped: Bool) {
-        guard !query.isEmpty else { return }
-        let status = matchStatus(query: query)
+    private func announceMatches(stepped: Bool) {
+        let status = matchStatus
+        guard !status.isEmpty else { return }
         guard stepped, let source = viewport.source, let index = viewport.currentMatch else { return announce(status) }
         let line = source.line(through: viewport.matches[index].anchor.row)
         announce("\(status), \(source.text(in: line, spoken: true))")

@@ -598,6 +598,6 @@ private final class Counter: NSObject {
 
     let matchCase = try #require(bar.field.searchMenuTemplate?.items.first)
     #expect(NSApp.sendAction(try #require(matchCase.action), to: matchCase.target, from: matchCase))
-    #expect(bar.matchesCase && bar.status == "1 of 1")
+    #expect(bar.matchCase && bar.status == "1 of 1")
 }
 #endif

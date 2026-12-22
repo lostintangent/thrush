@@ -18,7 +18,7 @@ private func matches(of query: String, in text: String, columns: Int = 5, matchC
     var terminal = Terminal(size: .init(columns: columns, rows: 4))
     _ = terminal.write(text.utf8)
     var viewport = mac(terminal)
-    viewport.findNext(query, matchCase: matchCase)
+    viewport.find(query, matchCase: matchCase, next: true)
     return viewport.matches
 }
 
@@ -75,47 +75,47 @@ private func fourErrors() -> Terminal {
 
 @Test func nextGoesOlderFromTheBottomOfTheCanvasAndBothWrap() {
     var viewport = mac(fourErrors())
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     #expect(viewport.matches.map(\.anchor.row) == [0, 2, 4, 8])
     // Matches count from the newest, so the first is number 1.
     #expect(currentLine(viewport) == "error d" && viewport.currentMatchNumber == 1 && viewport.position == 60)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error c" && viewport.currentMatchNumber == 2)
-    viewport.findNext("error", matchCase: false)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error a" && viewport.currentMatchNumber == 4)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error d" && viewport.position == viewport.latest)
-    viewport.findPrevious("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: false)
     #expect(currentLine(viewport) == "error a")
-    viewport.findPrevious("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: false)
     #expect(currentLine(viewport) == "error b")
     // A find before the view shows anything starts on the first content.
     var early = Viewport()
     early.layout(height: 40, metrics: cells, inset: 0)
-    early.findNext("error", matchCase: false)
+    early.find("error", matchCase: false, next: true)
     early.display(fourErrors().snapshot())
     #expect(currentLine(early) == "error d")
 }
 
 @Test func aLongerQueryKeepsTheCurrentMatchWhileItsTextStillMatches() {
     var viewport = mac(fourErrors())
-    viewport.findNext("error", matchCase: false)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error c")
-    viewport.findNext("error c", matchCase: false)
+    viewport.find("error c", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error c")
     // With no match, the place stays, and the next query that matches starts from it.
-    viewport.findNext("error cx", matchCase: false)
+    viewport.find("error cx", matchCase: false, next: true)
     #expect(viewport.matches.isEmpty && viewport.currentMatch == nil)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error c")
-    viewport.findNext("error d", matchCase: false)
+    viewport.find("error d", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error d")
     // Changing Match Case finds again from the same place, and previous with a new query starts at the same match.
-    viewport.findPrevious("ERROR", matchCase: false)
+    viewport.find("ERROR", matchCase: false, next: false)
     #expect(currentLine(viewport) == "error d")
-    viewport.findPrevious("ERROR", matchCase: true)
+    viewport.find("ERROR", matchCase: true, next: false)
     #expect(viewport.matches.isEmpty)
 }
 
@@ -123,7 +123,7 @@ private func fourErrors() -> Terminal {
     var viewport = mac(fourErrors())
     viewport.scroll(by: -60)
     #expect(viewport.position == 0)
-    viewport.findNext("error d", matchCase: false)
+    viewport.find("error d", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error d")
 }
 
@@ -132,23 +132,23 @@ private func fourErrors() -> Terminal {
     _ = terminal.write((0..<30).map { $0 == 5 ? "needle" : "line \($0)" }.joined(separator: "\r\n").utf8)
     var viewport = mac(terminal)
     #expect(viewport.position == 260)
-    viewport.findNext("needle", matchCase: false)
+    viewport.find("needle", matchCase: false, next: true)
     // Row 5's middle, 55 px down the content, sits at the middle of the 40 px canvas.
     #expect(viewport.position == 35)
-    viewport.findNext("needle", matchCase: false)
+    viewport.find("needle", matchCase: false, next: true)
     #expect(viewport.position == 35)
     viewport.scrollToLatest()
-    viewport.findNext("needle", matchCase: false, barHeight: 20)
+    viewport.find("needle", matchCase: false, next: true, barHeight: 20)
     #expect(viewport.position == 25)
     // Shown below the bar, it moves nothing, and output away from the latest leaves the place where it is.
-    viewport.findNext("needle", matchCase: false, barHeight: 20)
+    viewport.find("needle", matchCase: false, next: true, barHeight: 20)
     _ = terminal.write("\r\nmore".utf8)
     viewport.display(terminal.snapshot())
     #expect(viewport.position == 25)
     // The alternate screen has no history to move through.
     _ = terminal.write("\u{1b}[?1049hneedle".utf8)
     viewport.display(terminal.snapshot())
-    viewport.findNext("needle", matchCase: false, barHeight: 20)
+    viewport.find("needle", matchCase: false, next: true, barHeight: 20)
     #expect(viewport.currentMatch == 0 && viewport.position == 0)
 }
 
@@ -156,7 +156,7 @@ private func fourErrors() -> Terminal {
     var terminal = Terminal(size: .init(columns: 8, rows: 4))
     _ = terminal.write("error 0".utf8)
     var viewport = mac(terminal)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     // A match that arrives in pieces, then one that crosses a soft wrap from history into the screen.
     for piece in ["\r\nerr", "or 1", "\r\nxxxxxerro\r\n\r\n\r\n", "\u{1b}[1;2Hr"] {
         _ = terminal.write(piece.utf8)
@@ -173,10 +173,10 @@ private func fourErrors() -> Terminal {
     #expect(viewport.matches.count == 1_004 && viewport.currentMatch == nil)
     #expect(viewport.matches.allSatisfy { viewport.source?.text(in: $0) == "error" })
     var fresh = mac(terminal)
-    fresh.findNext("error", matchCase: false)
+    fresh.find("error", matchCase: false, next: true)
     #expect(viewport.matches == fresh.matches)
     // Find starts again from what the canvas shows.
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     #expect(viewport.currentMatch == 1_003)
     _ = terminal.write("\u{1b}[3J".utf8)
     viewport.display(terminal.snapshot())
@@ -188,8 +188,8 @@ private func fourErrors() -> Terminal {
     // A resize leaves the cursor's line for the program to repaint, so the prompt keeps it apart.
     _ = terminal.write(((1...8).map { "say error \($0)" } + ["$"]).joined(separator: "\r\n").utf8)
     var viewport = mac(terminal)
-    viewport.findNext("error", matchCase: false)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "say error 7")
     terminal.resize(to: .init(columns: 7, rows: 4))
     viewport.display(terminal.snapshot())
@@ -204,7 +204,7 @@ private func fourErrors() -> Terminal {
     _ = terminal.write("\u{1b}[?1049hsay error".utf8)
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.count == 1 && viewport.currentMatch == nil)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     _ = terminal.write("\u{1b}cerror".utf8)
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.last.map { viewport.source?.text(in: $0) } == "error" && viewport.currentMatch == nil)
@@ -231,7 +231,7 @@ private func fourErrors() -> Terminal {
         for start in [1.0, 5.0] {
             // The next match pops again, from its own first frame. It grows most a third of the way through its
             // 0.22 s and ends with the first frame after, at the display's pace, so only a stall slows it.
-            viewport.findNext("error", matchCase: false)
+            viewport.find("error", matchCase: false, next: true)
             let popped = scales(from: start, refreshes: 27)
             if reducesMotion {
                 #expect(popped.allSatisfy { $0 == nil })
@@ -244,12 +244,12 @@ private func fourErrors() -> Terminal {
 
 @Test func endingFindSelectsTheCurrentMatchAndLeavesTheViewWhereItIs() {
     var viewport = mac(fourErrors())
-    viewport.findNext("error", matchCase: false)
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
+    viewport.find("error", matchCase: false, next: true)
     let position = viewport.position
     viewport.endFind()
     #expect(viewport.selection == cells(4, 0, 4, 4) && viewport.matches.isEmpty && viewport.position == position)
     // Nothing is current, so find starts again from the last row the canvas shows whole, row 5.
-    viewport.findNext("error", matchCase: false)
+    viewport.find("error", matchCase: false, next: true)
     #expect(currentLine(viewport) == "error c")
 }

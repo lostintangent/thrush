@@ -73,7 +73,7 @@ package struct Viewport {
     var found: (rows: Range<Int>, links: [LinkFinder.Found])?
     /// What find looks for, as scalars folded unless it matches case. It's empty when find has no query.
     var query: [UInt32] = []
-    var matchesCase = false
+    var matchCase = false
     /// The query's matches in the content, oldest first, each as the cells ending find selects.
     package internal(set) var matches: [Selection] = []
     /// Where the current match starts. It stays when the text there no longer matches, so find goes on from it.
@@ -171,7 +171,7 @@ package struct Viewport {
         var next = Viewport(lifts: lifts)
         (next.height, next.metrics, next.inset) = (height, metrics, inset)
         (next.programListens, next.heldHeight, next.rowsAround) = (programListens, heldHeight, rowsAround)
-        (next.query, next.matchesCase) = (query, matchesCase)
+        (next.query, next.matchCase) = (query, matchCase)
         (next.rows, next.finder) = (rows, finder)
         next.rows.reset()
         next.finder.reset()

@@ -71,7 +71,7 @@ struct FindTiming: Encodable {
             let before = instructionsRetired()
             for letters in 1...query.count {
                 let start = DispatchTime.now().uptimeNanoseconds
-                viewport.findNext(String(query.prefix(letters)), matchCase: false)
+                viewport.find(String(query.prefix(letters)), matchCase: false, next: true)
                 _ = viewport.frame(width: width, height: height, theme: .dark)
                 let time = DispatchTime.now().uptimeNanoseconds - start
                 if pass >= warmups { samples.append(time) }
@@ -97,7 +97,7 @@ struct FindTiming: Encodable {
             for finding in [false, true] {
                 var terminal = log
                 var viewport = viewport(showing: terminal.snapshot())
-                if finding { viewport.findNext(query, matchCase: false) }
+                if finding { viewport.find(query, matchCase: false, next: true) }
                 var retired: UInt64 = 0
                 for line in lines {
                     _ = terminal.write(line)
@@ -116,7 +116,7 @@ struct FindTiming: Encodable {
                 if pass >= warmups, retired > 0 { fewest = min(fewest, retired / UInt64(lines.count)) }
                 // The matches that followed every line are the ones a new viewport finds.
                 var fresh = Self.viewport(showing: terminal.snapshot())
-                fresh.findNext(query, matchCase: false)
+                fresh.find(query, matchCase: false, next: true)
                 guard viewport.matches == fresh.matches, !fresh.matches.isEmpty else {
                     throw BenchmarkError("Find's matches after the shell-log streamed at \(grid) must be the "
                                          + "\(fresh.matches.count) a new viewport finds, not \(viewport.matches.count).")

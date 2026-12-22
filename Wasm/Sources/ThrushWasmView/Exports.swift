@@ -336,11 +336,7 @@ private func withViewport(_ handle: Int, _ body: (inout Viewport) -> Int) -> Int
 @_expose(wasm, "thrush_find")
 func find(handle: Int, count: Int, flags: Int) {
     let query = String(decoding: UnsafeBufferPointer(start: input.base, count: count), as: UTF8.self)
-    if flags & 2 == 0 {
-        views[handle]?.viewport.findNext(query, matchCase: flags & 1 != 0)
-    } else {
-        views[handle]?.viewport.findPrevious(query, matchCase: flags & 1 != 0)
-    }
+    views[handle]?.viewport.find(query, matchCase: flags & 1 != 0, next: flags & 2 == 0)
 }
 
 /// Clears the query and selects the current match.

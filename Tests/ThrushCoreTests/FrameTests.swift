@@ -521,7 +521,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     var viewport = viewport(terminal)
     // Find shows the match before the view's first frame, which builds the row and its arrow, which draws across
     // the space after it.
-    viewport.findNext("→", matchCase: false)
+    viewport.find("→", matchCase: false, next: true)
     #expect(!draw(&viewport).glyphs.isEmpty)
     for refresh in 1...4 {
         let grown = draw(&viewport, at: Double(refresh) / 60)
@@ -829,7 +829,7 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
 
 @Test func aViewThatHidesStopsEverythingPlayingOverItsRows() {
     var viewport = viewport(commands(), metrics: barred)
-    viewport.findNext("ls", matchCase: true)
+    viewport.find("ls", matchCase: true, next: true)
     viewport.selection = viewport.matches[0]
     viewport.copyGlow.start()
     viewport.hoverCommand(at: (12, Double(barred.y(1)) + 1))

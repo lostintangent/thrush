@@ -29,8 +29,6 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// Latest and find's bar, each built the first time it shows, so a new terminal costs neither.
     private var latest: MacLatestControl?
     private var findBar: MacFindBar?
-    /// The query and Match Case the viewport last found, until find ends.
-    private var found: (query: String, matchesCase: Bool)?
     /// Where find shares its query with Safari, Xcode and the other apps that find.
     var findPasteboard = NSPasteboard(name: .find)
     /// The adapter's own changes to the clip view, and a resize's, aren't scrolls.
@@ -610,34 +608,28 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     /// Finds the query as it changes, from where the person is looking.
     @objc func findQuery() {
-        guard let findBar else { return }
-        let query = (findBar.query, findBar.matchesCase)
         // The field sends its action again as it ends editing, after find ends.
-        guard !findBar.isHidden, found.map({ $0 != query }) ?? true else { return }
-        found = query
-        metalView.find(query.0, matchCase: query.1, next: true, barHeight: findBar.frame.maxY)
-        showMatches()
-        metalView.announceMatches(query: query.0, stepped: false)
+        if findBar?.isHidden == false { find(next: nil) }
     }
 
     /// Goes to the next match or the previous one.
     func step(next: Bool) {
         guard let findBar, !findBar.query.isEmpty else { return }
-        found = (findBar.query, findBar.matchesCase)
-        metalView.find(findBar.query, matchCase: findBar.matchesCase, next: next, barHeight: findBar.frame.maxY)
+        find(next: next)
         share(findBar.query)
+    }
+
+    /// Finds the bar's query, and goes to its `next` match, or the previous one, unless that's nil.
+    private func find(next: Bool?) {
+        guard let findBar, metalView.find(findBar.query, matchCase: findBar.matchCase, next: next,
+                                          barHeight: findBar.frame.maxY) else { return }
         showMatches()
-        metalView.announceMatches(query: findBar.query, stepped: true)
     }
 
     /// Ends find: the current match becomes the selection, and the terminal takes the keyboard back.
     @objc func endFind() {
         guard let findBar, !findBar.isHidden else { return }
-        if found != nil {
-            metalView.endFind()
-            selectionDidChange()
-        }
-        found = nil
+        if metalView.endFind() { selectionDidChange() }
         share(findBar.query)
         findBar.isHidden = true
         window?.makeFirstResponder(self)
@@ -646,7 +638,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private func showMatches() {
         guard let findBar else { return }
         findBar.apply(metalView.resolvedTheme)
-        findBar.status = found.map { metalView.matchStatus(query: $0.query) } ?? ""
+        findBar.status = metalView.matchStatus
     }
 
     /// Puts the query on the find pasteboard, where Safari and Xcode find it.

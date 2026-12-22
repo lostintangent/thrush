@@ -9,7 +9,7 @@ import ThrushCore
 final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     private weak var input: MacTerminalInput?
     let field: Field
-    private(set) var matchesCase = false
+    private(set) var matchCase = false
     private let glass = NSGlassEffectView()
     private let content: Row
     private var theme = TerminalTheme.dark
@@ -127,12 +127,12 @@ final class MacFindBar: NSView, NSSearchFieldDelegate, NSMenuItemValidation {
     @objc private func findPrevious() { input?.step(next: false) }
 
     @objc private func toggleMatchCase() {
-        matchesCase.toggle()
+        matchCase.toggle()
         input?.findQuery()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(toggleMatchCase) { menuItem.state = matchesCase ? .on : .off }
+        if menuItem.action == #selector(toggleMatchCase) { menuItem.state = matchCase ? .on : .off }
         return true
     }
 
@@ -158,11 +158,12 @@ extension MacFindBar {
     /// Return, ⇧Return and Esc still step and end find, and the field keeps what's left, because typing is the point.
     /// The field sits the same inset from every edge, so its capsule nests in the bar's.
     private final class Row: NSView {
-        private typealias Item = (view: NSView, width: CGFloat, space: CGFloat)
         let field: Field
         let arrows: [NSButton]
         let close: NSButton
+        /// The row's inset from the bar's edges, and the space before each button.
         private static let inset: CGFloat = 4
+        private static let buttonWidth: CGFloat = 24
         private static let fieldWidth: CGFloat = 180
         /// Room to type a short query beside a count such as "2 of 6".
         private static let leastFieldWidth: CGFloat = 120
@@ -175,33 +176,27 @@ extension MacFindBar {
 
         required init?(coder: NSCoder) { nil }
 
-        /// The buttons, in the order a narrow row drops them, each with its width and the space before it.
-        private var groups: [[Item]] { [arrows.map { ($0, 24, 4) }, [(close, 24, 4)]] }
-
         var idealSize: NSSize {
             let height = ([field] + arrows + [close]).map(\.intrinsicContentSize.height).max() ?? 0
-            return NSSize(width: 2 * Self.inset + Self.fieldWidth + Self.width(of: groups), height: 2 * Self.inset + height)
+            return NSSize(width: Self.width(field: Self.fieldWidth, buttons: 3), height: 2 * Self.inset + height)
         }
 
         override func layout() {
             super.layout()
-            var groups = groups
-            while !groups.isEmpty, bounds.width - 2 * Self.inset - Self.width(of: groups) < Self.leastFieldWidth {
-                groups.removeFirst()
-            }
-            let shown = groups.flatMap { $0 }
             var x = bounds.width - Self.inset
-            for (view, width, space) in shown.reversed() {
-                x -= width
-                place(view, x: x, width: width)
-                x -= space
+            // The close button needs room for one button, and the arrows, which go together, for all three.
+            for (button, buttons) in [(close, 1), (arrows[1], 3), (arrows[0], 3)] {
+                button.isHidden = bounds.width < Self.width(field: Self.leastFieldWidth, buttons: buttons)
+                guard !button.isHidden else { continue }
+                x -= Self.buttonWidth
+                place(button, x: x, width: Self.buttonWidth)
+                x -= Self.inset
             }
-            for view in arrows + [close] { view.isHidden = !shown.contains { $0.view === view } }
             place(field, x: Self.inset, width: max(0, x - Self.inset))
         }
 
-        private static func width(of groups: [[Item]]) -> CGFloat {
-            groups.joined().reduce(0) { $0 + $1.width + $1.space }
+        private static func width(field: CGFloat, buttons: Int) -> CGFloat {
+            2 * inset + field + CGFloat(buttons) * (inset + buttonWidth)
         }
 
         private func place(_ view: NSView, x: CGFloat, width: CGFloat) {

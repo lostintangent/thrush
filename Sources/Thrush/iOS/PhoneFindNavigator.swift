@@ -38,11 +38,9 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     private(set) var isFinding = false
     private var query = ""
     private(set) var matchCase = false
-    /// The query and Match Case the viewport last found, until find ends.
-    private var found: (query: String, matchCase: Bool)?
-    /// Whether the field entered a query since the last highlight, which then finds rather than steps.
+    /// Whether the query or Match Case was entered since the last highlight, which then finds rather than steps.
     private var entered = false
-    private var shown: (count: Int, current: Int)?
+    private var shown = (count: 0, current: 0)
     private var fieldHasKeyboard = false
     /// The keyboard's frame on the screen from its last change while find is on.
     private var keyboard: CGRect?
@@ -97,8 +95,7 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     /// Makes `query` the navigator's query, and finds it while the navigator shows.
     func use(_ query: String) {
         interaction.searchText = query
-        guard isFinding, found?.query != query else { return }
-        self.query = query
+        enter(query)
         highlight(next: true)
     }
 
@@ -112,8 +109,7 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
 
     /// Tells the navigator when output changes the count or the current match.
     func update() {
-        guard found != nil, shown.map({ $0 != metalView.matchCount }) ?? true else { return }
-        showMatches()
+        if isFinding, shown != metalView.matchCount { showMatches() }
     }
 
     private func enter(_ query: String) {
@@ -124,15 +120,10 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
 
     private func highlight(next: Bool) {
         guard isFinding else { return }
-        let query = (query: query, matchCase: matchCase)
-        let stepping = !entered && found.map { $0 == query } ?? false
-        defer { entered = false }
         // A query entered as it was, as presenting the navigator again does, keeps the current match.
-        if entered, let found, found == query { return }
-        found = query
-        metalView.find(query.query, matchCase: query.matchCase, next: next)
-        showMatches()
-        metalView.announceMatches(query: query.query, stepped: stepping)
+        let next = entered ? nil : next
+        entered = false
+        if metalView.find(query, matchCase: matchCase, next: next) { showMatches() }
     }
 
     private func showMatches() {
@@ -144,7 +135,8 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
         UIAction(title: "Match Case", state: matchCase ? .on : .off) { [weak self] _ in
             guard let self else { return }
             matchCase.toggle()
-            if found != nil { highlight(next: true) }
+            enter(query)
+            highlight(next: true)
         }
     }
 
@@ -164,11 +156,8 @@ final class PhoneFindNavigator: NSObject, UIFindInteractionDelegate {
     func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
         guard isFinding else { return }
         isFinding = false
-        if found != nil {
-            metalView.endFind()
-            metalView.historyScrollView.selectionDidChangeQuietly()
-        }
-        (found, entered, shown, keyboard) = (nil, false, nil, nil)
+        if metalView.endFind() { metalView.historyScrollView.selectionDidChangeQuietly() }
+        (entered, shown, keyboard) = (false, (0, 0), nil)
         shortening?.cancel()
         metalView.canvas?.setNeedsLayout()
         if fieldHasKeyboard, !metalView.focusInput() { _ = metalView.becomeFirstResponder() }

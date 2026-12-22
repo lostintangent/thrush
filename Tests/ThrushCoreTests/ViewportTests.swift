@@ -69,7 +69,7 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     viewport.release()
     #expect(viewport.source != nil)
     viewport.selection = nil
-    viewport.findNext("row 3", matchCase: false)
+    viewport.find("row 3", matchCase: false, next: true)
     viewport.scrollToLatest()
     viewport.release()
     #expect(viewport.source != nil)
