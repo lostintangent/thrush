@@ -58,6 +58,10 @@ public struct TerminalTheme: Equatable, Sendable {
     /// The color of selected text, for the controls drawn in the selection's colors too.
     package var resolvedSelectionForeground: Terminal.RGB { selectionForeground ?? selection.ink }
 
+    /// What the controls beside the canvas draw on in place of glass under Reduce Transparency: the background lifted
+    /// 7% toward the text, which reads on it nearly as well as on the canvas.
+    package var opaqueBacking: Terminal.RGB { palette.foreground.mixed(7, over: palette.background) }
+
     /// How opaque the background draws under a program's colors. A background the program set is its own, so it
     /// draws opaque.
     package func backgroundOpacity(under program: Terminal.ProgramColors) -> Float {
@@ -135,11 +139,8 @@ package enum Paint {
         var colors = (0...255).map { color(.indexed(UInt8($0))) }
         colors += [color(.foreground), color(.background), cursor, cursorForeground ?? cursor.ink, theme.selection,
                    theme.resolvedSelectionForeground]
-        let yellow = theme.palette.ansi[3], background = theme.palette.background
-        func mix(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8((Int(a) * 35 + Int(b) * 65 + 50) / 100) }
-        let match = theme.match ?? Terminal.RGB(red: mix(yellow.red, background.red),
-                                                green: mix(yellow.green, background.green),
-                                                blue: mix(yellow.blue, background.blue))
+        let yellow = theme.palette.ansi[3]
+        let match = theme.match ?? yellow.mixed(35, over: theme.palette.background)
         let current = theme.currentMatch ?? yellow
         colors += [match, match.ink, current, current.ink, theme.palette.ansi[1]]
         return colors
@@ -150,6 +151,12 @@ package extension Terminal.RGB {
     /// WCAG relative luminance.
     var luminance: Double {
     0.2126 * linear[Int(red)] + 0.7152 * linear[Int(green)] + 0.0722 * linear[Int(blue)]
+    }
+
+    /// This color at `percent` over another.
+    func mixed(_ percent: Int, over other: Terminal.RGB) -> Terminal.RGB {
+        func mix(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8((Int(a) * percent + Int(b) * (100 - percent) + 50) / 100) }
+        return .init(red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue))
     }
 
     /// Black or white, whichever contrasts more with this color, for text drawn on it.

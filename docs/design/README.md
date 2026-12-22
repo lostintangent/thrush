@@ -20,8 +20,8 @@ The canvas continues to the iPhone safe areas. With the keyboard down, the grid'
 | Cursor / glyph under block | `#FD9A01` / `#000000`, derived |
 | Selected background / text | `#466B85` / `#FFFFFF`, derived |
 | Contrast, default / block glyph / selected text | 14.03 / 9.80 / 5.67 to 1 |
-| Opaque backing | `#1D2934` |
-| Key row dividers | `#E3EAF0` at 30% opacity, 2.23:1 on the glass and 2.41:1 on the opaque backing |
+| Opaque backing | `#222B35`, derived |
+| Key row dividers | `#E3EAF0` at 30% opacity, 2.23:1 on the glass and 2.39:1 on the opaque backing |
 | iPhone Duo grid | 45 × 36 portrait and 71 × 25 landscape with the keyboard down, and 45 × 18 and 71 × 11 with it up. The grid fits above the keyboard and key row. Derive the live grid from the safe areas and the keyboard layout guide. |
 
 ## Light
@@ -35,7 +35,7 @@ Blue-gray text sits on a cool white canvas. The amber cursor deepens to ochre so
 | Default foreground / background | `#233442` / `#FBFDFE` | 12.54:1 |
 | Cursor / glyph under block | `#995500` / `#FFFFFF`, derived | Cursor on canvas 5.63:1, block glyph 5.75:1 |
 | Selected background / text | `#7391A6` / `#000000`, derived | Selected text 6.33:1, highlight against canvas 3.25:1 |
-| Opaque backing | `#E8EEF1` | |
+| Opaque backing | `#ECEFF1`, derived | |
 | Key row dividers | `#233442` at 30% opacity | 1.78:1 on the glass and 1.76:1 on the opaque backing |
 
 The ratios below use WCAG relative luminance for opaque sRGB against `#FBFDFE`. Yellows are ochres. The white slots use a cool gray and a neutral gray so ordinary and bright white text both remain readable. Those two inks also reach 4.53:1 and 4.56:1 on the theme’s ANSI black. [W3C contrast calculation](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
@@ -63,7 +63,7 @@ Each resolved terminal theme exposes **24 opaque sRGB colors**. `TerminalTheme` 
 | Selection and selection foreground | Cover whole selected cells in the selection color and draw selected text in the selection foreground. Inside a selection, use the selection foreground for the cursor and the selection color for a block’s glyph. This keeps the cursor visible where the two highlights meet. |
 | Match and current match | Cover find's matches and its current match, with black or white text, whichever contrasts more. |
 
-The opaque backing serves the key row and Latest under Reduce Transparency. The key row’s dividers take the default foreground at 30% opacity, so they keep their contrast on whatever the glass shows. The terminal view uses the same 24-color contract in every app.
+The opaque backing serves the key row, Latest and the Mac find bar under Reduce Transparency. It's the theme's background lifted 7% toward its text, so any theme's text reads on it nearly as well as on the canvas. The key row’s dividers take the default foreground at 30% opacity, so they keep their contrast on whatever the glass shows. The terminal view uses the same 24-color contract in every app.
 
 ### Colors a program sets
 

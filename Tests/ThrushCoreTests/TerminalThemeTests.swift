@@ -28,3 +28,16 @@ import Testing
     #expect(!drew("\u{1b}]11;?\u{7}"))
     #expect(drew("\u{1b}]111\u{7}") && glass.backgroundOpacity(under: terminal.programColors) == 0.7)
 }
+
+/// A theme's text reads on the opaque backing its controls take under Reduce Transparency, light or dark.
+@Test func anyThemesTextReadsOnItsOpaqueBacking() {
+    func theme(_ text: Terminal.RGB, on background: Terminal.RGB) -> TerminalTheme {
+        TerminalTheme(palette: .init(foreground: text, background: background, ansi: TerminalTheme.dark.palette.ansi),
+                      cursor: text, selection: text)
+    }
+    let ink = Terminal.RGB(red: 0x1f, green: 0x23, blue: 0x28), paper = Terminal.RGB(red: 255, green: 255, blue: 255)
+    for theme in [.dark, .light, theme(ink, on: paper), theme(paper, on: ink)] {
+        let levels = [theme.palette.foreground, theme.opaqueBacking].map { $0.luminance + 0.05 }
+        #expect(levels.max()! / levels.min()! > 4.5)
+    }
+}

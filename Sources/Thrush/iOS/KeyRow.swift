@@ -303,9 +303,7 @@ final class KeyRow: UIView {
         tintColor = ink
         // Dividers are the key ink at 30%, so they keep their contrast on whatever the glass shows.
         for divider in dividers { divider.backgroundColor = ink.withAlphaComponent(0.3) }
-        if theme == .dark { overrideUserInterfaceStyle = .dark }
-        else if theme == .light { overrideUserInterfaceStyle = .light }
-        else { overrideUserInterfaceStyle = .unspecified }
+        overrideUserInterfaceStyle = theme.palette.background.isDark ? .dark : .light
         chooser.overrideUserInterfaceStyle = overrideUserInterfaceStyle
         refreshBacking()
         refreshModifier()
