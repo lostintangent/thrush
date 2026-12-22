@@ -490,6 +490,15 @@ import ThrushFixtures
     _ = viewport.moveSelectionEnd(movingStart: false, to: (5, -10))
     viewport.endPress()
     #expect(!viewport.scrollsSelection)
+
+    // Held past the top beside the start, the end scrolls history past it, and the start holds as the finger moves on.
+    viewport.selectWord(at: at(0, 1))
+    start = viewport.moveSelectionEnd(movingStart: false, to: (20, -10))
+    viewport.scrollSelection(at: 0)
+    viewport.scrollSelection(at: 0.05)
+    start = viewport.moveSelectionEnd(movingStart: start, to: (30, -10))
+    #expect(start && selectedText(viewport) == " 6\n")
+    viewport.endPress()
 }
 
 @Test func aFingerOverTheKeyboardSelectsTheLastRowAboveItAndScrollsHistoryThatShowsAboveIt() {
@@ -627,6 +636,13 @@ import ThrushFixtures
     let engaged = viewport.engagedLink
     viewport.releaseLink(a)
     #expect(pressed && engaged?.pressed == true && engaged?.lifted == false && viewport.engagedLink == engaged)
+    viewport.endPress()
+
+    // A long press takes a finger's press on a link, and lets go of the link under the pointer until it next asks.
+    viewport.engageLink(at: at(0, 1), linkModifier: true)
+    _ = viewport.pressLink(at: at(0, 1))
+    _ = viewport.pressWord(at: at(0, 1))
+    #expect(viewport.engagedLink == nil)
     viewport.endPress()
 
     // A program that tracks the pointer takes the finger.
