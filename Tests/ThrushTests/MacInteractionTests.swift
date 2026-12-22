@@ -51,8 +51,7 @@ private struct MacInputFixture {
 
 // A terminal whose window opens or becomes key with no view holding the keyboard takes it, so the person can type
 // and a program that tracks focus hears it. A field the app focused keeps it, and so does the first of two terminals.
-@MainActor
-@Test func appKitTerminalTakesTheKeyboardOnlyWhileNoViewHoldsIt() {
+@MainActor @Test func appKitTerminalTakesTheKeyboardOnlyWhileNoViewHoldsIt() {
     _ = NSApplication.shared
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 180), styleMask: .titled,
                           backing: .buffered, defer: false)
@@ -135,10 +134,9 @@ private struct MacInputFixture {
     await client.close()
 }
 
-@MainActor
-@Test func appKitKeepsCompositionLocalAndCommitsExactlyOnce() throws {
+@MainActor @Test func appKitKeepsCompositionLocalAndCommitsExactlyOnce() throws {
     let host = try MacInputFixture()
-    let terminal = Terminal(size: .init(columns: 20, rows: 4))
+    let terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
     var writes = [[UInt8]]()
     host.view.onInput = { writes.append(terminal.encode($0)) }
@@ -163,11 +161,9 @@ private struct MacInputFixture {
     #expect(writes.count == 1)
 }
 
-@MainActor
-@Test func appKitFrozenViewAllowsCopyAndDropsPendingComposition() throws {
+@MainActor @Test func appKitFrozenViewAllowsCopyAndDropsPendingComposition() throws {
     let host = try MacInputFixture()
-    var shell = Terminal(size: .init(columns: 20, rows: 4))
-    _ = shell.write("final output".utf8)
+    let shell = Terminal(columns: 20, rows: 4, "final output")
     host.view.display(shell)
     var writes: [Terminal.Input] = []
     host.view.onInput = { writes.append($0) }
@@ -192,15 +188,14 @@ private struct MacInputFixture {
     #expect(board.string(forType: .string) == "final output")
 }
 
-@MainActor
-@Test func appKitKeysAndPasteUseCurrentTerminalModes() throws {
+@MainActor @Test func appKitKeysAndPasteUseCurrentTerminalModes() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
     var writes = [[UInt8]]()
     host.view.onInput = { writes.append(terminal.encode($0)) }
     try host.key(126, characters: "\u{F700}")
-    _ = terminal.write("\u{1b}[?1h\u{1b}[?2004h".utf8)
+    terminal.write("\(esc)[?1h\(esc)[?2004h")
     try host.key(126, characters: "\u{F700}")
     try host.key(123, characters: "\u{F702}", flags: .command)
     try host.key(124, characters: "\u{F703}", flags: .command)
@@ -210,27 +205,26 @@ private struct MacInputFixture {
     try host.key(122, characters: "\u{F704}")
     try host.key(111, characters: "\u{F70F}", flags: [.shift])
     try host.key(114, characters: "\u{F746}")
-    _ = terminal.write("\u{1b}[>1u".utf8)
+    terminal.write("\(esc)[>1u")
     try host.key(36, characters: "\r", flags: [.shift])
     try host.key(99, characters: "\u{F706}", flags: [.shift])
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
     board.setString("one\ntwo", forType: .string)
     host.input.paste(from: board)
-    _ = terminal.write("\u{1b}[?1049h".utf8)
+    terminal.write("\(esc)[?1049h")
     host.view.display(terminal)
     try host.key(124, characters: "\u{F703}", flags: [.command, .shift])
-    #expect(writes == ["\u{1b}[A", "\u{1b}OA", "\u{1}", "\u{5}", "\u{1b}[1;6C", "\u{14}", "\u{1b}[Z",
-                       "\u{1b}OP", "\u{1b}[24;2~", "\u{1b}[2~", "\u{1b}[13;2u", "\u{1b}[13;2~",
-                       "\u{1b}[200~one\rtwo\u{1b}[201~", "\u{1b}[1;2F"].map { Array($0.utf8) })
+    #expect(writes == ["\(esc)[A", "\(esc)OA", "\u{1}", "\u{5}", "\(esc)[1;6C", "\u{14}", "\(esc)[Z",
+                       "\(esc)OP", "\(esc)[24;2~", "\(esc)[2~", "\(esc)[13;2u", "\(esc)[13;2~",
+                       "\(esc)[200~one\rtwo\(esc)[201~", "\(esc)[1;2F"].map { Array($0.utf8) })
 }
 
 /// Only the Option keys the app makes Meta send Escape and the key, or a kitty report once the program asks for one.
 /// Option on the other side, and on either while neither is Meta, goes to the text system to type.
-@MainActor
-@Test func appKitOptionIsMetaOnlyOnTheSidesTheAppChose() throws {
+@MainActor @Test func appKitOptionIsMetaOnlyOnTheSidesTheAppChose() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
     var writes = [String]()
     host.view.onInput = { writes.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
@@ -242,7 +236,7 @@ private struct MacInputFixture {
     try optionB(left)
     host.view.optionAsMeta = .left
     try optionB(right)
-    #expect(writes.allSatisfy { !$0.hasPrefix("\u{1b}") })
+    #expect(writes.allSatisfy { !$0.hasPrefix(esc) })
     writes = []
     try optionB(left)
     // A dead key on a Meta side is Meta, and Shift stays in the chord.
@@ -250,17 +244,16 @@ private struct MacInputFixture {
     try host.key(11, characters: "ı", ignoringModifiers: "B", flags: left.union(.shift))
     host.view.optionAsMeta = .both
     try optionB(right)
-    _ = terminal.write("\u{1b}[>1u".utf8)
+    terminal.write("\(esc)[>1u")
     try optionB(left)
-    #expect(writes == ["\u{1b}b", "\u{1b}e", "\u{1b}B", "\u{1b}b", "\u{1b}[98;3u"])
+    #expect(writes == ["\(esc)b", "\(esc)e", "\(esc)B", "\(esc)b", "\(esc)[98;3u"])
 }
 
 /// Dropped files type their paths as one paste, quoted only where a shell needs it, each followed by a space, and
 /// dropped text pastes as it is.
-@MainActor
-@Test func appKitDropsPasteFilesQuotedPathsOrText() throws {
+@MainActor @Test func appKitDropsPasteFilesQuotedPathsOrText() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
     var writes = [String]()
     host.view.onInput = { writes.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
@@ -278,15 +271,15 @@ private struct MacInputFixture {
 
     board.clearContents()
     board.writeObjects(["/tmp/notes-2.txt", "/tmp/It's here", "/tmp/Café $HOME"].map { NSURL(fileURLWithPath: $0) } + [gone()])
-    _ = terminal.write("\u{1b}[?2004h".utf8)
+    terminal.write("\(esc)[?2004h")
     #expect(host.input.drop(from: board))
-    #expect(writes == ["\u{1b}[200~/tmp/notes-2.txt '/tmp/It'\\''s here' '/tmp/Café $HOME' \u{1b}[201~"])
+    #expect(writes == ["\(esc)[200~/tmp/notes-2.txt '/tmp/It'\\''s here' '/tmp/Café $HOME' \(esc)[201~"])
     #expect(host.view.hasInputFocus)
 
     board.clearContents()
     board.setString("make\n", forType: .string)
     #expect(host.input.drop(from: board))
-    #expect(writes.last == "\u{1b}[200~make\r\u{1b}[201~")
+    #expect(writes.last == "\(esc)[200~make\r\(esc)[201~")
 
     host.view.inputAvailability = .blocked
     host.view.dismissKeyboard()
@@ -294,11 +287,9 @@ private struct MacInputFixture {
     #expect(writes.count == 2)
 }
 
-@MainActor
-@Test func appKitSelectsWrappedWordsAndHandsReportedDragsToTheShell() throws {
+@MainActor @Test func appKitSelectsWrappedWordsAndHandsReportedDragsToTheShell() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 8, rows: 4))
-    _ = terminal.write("Read a wrapped word".utf8)
+    var terminal = Terminal(columns: 8, rows: 4, "Read a wrapped word")
     host.view.display(terminal)
     try host.mouse(.leftMouseDown, row: 0, column: 7, clicks: 2)
     #expect(host.view.selectedText == "wrapped")
@@ -308,29 +299,27 @@ private struct MacInputFixture {
     try host.mouse(.leftMouseUp, row: 1, column: 3)
     #expect(host.view.selectedText == "a wrapp")
 
-    _ = terminal.write("\u{1b}[?1002h\u{1b}[?1006h".utf8)
+    terminal.write("\(esc)[?1002h\(esc)[?1006h")
     host.view.display(terminal)
     var writes = [[UInt8]]()
     host.view.onInput = { writes.append(terminal.encode($0)) }
     try host.mouse(.leftMouseDown, row: 1, column: 2)
     try host.mouse(.leftMouseDragged, row: 1, column: 3)
     try host.mouse(.leftMouseUp, row: 1, column: 3, flags: .shift)
-    #expect(writes == ["\u{1b}[<0;3;2M", "\u{1b}[<32;4;2M", "\u{1b}[<4;4;2m"].map { Array($0.utf8) })
+    #expect(writes == ["\(esc)[<0;3;2M", "\(esc)[<32;4;2M", "\(esc)[<4;4;2m"].map { Array($0.utf8) })
 }
 
 /// A click on the line typed at a prompt that marks its end walks the shell's cursor there, with arrows in the
 /// program's cursor keys mode, and a drag across it selects instead.
-@MainActor
-@Test func appKitClickOnTheCommandLineWalksTheShellsCursor() throws {
+@MainActor @Test func appKitClickOnTheCommandLineWalksTheShellsCursor() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("\u{1b}[?1h$ \u{1b}]133;B\u{7}echo hi".utf8)
+    let terminal = Terminal(columns: 20, rows: 4, "\(esc)[?1h$ \(esc)]133;B\u{7}echo hi")
     host.view.display(terminal)
     var sent = ""
     host.view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
     try host.mouse(.leftMouseDown, row: 0, column: 3)
     try host.mouse(.leftMouseUp, row: 0, column: 3)
-    #expect(sent == String(repeating: "\u{1b}OD", count: 6))
+    #expect(sent == String(repeating: "\(esc)OD", count: 6))
 
     sent = ""
     try host.mouse(.leftMouseDown, row: 0, column: 2)
@@ -340,11 +329,9 @@ private struct MacInputFixture {
 }
 
 /// A click whose pointer wobbles within half a cell is still a click, so it reclaims a displaced terminal.
-@MainActor
-@Test func appKitClickThatWobblesReclaimsADisplacedTerminal() async throws {
+@MainActor @Test func appKitClickThatWobblesReclaimsADisplacedTerminal() async throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("shared".utf8)
+    let terminal = Terminal(columns: 20, rows: 4, "shared")
     host.view.display(terminal)
     var reclaimed = false
     host.view.inputAvailability = .displaced
@@ -358,8 +345,7 @@ private struct MacInputFixture {
 
 /// A drag held above the rows scrolls history at each refresh, selecting the lines that move under the pointer, until
 /// the oldest line shows.
-@MainActor
-@Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
+@MainActor @Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
     _ = NSApplication.shared
     let window = UncoveredWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 180), styleMask: .borderless,
                                  backing: .buffered, defer: false)
@@ -370,7 +356,7 @@ private struct MacInputFixture {
     defer { window.close() }
     fit(view, rows: 4)
     let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(columns: 20, rows: 4)
     _ = terminal.write((1...40).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
     func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws {
@@ -392,11 +378,10 @@ private struct MacInputFixture {
     #expect(view.selectedText?.hasSuffix("\nLine 38\nLi") == true)
 }
 
-@MainActor
-@Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
+@MainActor @Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
     let host = try MacInputFixture()
     fit(host.view, rows: 4)
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    var terminal = Terminal(columns: 12, rows: 4)
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
@@ -409,10 +394,9 @@ private struct MacInputFixture {
 }
 
 /// Wheels and trackpads scroll a program that takes scrolling, and Shift keeps them local.
-@MainActor
-@Test func appKitScrollingReachesFullScreenProgramsAsWheelReportsOrArrows() throws {
+@MainActor @Test func appKitScrollingReachesFullScreenProgramsAsWheelReportsOrArrows() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
+    var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
     var sent: [String] = []
     host.view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
@@ -422,49 +406,46 @@ private struct MacInputFixture {
         wheel.flags = flags
         host.input.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
     }
-    _ = terminal.write("\u{1b}[?1049h".utf8)
+    terminal.write("\(esc)[?1049h")
     host.view.display(terminal)
     try scroll(1)
     try scroll(-1, flags: .maskControl)
     try scroll(1, flags: .maskShift)
-    #expect(sent == ["\u{1b}[A", "\u{1b}[B"])
+    #expect(sent == ["\(esc)[A", "\(esc)[B"])
 }
 
 /// A new terminal adds its history scroll view only when a scroll of history needs it, so no tab's frame lays one out.
 /// Before then a full-screen program still hears the wheel and the mouse, and VoiceOver reads the screen.
-@MainActor
-@Test func appKitNewTerminalScrollsReportsAndSpeaksBeforeItsHistoryScrollView() throws {
+@MainActor @Test func appKitNewTerminalScrollsReportsAndSpeaksBeforeItsHistoryScrollView() throws {
     let host = try MacInputFixture()
     func history() -> NSScrollView? { host.input.subviews.compactMap { $0 as? NSScrollView }.first }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("\u{1b}[?1049hEditing".utf8)
+    var terminal = Terminal(columns: 20, rows: 4, "\(esc)[?1049hEditing")
     host.view.display(terminal)
     var sent: [String] = []
     host.view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
     let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
                                      wheel1: 1, wheel2: 0, wheel3: 0))
     host.input.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
-    _ = terminal.write("\u{1b}[?1000;1006h".utf8)
+    terminal.write("\(esc)[?1000;1006h")
     host.view.display(terminal)
     try host.mouse(.leftMouseDown, row: 1, column: 2)
     try host.mouse(.leftMouseUp, row: 1, column: 2)
-    #expect(sent == ["\u{1b}[A", "\u{1b}[<0;3;2M", "\u{1b}[<0;3;2m"])
+    #expect(sent == ["\(esc)[A", "\(esc)[<0;3;2M", "\(esc)[<0;3;2m"])
     #expect(host.input.accessibilityRole() == .textArea)
     #expect((host.input.accessibilityValue() as? String)?.hasPrefix("Editing") == true)
     #expect(history() == nil)
 
-    _ = terminal.write("\u{1b}[?1000l\u{1b}[?1049l".utf8)
+    terminal.write("\(esc)[?1000l\(esc)[?1049l")
     host.view.display(terminal)
     host.input.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
     #expect(history() != nil && sent.count == 3)
 }
 
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse.
-@MainActor
-@Test func appKitCommandClickOpensWebLinks() throws {
+@MainActor @Test func appKitCommandClickOpensWebLinks() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\\u{1b}[?1000;1006h".utf8)
+    var terminal = Terminal(columns: 20, rows: 4)
+    terminal.write("see \(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\\(esc)[?1000;1006h")
     host.view.display(terminal)
     var opened: [URL] = []
     host.view.openURL = { opened.append($0) }
@@ -479,11 +460,10 @@ private struct MacInputFixture {
 
 /// Over a view an app floats above the terminal, the pointer is that view's, the arrow for a plain one, rather than
 /// the terminal's I-beam, link or tooltip showing through. Back on the terminal, its own cursor returns.
-@MainActor
-@Test func appKitPointerOverAViewOnTopIsThatViewsOwn() throws {
+@MainActor @Test func appKitPointerOverAViewOnTopIsThatViewsOwn() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("\u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\".utf8)
+    var terminal = Terminal(columns: 20, rows: 4,
+                            "\(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\")
     host.view.display(terminal)
     let docs = host.view.cellRect(.init(row: 0, column: 4)).union(host.view.cellRect(.init(row: 0, column: 7)))
     host.view.addSubview(NSView(frame: host.input.convert(docs, to: host.view)))
@@ -502,7 +482,7 @@ private struct MacInputFixture {
     #expect(try cursor(at: 6, flags: .command) === NSCursor.arrow)
     #expect(host.view.viewport.engagedLink == nil)
     #expect(!tip(1).isEmpty && tip(6).isEmpty)
-    _ = terminal.write("\u{1b}]22;col-resize\u{1b}\\".utf8)
+    terminal.write("\(esc)]22;col-resize\(esc)\\")
     host.view.display(terminal)
     let resize = try cursor(at: 1)
     #expect(resize !== NSCursor.iBeam && resize !== NSCursor.arrow)
@@ -511,10 +491,9 @@ private struct MacInputFixture {
 
 /// The app's own items follow a separator below Select All, asked for each time the menu opens, and VoiceOver offers
 /// them as custom actions.
-@MainActor
-@Test func appKitMenuEndsWithTheAppsOwnItems() throws {
+@MainActor @Test func appKitMenuEndsWithTheAppsOwnItems() throws {
     let host = try MacInputFixture()
-    host.view.display(Terminal(size: .init(columns: 20, rows: 4)))
+    host.view.display(Terminal(columns: 20, rows: 4))
     var opens = 0
     host.view.menuItems = {
         opens += 1
@@ -550,12 +529,11 @@ private final class Counter: NSObject {
 }
 
 /// A link's menu and tooltip name where it goes, and a file link only copies its path.
-@MainActor
-@Test func appKitLinksExplainThemselvesInMenusAndTooltips() throws {
+@MainActor @Test func appKitLinksExplainThemselvesInMenusAndTooltips() throws {
     let host = try MacInputFixture()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("see \u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\".utf8)
-    _ = terminal.write(" or \u{1b}]8;;file://devbox/tmp/a%20b\u{1b}\\a b\u{1b}]8;;\u{1b}\\".utf8)
+    var terminal = Terminal(columns: 20, rows: 4,
+                            "see \(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\")
+    terminal.write(" or \(esc)]8;;file://devbox/tmp/a%20b\(esc)\\a b\(esc)]8;;\(esc)\\")
     host.view.display(terminal)
     var opened: [URL] = []
     host.view.openURL = { opened.append($0) }
@@ -588,12 +566,11 @@ private final class Counter: NSObject {
 
 /// ⌘F opens find with the field holding the keyboard, typing finds the newest match, Return goes up to the next,
 /// and Esc ends find with the match selected and the keyboard back in the terminal.
-@MainActor
-@Test func appKitFindGoesUpThroughHistoryAndEndsOnTheMatch() throws {
+@MainActor @Test func appKitFindGoesUpThroughHistoryAndEndsOnTheMatch() throws {
     let host = try MacInputFixture()
     host.input.findPasteboard = NSPasteboard.withUniqueName()
     fit(host.view, rows: 4)
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    var terminal = Terminal(columns: 12, rows: 4)
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     // The bar is built the first time find shows it.
@@ -626,12 +603,10 @@ private final class Counter: NSObject {
 
 /// ⌘E puts the selection on the find pasteboard and ⌘G finds it with the bar closed, leaving the keyboard with the
 /// terminal. The Find menu's items reach the terminal through the field, and Match Case narrows the matches.
-@MainActor
-@Test func appKitFindSharesTheQueryAndAnswersTheFindMenu() throws {
+@MainActor @Test func appKitFindSharesTheQueryAndAnswersTheFindMenu() throws {
     let host = try MacInputFixture()
     host.input.findPasteboard = NSPasteboard.withUniqueName()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("Error\r\nerror\r\nERROR".utf8)
+    let terminal = Terminal(columns: 20, rows: 4, "Error\r\nerror\r\nERROR")
     host.view.display(terminal)
     try host.mouse(.leftMouseDown, row: 1, column: 1, clicks: 2)
     try host.mouse(.leftMouseUp, row: 1, column: 1, clicks: 2)

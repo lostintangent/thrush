@@ -1,12 +1,12 @@
 #if os(iOS)
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 import UIKit
 
-@MainActor
-@Test func phoneTextInputCommitsMarkedTextExactlyOnce() throws {
-    let terminal = Terminal(size: .init(columns: 40, rows: 20))
+@MainActor @Test func phoneTextInputCommitsMarkedTextExactlyOnce() throws {
+    let terminal = Terminal(columns: 40, rows: 20)
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -45,9 +45,8 @@ import UIKit
     #expect(Array(sent.suffix(3)) == [Array("🐦".utf8), [0x7F], [0x0D]])
 }
 
-@MainActor
-@Test func phoneTextInputOffersNothingToUndo() throws {
-    let terminal = Terminal(size: .init(columns: 40, rows: 20))
+@MainActor @Test func phoneTextInputOffersNothingToUndo() throws {
+    let terminal = Terminal(columns: 40, rows: 20)
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
@@ -68,9 +67,8 @@ import UIKit
     #expect(sent == [Array("a".utf8), Array("つ".utf8)])
 }
 
-@MainActor
-@Test func phoneKeyRowAndHardwareKeysUseTerminalModes() throws {
-    var terminal = Terminal(size: .init(columns: 40, rows: 20))
+@MainActor @Test func phoneKeyRowAndHardwareKeysUseTerminalModes() throws {
+    var terminal = Terminal(columns: 40, rows: 20)
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -92,7 +90,7 @@ import UIKit
     input.insertText("c")
     #expect(!control.accessibilityTraits.contains(.selected))
     arrow.sendActions(for: .touchUpInside)
-    _ = terminal.write(Array("\u{1B}[?1h".utf8))
+    terminal.write("\(esc)[?1h")
     arrow.sendActions(for: .touchUpInside)
     control.sendActions(for: .touchUpInside)
     arrow.sendActions(for: .touchUpInside)
@@ -110,13 +108,13 @@ import UIKit
     })
     _ = input.perform(try #require(lineStart.action), with: lineStart)
     #expect(sent.last == [1])
-    _ = terminal.write(Array("\u{1B}[?1049h".utf8))
+    terminal.write("\(esc)[?1049h")
     view.display(terminal)
     let selectToEnd = try #require(input.keyCommands?.first {
         $0.input == UIKeyCommand.inputRightArrow && $0.modifierFlags == [.command, .shift]
     })
     _ = input.perform(try #require(selectToEnd.action), with: selectToEnd)
-    #expect(sent.last == Array("\u{1B}[1;2F".utf8))
+    #expect(sent.last == Array("\(esc)[1;2F".utf8))
     let shortcut = try #require(input.keyCommands?.first { $0.input == "a" && $0.modifierFlags == .control })
     #expect(shortcut.wantsPriorityOverSystemBehavior)
     let action = try #require(shortcut.action)
@@ -126,10 +124,8 @@ import UIKit
     #expect(!input.canPerformAction(action, withSender: shortcut))
 }
 
-@MainActor
-@Test func phonePasteUsesThePastePath() async throws {
-    var terminal = Terminal(size: .init(columns: 40, rows: 20))
-    _ = terminal.write(Array("\u{1B}[?2004h".utf8))
+@MainActor @Test func phonePasteUsesThePastePath() async throws {
+    let terminal = Terminal(columns: 40, rows: 20, "\(esc)[?2004h")
     let view = TerminalMetalView(frame: .zero)
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -139,11 +135,10 @@ import UIKit
     let provider = NSItemProvider(object: "a\nb" as NSString)
     view.phoneInput.paste(itemProviders: [provider])
     try await waitFor("the paste") { !sent.isEmpty }
-    #expect(sent == [Array("\u{1B}[200~a\rb\u{1B}[201~".utf8)])
+    #expect(sent == [Array("\(esc)[200~a\rb\(esc)[201~".utf8)])
 }
 
-@MainActor
-@Test func theModifierKeyRaisesAChooserThatArmsOneModifier() throws {
+@MainActor @Test func theModifierKeyRaisesAChooserThatArmsOneModifier() throws {
     let window = testWindow(.init(x: 0, y: 0, width: 402, height: 874))
     let host = UIView(frame: window.bounds)
     // The row floats in the keyboard's own window, here lower on the screen than the terminal's.
@@ -194,12 +189,11 @@ import UIKit
     #expect(keyRow.armed.isEmpty && modifier.configuration?.title == "Ctrl")
 }
 
-@MainActor
-@Test func hideKeyboardResignsTheTerminalAndDisarmsControl() throws {
+@MainActor @Test func hideKeyboardResignsTheTerminalAndDisarmsControl() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
-    view.display(Terminal(size: .init(columns: 28, rows: 4)))
+    view.display(Terminal(columns: 28, rows: 4))
     window.makeKeyAndVisible()
     view.layoutIfNeeded()
     try #require(view.focusInput())
@@ -210,8 +204,7 @@ import UIKit
     #expect(!view.phoneInput.isFirstResponder && row.armed.isEmpty)
 }
 
-@MainActor
-@Test func hidingTheKeyRowOrBlockingInputDisarmsControl() throws {
+@MainActor @Test func hidingTheKeyRowOrBlockingInputDisarmsControl() throws {
     let view = TerminalMetalView(frame: .zero)
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -229,13 +222,11 @@ import UIKit
     #expect(row.armed.isEmpty)
 }
 
-@MainActor
-@Test func aDisplacedPhoneShellKeepsSelectionAndRejectsNewInput() throws {
+@MainActor @Test func aDisplacedPhoneShellKeepsSelectionAndRejectsNewInput() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    var term = Terminal(size: .init(columns: 40, rows: 20))
-    _ = term.write("Final output.".utf8)
+    let term = Terminal(columns: 40, rows: 20, "Final output.")
     view.display(term)
     let selected = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 12))
     view.selection = selected
@@ -260,12 +251,11 @@ import UIKit
     #expect(sent == [[119]])
 }
 
-@MainActor
-@Test func accessibilityTypesIntoThePhoneInputWhileTheTerminalTakesInput() throws {
+@MainActor @Test func accessibilityTypesIntoThePhoneInputWhileTheTerminalTakesInput() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
-    view.display(Terminal(size: .init(columns: 40, rows: 20)))
+    view.display(Terminal(columns: 40, rows: 20))
     window.makeKeyAndVisible()
     let input = view.phoneInput
     // Full Keyboard Access, a braille keyboard and UI tests type into the element accessibility reports as focused.

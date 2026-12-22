@@ -177,7 +177,7 @@ func failedPTYOperationKeepsFinalOutput(_ operation: FailingPTYOperation) async 
     try #require(await actor.attach())
     try #require(try await actor.nextChange() == .ready(resumed: false))
     // Full-screen programs cannot redraw an alternate screen after the PTY fails.
-    let finalOutput = "\u{1b}[?1049hlast output"
+    let finalOutput = "\(esc)[?1049hlast output"
     await first.emit(finalOutput)
     try #require(try await actor.nextChange() == .output)
     if operation == .read {

@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 @testable import Thrush
 import ThrushCore
+import ThrushFixtures
 
 @MainActor private final class ChangeCount {
     private(set) var count = 0
@@ -43,21 +44,21 @@ import ThrushCore
     try await output("ordinary output")
     #expect(titleChanges.count == 0 && client.status == .connected && client.program == "vim")
     try peer.send(#"{"type":"program"}"#, opcode: .text)
-    try await output("\u{1b}]2;Shell title\u{7}")
+    try await output("\(esc)]2;Shell title\u{7}")
     #expect(client.title == "Shell title" && titleChanges.count == 1 && client.program == nil)
 
     titleChanges.observe { _ = client.title }
-    try await output("\u{1b}]7;file://mac/tmp/a%20b\u{7}\u{1b}]9;4;2;30\u{7}")
+    try await output("\(esc)]7;file://mac/tmp/a%20b\u{7}\(esc)]9;4;2;30\u{7}")
     #expect(client.workingDirectory?.host == "mac" && client.workingDirectory?.path == "/tmp/a b")
     #expect(client.progress == TerminalProgress(state: .error, percent: 30))
     try peer.send(#"{"type":"program","name":"vim"}"#, opcode: .text)
-    try await output("\u{1b}]2;Shell title\u{7}more output")
+    try await output("\(esc)]2;Shell title\u{7}more output")
     await client.actor.detach()
     try await attach(resumed: true)
     // The program stays until the server says otherwise after the replay.
     #expect(client.title == "Shell title" && titleChanges.count == 1 && client.program == "vim")
     #expect(await client.actor.text(inRow: 0) == "ordinary outputmore output")
-    try await output("\u{1b}]2;Shell title\u{7}restored output", expecting: .replay)
+    try await output("\(esc)]2;Shell title\u{7}restored output", expecting: .replay)
     #expect(await client.actor.text(inRow: 0) == "restored output")
     #expect(titleChanges.count == 1 && client.workingDirectory == nil && client.progress == nil)
 
@@ -73,7 +74,7 @@ import ThrushCore
     try #require(await client.actor.attach())
     #expect(try await client.actor.nextChange() == .replaced && client.program == nil)
     try peer.send(#"{"type":"program","name":"sleep"}"#, opcode: .text)
-    try await output("\u{1b}]2;Finished\u{7}")
+    try await output("\(esc)]2;Finished\u{7}")
     #expect(client.program == "sleep")
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
     #expect(try await client.actor.nextChange() == .closed)
@@ -98,7 +99,7 @@ import ThrushCore
     try #require(await client.actor.attach())
     try #require(try await client.actor.nextChange() == .ready(resumed: false))
     // Nothing else the app sees changes, and the app still hears them.
-    try await output("\u{7}\u{7}\u{1b}]9;Tests passed\u{7}\u{1b}]777;notify;Codex;Done; 3 files changed\u{1b}\\")
+    try await output("\u{7}\u{7}\(esc)]9;Tests passed\u{7}\(esc)]777;notify;Codex;Done; 3 files changed\(esc)\\")
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed"])
     try await output("quiet output")
     try await output("\u{7}")
@@ -126,7 +127,7 @@ import ThrushCore
     try #require(await client.actor.attach())
     try #require(try await client.actor.nextChange() == .ready(resumed: false))
     try await output("  Local:   http://localhost:5173/\r\n  Network: http://192.168.1.20:5173/\r\n")
-    try await output("\u{1b}]8;;http://0.0.0.0:8000/docs\u{7}docs\u{1b}]8;;\u{7}\r\n")
+    try await output("\(esc)]8;;http://0.0.0.0:8000/docs\u{7}docs\(esc)]8;;\u{7}\r\n")
     try await listed(["http://localhost:8000/docs", "http://localhost:5173/"])
     try await output("again at http://localhost:5173/\r\n")
     try await listed(["http://localhost:5173/", "http://localhost:8000/docs"])
@@ -135,7 +136,7 @@ import ThrushCore
 /// A client types its command once the shell's line editor reads its first line: once it draws the prompt after the
 /// prompt's mark, or once it turns on bracketed paste. A mark a hook prints before the line editor starts isn't
 /// enough, since the terminal would still echo the command above the prompt.
-@MainActor @Test(arguments: [["\u{1b}]133;A\u{7}", "% "], ["\u{1b}[?2004h"]])
+@MainActor @Test(arguments: [["\(esc)]133;A\u{7}", "% "], ["\(esc)[?2004h"]])
 func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async throws {
     let peer = try ShellTestPeer()
     defer { peer.stop() }
@@ -178,8 +179,8 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
         try peer.send(text, opcode: .binary)
         #expect(try await client.actor.nextChange() == expected)
     }
-    let (a, c) = ("\u{1b}]133;A\u{7}", "\u{1b}]133;C\u{7}")
-    let make = "\(a)$ make\r\n\(c)built\r\n\u{1b}]133;D;2\u{7}\(a)$ sleep 60\r\n\(c)"
+    let (a, c) = ("\(esc)]133;A\u{7}", "\(esc)]133;C\u{7}")
+    let make = "\(a)$ make\r\n\(c)built\r\n\(esc)]133;D;2\u{7}\(a)$ sleep 60\r\n\(c)"
 
     try await attach(resumed: false)
     try await output(make)
@@ -191,9 +192,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try await output(make, expecting: .replay)
     #expect(heard == ["start", "end 2", "start"])
     // A command ends under the title it ran with, though the shell's next one comes in the same read.
-    try await output("\u{1b}]2;build\u{7}")
+    try await output("\(esc)]2;build\u{7}")
     client.onCommandEnd = { [weak client] in heard.append("\(client?.title ?? "") ended \($0.map(String.init) ?? "")") }
-    try await output("\u{1b}]133;D;0\u{7}\u{1b}]2;thrush\u{7}")
+    try await output("\(esc)]133;D;0\u{7}\(esc)]2;thrush\u{7}")
     #expect(heard == ["start", "end 2", "start", "build ended 0"] && client.title == "thrush")
 }
 
@@ -311,7 +312,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     // With no app to hear of it, the copy never reaches the pasteboard.
     let actor = await ClientActor(size: .init(columns: 8, rows: 2)) { _ in sockets.webSocketTask(with: url) }
     #expect(try await actor.nextChange() == .ready(resumed: false))
-    try peer.send("\u{1b}]52;c;aGk=\u{7}", opcode: .binary)
+    try peer.send("\(esc)]52;c;aGk=\u{7}", opcode: .binary)
     #expect(try await actor.nextChange() == .output)
     #expect(await actor.snapshot().events.copiedText == nil)
 }
@@ -374,19 +375,19 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
         guard let focused = focusDuringReply.withLock({ $0.take() }) else { return }
         actor.assumeIsolated { actor in _ = Task { await actor.setFocused(focused) } }
     })
-    let report = "\u{1b}[?1004h"
+    let report = "\(esc)[?1004h"
 
     // A program that asks hears the current focus at once, then each change, even one made while
     // the title it set is being published.
     try #require(await client.actor.attach())
     #expect(try await client.actor.nextChange() == .ready(resumed: false))
     focusDuringReply.withLock { $0 = true }
-    try peer.send("\u{1b}]2;oshen\u{7}" + report, opcode: .binary)
+    try peer.send("\(esc)]2;oshen\u{7}" + report, opcode: .binary)
     #expect(try await client.actor.nextChange() == .output)
     await client.actor.setFocused(true)
     await client.actor.setFocused(false)
     try await waitFor("The program must hear each focus change once.") { peer.receivedBinary.count == 3 }
-    #expect(peer.receivedBinary == ["\u{1b}[O", "\u{1b}[I", "\u{1b}[O"])
+    #expect(peer.receivedBinary == ["\(esc)[O", "\(esc)[I", "\(esc)[O"])
     withExtendedLifetime(client) {}
 }
 
@@ -418,10 +419,10 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try #require(await client.actor.attach())
     #expect(try await client.actor.nextChange() == .ready(resumed: false))
     await client.actor.setPalette(light.palette, cursor: light.cursor)
-    try await resume(replaying: "\u{1b}[?2031h")
-    try await expectWrites(["\u{1b}[?997;2n"], through: "1")
+    try await resume(replaying: "\(esc)[?2031h")
+    try await expectWrites(["\(esc)[?997;2n"], through: "1")
     try await resume(replaying: "")
-    try await expectWrites(["\u{1b}[?997;2n", "1"], through: "2")
+    try await expectWrites(["\(esc)[?997;2n", "1"], through: "2")
 }
 
 /// A view SwiftUI removes after another view attached the client, as when a tab moves to another window, names the

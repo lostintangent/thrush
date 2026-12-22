@@ -3,6 +3,7 @@ import Foundation
 import Metal
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 
 /// The pixels of a tile `width` pixels wide and a row tall.
@@ -27,14 +28,12 @@ private func read(_ tile: GlyphTile, width: Int, after uploads: GlyphAtlas, devi
     return (0..<height).flatMap { row in Array(UnsafeBufferPointer(start: bytes + row * rowBytes, count: width * 4)) }
 }
 
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func shapedFallbackColorAndPageRollover() throws {
+@Test func shapedFallbackColorAndPageRollover() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let metrics = GridMetrics(scale: 2)
     // A 48 px page fits exactly two narrow glyphs or one wide glyph on its only shelf.
     let atlas = try GlyphAtlas(device: device, metrics: metrics, dimension: 48)
-    var terminal = Terminal(size: .init(columns: 10, rows: 2))
-    _ = terminal.write("A翼🐦Z".utf8)
+    let terminal = Terminal(columns: 10, rows: 2, "A翼🐦Z")
     let snapshot = terminal.snapshot()
     let row = snapshot.rows[0]
     #expect(snapshot.cursorColumn == 6)
@@ -63,8 +62,7 @@ func shapedFallbackColorAndPageRollover() throws {
     #expect(atlas.uploadCount == 5)
 }
 
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func atlasRasterBeginsAtTopOfCell() throws {
+@Test func atlasRasterBeginsAtTopOfCell() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let metrics = GridMetrics(scale: 2)
     let atlas = try GlyphAtlas(device: device, metrics: metrics)
@@ -81,8 +79,7 @@ func atlasRasterBeginsAtTopOfCell() throws {
     #expect(ink.suffix(from: metrics.baselinePixels + 1).allSatisfy { $0 == 0 })
 }
 
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
+@Test func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     let atlas = try GlyphAtlas(device: device, metrics: GridMetrics(scale: 2))
     let keys = [
@@ -102,8 +99,7 @@ func fontRenditionsAndCombiningMarksReachTheAtlas() throws {
 }
 
 
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func privateUseIconsTheFontLacksDrawFromTheSymbolsFont() throws {
+@Test func privateUseIconsTheFontLacksDrawFromTheSymbolsFont() throws {
     let device = try #require(MTLCreateSystemDefaultDevice())
     // A size no other test draws at.
     let metrics = GridMetrics(scale: 2, pointSize: 21)

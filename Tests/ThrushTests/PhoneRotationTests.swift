@@ -1,6 +1,7 @@
 #if os(iOS)
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 import UIKit
 
@@ -53,7 +54,7 @@ private extension CanvasView {
     /// A shell with history whose cursor waits on the grid's last row.
     func showShell() throws -> Terminal {
         var shell = Terminal(size: try #require(metalView.gridSize))
-        _ = shell.write(((1..<80).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n").utf8)
+        shell.write(((1..<80).map { "Line \($0)" } + ["~/thrush % "]).joined(separator: "\r\n"))
         metalView.display(shell)
         return shell
     }
@@ -273,7 +274,7 @@ private extension CanvasView {
         let metalView = host.metalView
         let startGrid = try #require(metalView.gridSize)
         var shell = Terminal(size: startGrid)
-        _ = shell.write("before the turn\r\n".utf8)
+        shell.write("before the turn\r\n")
         metalView.display(shell)
         let held = try #require(metalView.viewport.terminal)
         let heldDrawable = metalView.metalLayer.drawableSize
@@ -288,7 +289,7 @@ private extension CanvasView {
 
         shell.resize(to: grid)
         metalView.display(shell)
-        _ = shell.write("\u{1b}[Hredrawn".utf8)
+        shell.write("\(esc)[Hredrawn")
         metalView.display(shell)
         #expect(metalView.holdsGridGeometry)
         #expect(metalView.viewport.terminal?.generation == held.generation)

@@ -92,7 +92,7 @@ import ThrushFixtures
     #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
     #expect(view.selectedText == nil && view.viewport.historyCount == 0)
     // Output arriving on the old, still-owned PTY cannot change the selected tab.
-    await first.emit("\u{1b}]2;hidden output\u{7} only in A")
+    await first.emit("\(esc)]2;hidden output\u{7} only in A")
     try await waitFor("The hidden shell received the late output.") { a.title == "hidden output" }
     answer?.resume(returning: true)
     try await waitFor("The app answered the old shell's paste question.") { answer == nil }

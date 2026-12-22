@@ -1,5 +1,6 @@
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 #if os(macOS)
 import AppKit
@@ -35,14 +36,14 @@ import UIKit
     view.setWaiting("Reconnecting")
     #expect(view.subviews.compactMap { $0 as? CursorSpinner }.first === spinner)
     var terminal = Terminal(size: size)
-    _ = terminal.write("keep this selection\u{1b}[\(size.rows);\(size.columns)H".utf8)
+    terminal.write("keep this selection\(esc)[\(size.rows);\(size.columns)H")
     view.display(terminal)
     view.selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 3))
     let last = try #require(view.cellFrameInWindow(row: size.rows - 1, column: size.columns - 1))
     let moved = try #require(view.cursorSpinnerFrameInWindow)
     #expect(covers(last, moved) && moved != opening)
     #expect(view.cursorCellFrameInWindow == last)
-    _ = terminal.write("\u{1b}[?25l".utf8)
+    terminal.write("\(esc)[?25l")
     view.display(terminal)
     #expect(view.cursorSpinnerFrameInWindow == opening)
     view.setWaiting(nil)

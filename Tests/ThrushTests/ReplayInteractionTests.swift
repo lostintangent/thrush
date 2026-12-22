@@ -1,5 +1,6 @@
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 #if os(macOS)
 import AppKit
@@ -7,13 +8,11 @@ import AppKit
 import UIKit
 #endif
 
-@MainActor
-@Test func heldInputKeepsTheConfirmedCursorAndSuspendsMouseReporting() throws {
+@MainActor @Test func heldInputKeepsTheConfirmedCursorAndSuspendsMouseReporting() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    var shell = Terminal(size: .init(columns: 28, rows: 4))
-    _ = shell.write("\u{1b}[?1000h% git".utf8)
+    var shell = Terminal(columns: 28, rows: 4, "\(esc)[?1000h% git")
     view.display(shell)
     #expect(view.viewport.reportsPointer)
     let cursor = view.cursorRect
@@ -27,23 +26,22 @@ import UIKit
     #expect(view.viewport.terminal?.modes.cursorVisible == true)
     #expect(!view.viewport.reportsPointer)
 
-    _ = shell.write("\u{1b}[?25l".utf8)
+    shell.write("\(esc)[?25l")
     view.replaceDisplayedTerminal(shell.snapshot())
     view.inputAvailability = .live
     #expect(view.viewport.terminal?.modes.cursorVisible == false)
     #expect(view.viewport.reportsPointer)
 }
 
-@MainActor
-@Test func replacingDisplayedReplayPreservesCompositionFocusAndSingleCommit() throws {
+@MainActor @Test func replacingDisplayedReplayPreservesCompositionFocusAndSingleCommit() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
     let grid = Terminal.Size(columns: 28, rows: 4)
     var before = Terminal(size: grid)
-    _ = before.write("old prompt$ ".utf8)
+    before.write("old prompt$ ")
     var restored = Terminal(size: grid)
-    _ = restored.write("replayed line\r\nnew$ ".utf8)
+    restored.write("replayed line\r\nnew$ ")
     view.display(before)
     var writes: [[UInt8]] = []
     view.onInput = { writes.append(restored.encode($0)) }

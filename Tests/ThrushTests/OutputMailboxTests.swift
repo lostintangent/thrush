@@ -5,6 +5,7 @@ import UIKit
 #endif
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 
 @MainActor @Test func outputArrivingDuringDrawSupersedesTheFirstInvalidation() throws {
@@ -14,20 +15,19 @@ import ThrushCore
     view.setVisible(false)
     view.setVisible(true)
     let mailbox = OutputMailbox()
-    var terminal = Terminal(size: .init(columns: 16, rows: 2))
-    _ = terminal.write("old\r\n~ # clear".utf8)
+    var terminal = Terminal(columns: 16, rows: 2, "old\r\n~ # clear")
 
     // The first Oshen Return message wakes the view. It can invalidate the view immediately.
-    _ = terminal.write("\r\u{1b}[2K\u{1b}[32m~\u{1b}[0m # ".utf8)
+    terminal.write("\r\(esc)[2K\(esc)[32m~\(esc)[0m # ")
     #expect(mailbox.offer(terminal.snapshot(), carriesBytes: true))
     let first = try #require(mailbox.take(notification: true))
     #expect(first.terminal.rows.last?.text == "~ # ")
     view.display(first.terminal)
 
     // These two reads can complete while the main actor is obtaining its drawable.
-    _ = terminal.write("\u{1b}[32mclear\u{1b}[0m".utf8)
+    terminal.write("\(esc)[32mclear\(esc)[0m")
     #expect(mailbox.offer(terminal.snapshot(), carriesBytes: true))
-    _ = terminal.write("\r\n".utf8)
+    terminal.write("\r\n")
     #expect(!mailbox.offer(terminal.snapshot(), carriesBytes: true))
     let encode = try #require(mailbox.take())
     #expect(encode.terminal.rows.map(\.text) == ["~ # clear", ""])
@@ -35,7 +35,7 @@ import ThrushCore
     #expect(view.viewport.terminal?.generation == encode.terminal.generation)
 
     // Drawing takes the latest frame without queuing a second wakeup.
-    _ = terminal.write("X".utf8)
+    terminal.write("X")
     #expect(!mailbox.offer(terminal.snapshot(), carriesBytes: true))
     #expect(mailbox.take(notification: true)?.terminal.rows.last?.text == "X")
     #expect(mailbox.take() == nil)
@@ -54,11 +54,11 @@ import ThrushCore
         Issue.record("Expected a fresh shell")
         return
     }
-    for bytes in ["A", "\u{1b}[?2026hB", "C", "\u{1b}[?2026lD", "e"] {
+    for bytes in ["A", "\(esc)[?2026hB", "C", "\(esc)[?2026lD", "e"] {
         try peer.send(bytes, opcode: .binary)
     }
     try peer.send(#"{"type":"ready","resumed":true}"#, opcode: .text)
-    for bytes in ["\u{1b}[?2026hR", "\u{1b}[?2026lS", "T"] { try peer.send(bytes, opcode: .binary) }
+    for bytes in ["\(esc)[?2026hR", "\(esc)[?2026lS", "T"] { try peer.send(bytes, opcode: .binary) }
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
 
     let mailbox = OutputMailbox()

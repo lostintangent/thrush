@@ -6,8 +6,7 @@ import ThrushCore
 import UIKit
 
 /// Fresh bytes should preserve what a person scrolled back to.
-@MainActor
-@Test func phoneHistoryKeepsPlaceAndOffersLatest() throws {
+@MainActor @Test func phoneHistoryKeepsPlaceAndOffersLatest() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -16,7 +15,7 @@ import UIKit
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
     let latest = try #require(history.subviews.compactMap { $0 as? UIButton }.first)
     fit(view, rows: 3)
-    var terminal = Terminal(size: .init(columns: 24, rows: 3))
+    var terminal = Terminal(columns: 24, rows: 3)
     _ = terminal.write((1...6).map { "Row \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
     #expect(latest.isHidden)
@@ -28,7 +27,7 @@ import UIKit
     view.setHistoryOffset(3)
     #expect(!latest.isHidden)
     let readingOffset = scroll.contentOffset
-    _ = terminal.write("\r\nRow 7".utf8)
+    terminal.write("\r\nRow 7")
     view.display(terminal)
     #expect(scroll.contentOffset == readingOffset)
 
@@ -41,13 +40,12 @@ import UIKit
 }
 
 /// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.
-@MainActor
-@Test func phoneShiftPageKeysPageHistory() throws {
+@MainActor @Test func phoneShiftPageKeysPageHistory() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
     fit(view, rows: 4)
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    var terminal = Terminal(columns: 12, rows: 4)
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     view.display(terminal)
     var sent = 0
@@ -65,14 +63,14 @@ import UIKit
 /// A swipe in a full-screen program, or one that reports the mouse, begins through the scroll view's delegate and
 /// reaches the program as a wheel's rows at the cell where the finger went down.
 @MainActor
-@Test(arguments: [("\u{1b}[?1049h", "\u{1b}[B\u{1b}[B"), ("\u{1b}[?1000h\u{1b}[?1006h", "\u{1b}[<65;5;3M\u{1b}[<65;5;3M")])
+@Test(arguments: [("\(esc)[?1049h", "\(esc)[B\(esc)[B"),
+                  ("\(esc)[?1000h\(esc)[?1006h", "\(esc)[<65;5;3M\(esc)[<65;5;3M")])
 func swipesInProgramsThatTakeScrollingReachThem(modes: String, rows: String) throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
     fit(view, rows: 6)
-    var terminal = Terminal(size: .init(columns: 24, rows: 6))
-    _ = terminal.write(modes.utf8)
+    let terminal = Terminal(columns: 24, rows: 6, modes)
     view.display(terminal)
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
@@ -118,16 +116,15 @@ private final class PannedScrollView: UIScrollView {
 
 /// A tap on a link opens it and leaves the keyboard and selection alone, a tap beside it raises the keyboard, and a
 /// program that tracks taps still gets them.
-@MainActor
-@Test func phoneTapsOpenLinksOnlyOnTheirOwnCells() throws {
+@MainActor @Test func phoneTapsOpenLinksOnlyOnTheirOwnCells() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     view.layoutIfNeeded()
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
-    _ = terminal.write("see \u{1B}]8;;https://example.com/docs\u{1B}\\the docs\u{1B}]8;;\u{1B}\\\r\nrun.log".utf8)
+    var terminal = Terminal(columns: 12, rows: 4,
+                            "see \(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\\r\nrun.log")
     view.display(terminal)
     var opened: [URL] = []
     var sent: [String] = []
@@ -146,36 +143,33 @@ private final class PannedScrollView: UIScrollView {
     tap(row: 0, column: 3)
     #expect(opened.count == 1 && view.hasInputFocus && view.selection == nil)
 
-    _ = terminal.write("\u{1B}[?1000;1006h".utf8)
+    terminal.write("\(esc)[?1000;1006h")
     view.display(terminal)
     tap(row: 0, column: 5)
-    #expect(opened.count == 1 && sent == ["\u{1B}[<0;6;1M", "\u{1B}[<0;6;1m"])
+    #expect(opened.count == 1 && sent == ["\(esc)[<0;6;1M", "\(esc)[<0;6;1m"])
 }
 
 /// A tap on the line typed at a prompt that marks its end raises the keyboard and walks the shell's cursor there, as a
 /// tap in a text field places its caret.
-@MainActor
-@Test func phoneTapOnTheCommandLineWalksTheShellsCursor() throws {
+@MainActor @Test func phoneTapOnTheCommandLineWalksTheShellsCursor() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
     view.layoutIfNeeded()
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("$ \u{1B}]133;B\u{7}echo hi".utf8)
+    let terminal = Terminal(columns: 20, rows: 4, "$ \(esc)]133;B\u{7}echo hi")
     view.display(terminal)
     var sent = ""
     view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     let cell = view.cellRect(.init(row: 0, column: 3))
     history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
-    #expect(view.hasInputFocus && sent == String(repeating: "\u{1B}[D", count: 6))
+    #expect(view.hasInputFocus && sent == String(repeating: "\(esc)[D", count: 6))
 }
 
 /// A tapped link that could launch an app shows an alert first and stays pressed under it. A link's menu lifts it alone.
-@MainActor
-@Test func phoneLinksExplainThemselvesInMenus() throws {
+@MainActor @Test func phoneLinksExplainThemselvesInMenus() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     // UIKit presents an alert or a menu only from a view a view controller holds.
     let window = testWindow(view.frame)
@@ -184,9 +178,9 @@ private final class PannedScrollView: UIScrollView {
     window.isHidden = false
     defer { window.isHidden = true }
     view.layoutIfNeeded()
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
-    _ = terminal.write("see \u{1B}]8;;https://example.com/docs\u{1B}\\the long docs\u{1B}]8;;\u{1B}\\\r\n".utf8)
-    _ = terminal.write("\u{1B}]8;;file://devbox/tmp/run.log\u{1B}\\run.log\u{1B}]8;;\u{1B}\\".utf8)
+    var terminal = Terminal(columns: 12, rows: 4,
+                            "see \(esc)]8;;https://example.com/docs\(esc)\\the long docs\(esc)]8;;\(esc)\\\r\n")
+    terminal.write("\(esc)]8;;file://devbox/tmp/run.log\(esc)\\run.log\(esc)]8;;\(esc)\\")
     view.display(terminal)
     var opened: [URL] = []
     view.openURL = { opened.append($0) }
@@ -234,15 +228,14 @@ private final class PannedScrollView: UIScrollView {
 /// Each letter typed in the find navigator finds from the newest match without stepping, the navigator's up arrow
 /// goes up to the next match, and output keeps the count right. Ending find selects the current match quietly and
 /// gives the terminal back the keyboard the navigator's field had.
-@MainActor
-@Test func phoneFindNavigatorFindsAsThePersonTypesAndGoesUpTheScreen() throws {
+@MainActor @Test func phoneFindNavigatorFindsAsThePersonTypesAndGoesUpTheScreen() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
     window.makeKeyAndVisible()
-    var terminal = Terminal(size: .init(columns: 12, rows: 4))
+    var terminal = Terminal(columns: 12, rows: 4)
     // The first error is far up in history, out of the canvas.
-    _ = terminal.write(("error one\r\n" + String(repeating: "ok\r\n", count: 60) + "error two").utf8)
+    terminal.write("error one\r\n" + String(repeating: "ok\r\n", count: 60) + "error two")
     view.display(terminal)
     let navigator = view.findNavigator
     let session = try #require(navigator.findInteraction(navigator.interaction, sessionFor: view))
@@ -258,7 +251,7 @@ private final class PannedScrollView: UIScrollView {
     session.performSearch(query: "error", options: nil)
     session.highlightNextResult(in: .forward)
     #expect(session.highlightedResultIndex == 1)
-    _ = terminal.write("\r\nerror three".utf8)
+    terminal.write("\r\nerror three")
     view.display(terminal)
     #expect(session.resultCount == 3 && session.highlightedResultIndex == 2)
 
@@ -271,13 +264,11 @@ private final class PannedScrollView: UIScrollView {
 
 /// The edit menu offers Find Selection for a selection on one line, and ⌘E makes it the query. A selection across
 /// lines can't be a query.
-@MainActor
-@Test func phoneEditMenuAndUseSelectionFindTheSelection() throws {
+@MainActor @Test func phoneEditMenuAndUseSelectionFindTheSelection() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write("Error\r\nerror\r\nERROR".utf8)
+    let terminal = Terminal(columns: 20, rows: 4, "Error\r\nerror\r\nERROR")
     view.display(terminal)
     let edit = try #require(view.historyScrollView.interactions.compactMap { $0 as? UIEditMenuInteraction }.first)
     func offersFind() -> Bool {

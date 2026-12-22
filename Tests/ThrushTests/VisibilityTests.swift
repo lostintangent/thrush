@@ -210,9 +210,9 @@ import ThrushCore
         target.focused = view.drawsFocused
         targets.append(target)
     }
-    var terminal = Terminal(size: .init(columns: 40, rows: 10))
+    var terminal = Terminal(columns: 40, rows: 10)
     for step in 1...3 {
-        _ = terminal.write("Step \(step)\r\n".utf8)
+        terminal.write("Step \(step)\r\n")
         view.display(terminal)
         try await waitFor("frame \(step)") { targets.count >= step && view.inFlight == 0 }
     }
@@ -225,7 +225,7 @@ import ThrushCore
     try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
 
     // The keyboard the app gives the tab in the turn that shows it shows in that one frame, as the tab lays out.
-    _ = terminal.write("Written while hidden\r\n".utf8)
+    terminal.write("Written while hidden\r\n")
     view.display(terminal)
     tab.isHidden = false
     let drawn = targets.count
@@ -480,8 +480,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
     defer { window.close() }
     var widths: [Int] = []
     view.onFrameSubmitted = { [unowned view] _, _, _ in widths.append(view.currentDrawable?.texture.width ?? 0) }
-    var terminal = Terminal(size: .init(columns: 40, rows: 10))
-    _ = terminal.write("Shown\r\n".utf8)
+    let terminal = Terminal(columns: 40, rows: 10, "Shown\r\n")
     view.display(terminal)
     try await waitFor("a frame") { !widths.isEmpty }
     #expect(widths.last == Int(402 * window.backingScaleFactor))
@@ -499,14 +498,13 @@ import ThrushCore
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    var terminal = Terminal(size: .init(columns: 40, rows: 10))
-    _ = terminal.write("Build running\r\n".utf8)
+    var terminal = Terminal(columns: 40, rows: 10, "Build running\r\n")
     view.display(terminal)
     let initial = try #require(view.viewport.terminal?.generation)
     let submissions = view.submissionCount
     view.setVisible(false)
     for line in 1...60 {
-        _ = terminal.write("Completed step \(line)\r\n".utf8)
+        terminal.write("Completed step \(line)\r\n")
         view.display(terminal)
     }
     #expect(view.viewport.terminal?.generation == initial)

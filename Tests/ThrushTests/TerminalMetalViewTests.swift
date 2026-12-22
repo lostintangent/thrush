@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import ThrushCore
+import ThrushFixtures
 @testable import Thrush
 #if os(macOS)
 import AppKit
@@ -20,7 +21,7 @@ import UIKit
     let grid = try #require(view.gridSize)
     let scale = try #require(view.metrics?.scale)
     var terminal = Terminal(size: grid)
-    for i in 0..<grid.rows * 2 { _ = terminal.write("row \(i)\r\n".utf8) }
+    for i in 0..<grid.rows * 2 { terminal.write("row \(i)\r\n") }
     view.display(terminal)
     let rest = view.cellRect(.init(row: view.viewport.top + 2, column: 3))
     view.updateViewport { _ = $0.scroll(by: 7 - $0.rowHeight) }
@@ -59,12 +60,12 @@ import UIKit
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 360, height: 200))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    func open(_ uri: String, id: String = "") -> String { "\u{1b}]8;\(id.isEmpty ? "" : "id=\(id)");\(uri)\u{1b}\\" }
-    let close = "\u{1b}]8;;\u{1b}\\"
-    var terminal = Terminal(size: .init(columns: 10, rows: 4))
-    _ = terminal.write("go \(open("https://example.com/docs", id: "docs"))Security guide\(close).\r\n".utf8)
-    _ = terminal.write("\(open("https://a.example"))one\(close) \(open("https://a.example"))two\(close)\r\n".utf8)
-    _ = terminal.write("\(open("https://example.com/docs", id: "docs"))more\(close)".utf8)
+    func open(_ uri: String, id: String = "") -> String { "\(esc)]8;\(id.isEmpty ? "" : "id=\(id)");\(uri)\(esc)\\" }
+    let close = "\(esc)]8;;\(esc)\\"
+    var terminal = Terminal(columns: 10, rows: 4,
+                            "go \(open("https://example.com/docs", id: "docs"))Security guide\(close).\r\n")
+    terminal.write("\(open("https://a.example"))one\(close) \(open("https://a.example"))two\(close)\r\n")
+    terminal.write("\(open("https://example.com/docs", id: "docs"))more\(close)")
     view.display(terminal)
 
     let docs = try #require(view.visibleLinks().first?.number), runs = view.linkRuns(of: docs)
@@ -88,13 +89,13 @@ import UIKit
 #if os(macOS)
 /// SwiftUI reopens a `Window` scene in the same window it closed, with the view still in it. A scroll and a blink
 /// each draw there as they did before the window closed.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+@MainActor @Test
 func aReopenedWindowDrawsScrollsAndBlinks() async throws {
     let (view, window) = try frontTestView()
     defer { window.close() }
     let grid = try #require(view.gridSize)
     var terminal = Terminal(size: grid)
-    for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i)\r\n".utf8) }
+    for i in 0..<grid.rows * 3 { terminal.write("row \(i)\r\n") }
     view.display(terminal)
     view.cursorBlinks = true
     try await waitForFrame(of: view, "The first output")
@@ -108,14 +109,14 @@ func aReopenedWindowDrawsScrollsAndBlinks() async throws {
 
 /// A frame the program's answer misses draws the terminal resized to the canvas's grid, and the answer replaces it,
 /// though a resize from the same lines numbers it the same.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+@MainActor @Test
 func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
     let (view, window) = try frontTestView()
     defer { window.close() }
     view.onGridSizeChange = { _ in }
     let grid = try #require(view.gridSize)
     var terminal = Terminal(size: grid)
-    for i in 0..<grid.rows * 3 { _ = terminal.write("row \(i) of what the program wrote\r\n".utf8) }
+    for i in 0..<grid.rows * 3 { terminal.write("row \(i) of what the program wrote\r\n") }
     view.display(terminal)
     try await waitForFrame(of: view, "The first output")
 
@@ -134,7 +135,7 @@ func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
 
 /// A window's live resize grows each terminal's drawable a step at a time rather than at every new size, so most of its
 /// frames reuse the layer's surfaces. As the resize ends, the drawable takes the view's size again.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+@MainActor @Test
 func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     _ = NSApplication.shared
     /// A window a test resizes as a person dragging its edge would.
@@ -151,7 +152,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     defer { window.close() }
     view.layoutSubtreeIfNeeded()
     var terminal = Terminal(size: try #require(view.gridSize))
-    _ = terminal.write("Resized\r\n".utf8)
+    terminal.write("Resized\r\n")
     view.display(terminal)
     try await waitForFrame(of: view, "The first output")
     let scale = window.backingScaleFactor
@@ -204,7 +205,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     defer { window.isHidden = true }
     view.layoutSubviews()
     var terminal = Terminal(size: try #require(view.gridSize))
-    _ = terminal.write("~/thrush % ls".utf8)
+    terminal.write("~/thrush % ls")
     view.display(terminal)
     try await waitForFrame(of: view, "the first output")
     try await waitFor("the first frame to finish") { view.inFlight == 0 }
@@ -215,7 +216,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 
 /// A new view draws no frame until its client hands it a screen, since its layer shows the cleared frame's background
 /// without one, a theme's that changes meanwhile included. The spinner shows over the cursor's cell meanwhile.
-@MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
+@MainActor @Test
 func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
     // Its renderer is ready as it lays out, as every view's after the first is.

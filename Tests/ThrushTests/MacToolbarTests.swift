@@ -294,7 +294,7 @@ func macViewKeepsToANarrowSplitWithFindShowing(width: CGFloat, buttons: [String]
     defer { window.close() }
     hosting.layoutSubtreeIfNeeded()
     var terminal = Terminal(size: try #require(metalView.gridSize))
-    _ = terminal.write("Line".utf8)
+    terminal.write("Line")
     metalView.display(terminal)
 
     let input = try #require(metalView.subviews.compactMap { $0 as? MacTerminalInput }.first)

@@ -172,93 +172,74 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
 }
 
-private let escape = "\u{1b}["
-
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func wideningADrawableRevealsTheRestOfACachedRow() async throws {
+@MainActor @Test func wideningADrawableRevealsTheRestOfACachedRow() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lABCDEFGZ").utf8)
-    let snapshot = terminal.snapshot()
-    let narrow = try host.draw(snapshot, theme: .dark, width: 128)
+    let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lABCDEFGZ")
+    let narrow = try host.draw(terminal, theme: .dark, width: 128)
     #expect(narrow.colors(in: 0..<1).contains(0xe3eaf0))
-    let wide = try host.draw(snapshot, theme: .dark)
+    let wide = try host.draw(terminal, theme: .dark)
     #expect(wide.colors(in: 7..<8).contains(0xe3eaf0))
-    #expect(try host.draw(snapshot, theme: .dark).rowsPrepared == 0)
+    #expect(try host.draw(terminal, theme: .dark).rowsPrepared == 0)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func newMetricsRasterizeEveryGlyphAgain() async throws {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lAb─" + escape + "1mAb").utf8)
-    let snapshot = terminal.snapshot()
+@MainActor @Test func newMetricsRasterizeEveryGlyphAgain() async throws {
+    let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAb─\(esc)[1mAb")
     let host = try await OffscreenTerminal()
     // A size no other test draws at, so no other renderer has filled these atlases.
     let metrics = GridMetrics(scale: 2, pointSize: 17), sharper = GridMetrics(scale: 3, pointSize: 17)
-    let first = try host.draw(snapshot, theme: .dark, metrics: metrics)
+    let first = try host.draw(terminal, theme: .dark, metrics: metrics)
     // Without discarding its resources first, as a view does when its font or scale changes.
-    let changed = try host.draw(snapshot, theme: .dark, metrics: sharper)
-    let fresh = try await OffscreenTerminal().draw(snapshot, theme: .dark, metrics: sharper)
+    let changed = try host.draw(terminal, theme: .dark, metrics: sharper)
+    let fresh = try await OffscreenTerminal().draw(terminal, theme: .dark, metrics: sharper)
     #expect(first.uploads == 5 && changed.uploads == 5)
     #expect(changed.bytes == fresh.bytes)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lAb─").utf8)
-    let snapshot = terminal.snapshot()
+@MainActor @Test func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
+    let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAb─")
     let host = try await OffscreenTerminal()
-    let first = try host.draw(snapshot, theme: .dark)
+    let first = try host.draw(terminal, theme: .dark)
     // The renderer drops its glyphs for the new metrics while the rows that draw nothing keep theirs.
     _ = try host.draw(nil, theme: .dark, metrics: GridMetrics(scale: 3))
-    let again = try host.draw(snapshot, theme: .dark)
+    let again = try host.draw(terminal, theme: .dark)
     #expect(again.rowsPrepared == first.rowsPrepared)
     #expect(again.bytes == first.bytes)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aFontFamilyDrawsInItsOwnFacesAndOneItCantUseDrawsTheSystemFont() async throws {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lAb0l" + escape + "1mAb").utf8)
-    let snapshot = terminal.snapshot()
+@MainActor @Test func aFontFamilyDrawsInItsOwnFacesAndOneItCantUseDrawsTheSystemFont() async throws {
+    let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAb0l\(esc)[1mAb")
     // A size no other test draws at, so no other renderer has filled these atlases.
     let system = GridMetrics(scale: 2, pointSize: 19), menlo = GridMetrics(scale: 2, fontFamily: "Menlo", pointSize: 19)
     #expect(CTFontCopyPostScriptName(GridMetrics.font(family: "Menlo", size: 19, bold: true)) as String == "Menlo-Bold")
     // The system font's view holds its atlas while the other view draws.
     let systemView = try await OffscreenTerminal(), host = try await OffscreenTerminal()
-    let systemDrawing = try systemView.draw(snapshot, theme: .dark, metrics: system)
+    let systemDrawing = try systemView.draw(terminal, theme: .dark, metrics: system)
     // Each family keeps its own atlas, so drawing Menlo rasterizes every glyph in it.
-    let menloDrawing = try host.draw(snapshot, theme: .dark, metrics: menlo, fontFamily: "Menlo")
+    let menloDrawing = try host.draw(terminal, theme: .dark, metrics: menlo, fontFamily: "Menlo")
     #expect(systemDrawing.uploads == 6 && menloDrawing.uploads == 6)
     #expect(menloDrawing.bytes != systemDrawing.bytes)
     // A family that measures as another does, as a patched copy of a font does, still draws its own glyphs.
-    #expect(try host.draw(snapshot, theme: .dark, metrics: system, fontFamily: "Menlo").uploads == 6)
+    #expect(try host.draw(terminal, theme: .dark, metrics: system, fontFamily: "Menlo").uploads == 6)
     // One family isn't installed, and the other can't draw the digit and letter the grid is measured by.
     for family in ["No Such Mono", "Geeza Pro"] {
         let fallback = GridMetrics(scale: 2, fontFamily: family, pointSize: 19)
         #expect(fallback == system)
-        #expect(try host.draw(snapshot, theme: .dark, metrics: fallback, fontFamily: family).bytes == systemDrawing.bytes)
+        let drawing = try host.draw(terminal, theme: .dark, metrics: fallback, fontFamily: family)
+        #expect(drawing.bytes == systemDrawing.bytes)
     }
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func rowsDrawPartWayUpAndClipAtThePadding() async throws {
+@MainActor @Test func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     let host = try await OffscreenTerminal()
     // Five rows of different backgrounds, for a canvas where three whole rows fit.
     let fills: [UInt32] = [0x400000, 0x004000, 0x000040, 0x404000, 0x004040]
     func screen(rows: Int) -> Terminal {
-        var terminal = Terminal(size: .init(columns: 8, rows: rows))
+        var terminal = Terminal(columns: 8, rows: rows)
         var output = ""
         for (row, fill) in fills.prefix(rows).enumerated() {
-            output += escape + "\(row + 1);1H" + escape + "48;2;\(fill >> 16);\(fill >> 8 & 255);\(fill & 255)m "
+            output += "\(esc)[\(row + 1);1H\(esc)[48;2;\(fill >> 16);\(fill >> 8 & 255);\(fill & 255)m "
         }
-        _ = terminal.write(output.utf8)
+        terminal.write(output)
         return terminal.snapshot()
     }
     let x = Probe.edges[0] + 1
@@ -290,12 +271,10 @@ func rowsDrawPartWayUpAndClipAtThePadding() async throws {
 /// Text carries the ink an app's own text does, as Core Text smooths it onto an opaque view, within 1% in both themes
 /// at either scale, in regular, bold at the font's bold weight and an ANSI color. The ink is how far each pixel goes
 /// from the background to the text's color, summed.
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func textCarriesTheInkOfAnAppsOwnText() async throws {
+@MainActor @Test func textCarriesTheInkOfAnAppsOwnText() async throws {
     let lines = ["The quick brown fox jumps over the lazy dog 0123456789", "~/src main $ git log --oneline -3 | cat -A"]
     let styles: [(name: String, pen: String, weight: NSFont.Weight, ansi: Int?)] = [
-        ("Regular", "", .regular, nil), ("Bold", "\u{1B}[1m", .bold, nil), ("Red", "\u{1B}[31m", .regular, 1),
+        ("Regular", "", .regular, nil), ("Bold", "\(esc)[1m", .bold, nil), ("Red", "\(esc)[31m", .regular, 1),
     ]
     for scale in [1.0, 2.0] {
         let metrics = GridMetrics(scale: scale)
@@ -319,10 +298,9 @@ func textCarriesTheInkOfAnAppsOwnText() async throws {
                         }
                     }
                 }
-                var terminal = Terminal(size: .init(columns: 56, rows: 2))
-                _ = terminal.write((style.pen + lines.joined(separator: "\r\n")).utf8)
+                let terminal = Terminal(columns: 56, rows: 2, style.pen + lines.joined(separator: "\r\n"))
                 // A renderer keeps the rows it drew for one terminal.
-                let drawn = try await OffscreenTerminal().draw(terminal.snapshot(), theme: theme, metrics: metrics,
+                let drawn = try await OffscreenTerminal().draw(terminal, theme: theme, metrics: metrics,
                                                                 width: width, height: height, showsCursor: false)
                 var own = [UInt8](repeating: 0, count: width * height * 4)
                 try own.withUnsafeMutableBytes { bytes in
@@ -356,9 +334,7 @@ func textCarriesTheInkOfAnAppsOwnText() async throws {
 }
 #endif
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
+@MainActor @Test func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
     // Foreground and composer background bytes from the dark and light themes.
     // Expected glyph interiors use 70% foreground and 30% background in the UNORM target.
     let cases: [(TerminalTheme, String, UInt32, UInt32, UInt32)] = [
@@ -377,15 +353,14 @@ func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
     }
     for (theme, sgrBackground, background, foreground, expectedDim) in cases {
         let host = try await OffscreenTerminal()
-        var terminal = Terminal(size: .init(columns: 8, rows: 2))
-        _ = terminal.write((escape + "?25l" + escape + "48;2;" + sgrBackground + "mH").utf8)
-        let normal = try host.draw(terminal.snapshot(), theme: theme)
+        var terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25l\(esc)[48;2;" + sgrBackground + "mH")
+        let normal = try host.draw(terminal, theme: theme)
         // Locate a fully covered stem in the undimmed H, then sample the same pixel.
         let stem = try #require((Probe.top..<(Probe.top + Probe.height)).compactMap { y in
             (Probe.edges[0]..<Probe.edges[1]).first { normal[$0, y] == foreground }.map { ($0, y) }
         }.first)
-        _ = terminal.write((escape + "H" + escape + "2mH").utf8)
-        let dim = try host.draw(terminal.snapshot(), theme: theme)
+        terminal.write("\(esc)[H\(esc)[2mH")
+        let dim = try host.draw(terminal, theme: theme)
         let ink = dim[stem.0, stem.1]
         let fill = dim[Probe.edges[0], Probe.top]
         #expect(fill == background)
@@ -397,25 +372,22 @@ func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
     }
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func livePaletteChangesRecolorCachedRows() async throws {
-    var terminal = Terminal(size: .init(columns: 8, rows: 3))
+@MainActor @Test func livePaletteChangesRecolorCachedRows() async throws {
+    var terminal = Terminal(columns: 8, rows: 3)
     // The first row includes direct RGB and a color-cube index. The next two rows
     // put each customizable ANSI background through the shader and into the readback.
-    var output = "H" + escape + "41m " + escape + "48;2;22;53;84m " + escape + "48;5;196m "
+    var output = "H\(esc)[41m \(esc)[48;2;22;53;84m \(esc)[48;5;196m "
     for index in 0..<16 {
-        if index.isMultiple(of: 8) { output += escape + "\(2 + index / 8);1H" }
-        output += escape + "48;5;\(index)m "
+        if index.isMultiple(of: 8) { output += "\(esc)[\(2 + index / 8);1H" }
+        output += "\(esc)[48;5;\(index)m "
     }
-    _ = terminal.write((output + escape + "0m" + escape + "?25l").utf8)
-    let screen = terminal.snapshot()
+    terminal.write(output + "\(esc)[0m\(esc)[?25l")
     var custom = TerminalTheme.dark
     let ansi = (UInt8(0)..<16).map { Terminal.RGB(red: $0, green: 180, blue: 140) }
     custom.palette = .init(foreground: .init(red: 255, green: 224, blue: 36),
                            background: .init(red: 10, green: 12, blue: 14), ansi: ansi)
     let host = try await OffscreenTerminal()
-    let dark = try host.draw(screen, theme: .dark)
+    let dark = try host.draw(terminal, theme: .dark)
     // Only the letter is a glyph, which another view may already have uploaded to the atlas they share.
     #expect(dark.rowsPrepared > 0 && dark.uploads <= 1)
     #expect(dark[0, 0] == 0x131d27)
@@ -423,7 +395,7 @@ func livePaletteChangesRecolorCachedRows() async throws {
     #expect(dark[Probe.edges[1] + 1, Probe.top + 1] == 0xff6f74)
 
     for theme in [TerminalTheme.light, custom, .dark] {
-        let shot = try host.draw(screen, theme: theme)
+        let shot = try host.draw(terminal, theme: theme)
         #expect(shot.rowsPrepared == 0)
         #expect(shot.uploads == 0)
         #expect(shot[0, 0] == pack(theme.palette.background))
@@ -439,9 +411,7 @@ func livePaletteChangesRecolorCachedRows() async throws {
     }
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async throws {
+@MainActor @Test func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async throws {
     let host = try await OffscreenTerminal()
     let canvas = CanvasView(metalView: host.view)
     // A mounted view displays each copy of the terminal as it arrives. A dark title bar overlaps the canvas on the Mac, and a
@@ -468,18 +438,17 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     func color(_ hex: UInt32) -> CGColor {
         CGColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
     }
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lH" + escape + "41m " + escape + "48;5;196m " + escape + "0m").utf8)
+    var terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lH\(esc)[41m \(esc)[48;5;196m \(esc)[0m")
     let theme = TerminalTheme.dark
-    _ = try host.draw(terminal.snapshot(), theme: theme)
+    _ = try host.draw(terminal, theme: theme)
     #if os(macOS)
     #expect(canvas.titlebarAppearance == nil)
     #else
     #expect(canvas.barScheme == .dark)
     #endif
 
-    let osc = "\u{1b}]"
-    _ = terminal.write((osc + "11;#faf0e6\u{7}" + osc + "10;rgb:20/20/20\u{7}" + osc + "4;1;#336699\u{7}").utf8)
+    let osc = "\(esc)]"
+    terminal.write(osc + "11;#faf0e6\u{7}" + osc + "10;rgb:20/20/20\u{7}" + osc + "4;1;#336699\u{7}")
     let program = terminal.snapshot()
     host.view.display(program)
     let shot = try host.draw(program, theme: theme)
@@ -505,7 +474,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     #expect(selected[Probe.edges[0], Probe.top + 1] == pack(theme.selection))
     #expect(selected.colors(in: 0..<1).contains(0xffffff))
 
-    _ = terminal.write((osc + "111\u{7}").utf8)
+    terminal.write(osc + "111\u{7}")
     let restored = terminal.snapshot()
     host.view.display(restored)
     let reset = try host.draw(restored, theme: theme)
@@ -515,7 +484,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     #if os(macOS)
     #expect(canvas.titlebarAppearance == nil)
     // A hidden canvas, or one the title bar no longer overlaps, gives the title bar back to the window.
-    _ = terminal.write((osc + "11;#faf0e6\u{7}").utf8)
+    terminal.write(osc + "11;#faf0e6\u{7}")
     host.view.display(terminal.snapshot())
     #expect(canvas.titlebarAppearance == .aqua)
     canvas.isHidden = true
@@ -535,14 +504,11 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     #endif
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
+@MainActor @Test func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
     let host = try await OffscreenTerminal()
     let canvas = CanvasView(metalView: host.view)
     func layerIsOpaque() -> Bool? { (host.view.layer as CALayer?)?.isOpaque }
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lHi" + escape + "41m x" + escape + "0m \u{2502}" + escape + "1mB" + escape + "0m").utf8)
+    var terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lHi\(esc)[41m x\(esc)[0m \u{2502}\(esc)[1mB\(esc)[0m")
     for theme in [TerminalTheme.dark, .light] {
         var glass = theme
         glass.backgroundOpacity = 0.7
@@ -588,7 +554,7 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
     defer { window.isHidden = true }
     #endif
     defer { withExtendedLifetime(window) {} }
-    _ = terminal.write("\u{1b}]11;#fbfdfe\u{7}".utf8)
+    terminal.write("\(esc)]11;#fbfdfe\u{7}")
     host.view.display(terminal.snapshot())
     #expect(host.view.clearColor.alpha == 1 && layerIsOpaque() == true)
     #expect(canvas.backingColor?.alpha == 1)
@@ -596,11 +562,8 @@ func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
 
 /// While a window's live resize steps the drawable up, each frame lays out at the view's size in the drawable's top-left
 /// corner, which is all the view shows, so a resize looks as it would with a drawable of the view's own size.
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "41mHi" + escape + "0m \u{2502}" + escape + "1mB\r\n" + escape + "4mline").utf8)
+@MainActor @Test func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
+    let terminal = Terminal(columns: 8, rows: 2, "\(esc)[41mHi\(esc)[0m \u{2502}\(esc)[1mB\r\n\(esc)[4mline")
     let rowBytes = Probe.canvasWidth * 4
     for theme in [TerminalTheme.dark, .light] {
         for opacity in [1, 0.7] {
@@ -715,9 +678,7 @@ func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
     #expect(abs(shown() - 0.5) < 0.001)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
+@MainActor @Test func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     let host = try await OffscreenTerminal()
     let theme = TerminalTheme.dark
     let ink = pack(theme.palette.foreground)
@@ -728,9 +689,8 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
 
     // Copilot CLI's band: a capped heavy bar beside half-block pads around a solid row. The advance is fractional,
     // so one column is a pixel wider than the rest.
-    var band = Terminal(size: .init(columns: 8, rows: 3))
-    _ = band.write((escape + "?25l╻▄▄▄▄▄▄▄\r\n┃███████\r\n╹▀▀▀▀▀▀▀").utf8)
-    let shot = try host.draw(band.snapshot(), theme: theme)
+    let band = Terminal(columns: 8, rows: 3, "\(esc)[?25l╻▄▄▄▄▄▄▄\r\n┃███████\r\n╹▀▀▀▀▀▀▀")
+    let shot = try host.draw(band, theme: theme)
     let solid = (Probe.top + half + 1)..<(Probe.top + 2 * Probe.height + half - 1)
     let gaps = solid.reduce(0) { gaps, y in gaps + (Probe.edges[1]..<Probe.edges[8]).count { shot[$0, y] != ink } }
     #expect(gaps == 0, "The band leaves \(gaps) pixels unfilled")
@@ -742,9 +702,8 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
 
     // A light line runs on unbroken at the same height through every column, a heavy line is twice as thick, and
     // the block cursor keeps a half block's shape in its ink.
-    var lines = Terminal(size: .init(columns: 8, rows: 2))
-    _ = lines.write(("────────\r\n│┃▄" + escape + "2;3H").utf8)
-    let drawn = try await OffscreenTerminal().draw(lines.snapshot(), theme: theme)
+    let lines = Terminal(columns: 8, rows: 2, "────────\r\n│┃▄\(esc)[2;3H")
+    let drawn = try await OffscreenTerminal().draw(lines, theme: theme)
     func rows(_ x: Int) -> [Int] { (Probe.top..<(Probe.top + Probe.height)).filter { drawn[x, $0] == ink } }
     let line = rows(Probe.edges[0])
     #expect(!line.isEmpty)
@@ -756,19 +715,17 @@ func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == 0x000000)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func powerlineSeparatorsCarryASegmentsColorIntoTheNextWithNoSeam() async throws {
+@MainActor @Test func powerlineSeparatorsCarryASegmentsColorIntoTheNextWithNoSeam() async throws {
     let host = try await OffscreenTerminal()
     let (blue, green) = (pack(.init(red: 0, green: 0, blue: 255)), pack(.init(red: 0, green: 255, blue: 0)))
     // Blue segments end in an arrow and a half circle, each drawn in blue on the green segment after them, and a
     // green segment starts with a left arrow drawn in green on the blue before it.
-    let (onBlue, onGreen) = (escape + "48;2;0;0;255m", escape + "48;2;0;255;0m")
-    let (inBlue, inGreen) = (escape + "38;2;0;0;255m", escape + "38;2;0;255;0m")
-    var terminal = Terminal(size: .init(columns: 8, rows: 1))
-    _ = terminal.write((escape + "?25l" + onBlue + " " + inBlue + onGreen + "\u{E0B0} " + onBlue + " " + inBlue
-        + onGreen + "\u{E0B4}" + inGreen + onBlue + "\u{E0B2}" + onGreen + " ").utf8)
-    let shot = try host.draw(terminal.snapshot(), theme: .dark)
+    let (onBlue, onGreen) = ("\(esc)[48;2;0;0;255m", "\(esc)[48;2;0;255;0m")
+    let (inBlue, inGreen) = ("\(esc)[38;2;0;0;255m", "\(esc)[38;2;0;255;0m")
+    var terminal = Terminal(columns: 8, rows: 1)
+    terminal.write("\(esc)[?25l" + onBlue + " " + inBlue + onGreen + "\u{E0B0} " + onBlue + " " + inBlue
+        + onGreen + "\u{E0B4}" + inGreen + onBlue + "\u{E0B2}" + onGreen + " ")
+    let shot = try host.draw(terminal, theme: .dark)
     // Each flat side fills the row's height but its tapered ends, where it meets its own color in the next cell.
     let flat = (Probe.top + 2)..<(Probe.top + Probe.height - 2)
     for (x, ink) in [(Probe.edges[1], blue), (Probe.edges[4], blue), (Probe.edges[6] - 1, green)] {
@@ -782,14 +739,11 @@ func powerlineSeparatorsCarryASegmentsColorIntoTheNextWithNoSeam() async throws 
     #expect(shot[Probe.edges[5], middle] != blue && shot[Probe.edges[5], top] == blue)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async throws {
+@MainActor @Test func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async throws {
     let host = try await OffscreenTerminal()
     // A pepper a program counts as one column, before a blank cell and before a letter.
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write("🌶 \r\n🌶b".utf8)
-    let shot = try host.draw(terminal.snapshot(), theme: .dark, showsCursor: false)
+    let terminal = Terminal(columns: 8, rows: 2, "🌶 \r\n🌶b")
+    let shot = try host.draw(terminal, theme: .dark, showsCursor: false)
     func pepper(row: Int) throws -> (x: ClosedRange<Int>, height: Int) {
         let top = Probe.top + row * Probe.height
         let red = (top..<(top + Probe.height)).flatMap { y in
@@ -807,14 +761,10 @@ func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async thro
     #expect(shrunk.height * 5 < crossing.height * 3)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
+@MainActor @Test func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write("A翼🐦Z".utf8)
-    let snapshot = terminal.snapshot()
-    let dark = try host.draw(snapshot, theme: .dark)
+    let terminal = Terminal(columns: 8, rows: 2, "A翼🐦Z")
+    let dark = try host.draw(terminal, theme: .dark)
     // A at 0, CJK spanning 1–2, color bird spanning 3–4, Z at 5, cursor at 6.
     for span in [0..<1, 1..<3, 5..<6] {
         #expect(dark.colors(in: span).contains(0xe3eaf0))
@@ -830,7 +780,7 @@ func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
 
     // Both endpoints lie on the *continuation* of 翼.
     let selection = Selection(anchor: .init(row: 0, column: 2), head: .init(row: 0, column: 2))
-    let selected = try host.draw(snapshot, theme: .dark, selection: selection)
+    let selected = try host.draw(terminal, theme: .dark, selection: selection)
     #expect(selected[Probe.edges[1] - 1, y] == 0x131d27)
     #expect(selected[Probe.edges[1], y] == 0x466b85)
     #expect(selected[Probe.edges[3] - 1, y] == 0x466b85)
@@ -841,26 +791,24 @@ func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     var hostTheme = TerminalTheme.light
     hostTheme.selection = .init(red: 15, green: 86, blue: 65)
     hostTheme.selectionForeground = .init(red: 247, green: 230, blue: 200)
-    let tinted = try host.draw(snapshot, theme: hostTheme, selection: selection)
+    let tinted = try host.draw(terminal, theme: hostTheme, selection: selection)
     #expect(tinted.rowsPrepared == 0 && tinted.uploads == 0)
     #expect(tinted[Probe.edges[1], y] == 0x0f5641)
     #expect(tinted.colors(in: 1..<3).contains(0xf7e6c8))
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func cursorShapeMovesWithItsCopy() async throws {
+@MainActor @Test func cursorShapeMovesWithItsCopy() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var terminal = Terminal(columns: 8, rows: 2)
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
     theme.cursorForeground = .init(red: 255, green: 224, blue: 0)
-    _ = terminal.write(("H" + escape + "1;1H").utf8)
+    terminal.write("H\(esc)[1;1H")
     let first = terminal.snapshot()
     // Change the first row and simultaneously move the cursor to a different row.
-    _ = terminal.write((escape + "42m " + escape + "0m" + escape + "2;3H" + escape + "6 q").utf8)
+    terminal.write("\(esc)[42m \(esc)[0m\(esc)[2;3H\(esc)[6 q")
     let second = terminal.snapshot()
-    _ = terminal.write((escape + "4 q").utf8)
+    terminal.write("\(esc)[4 q")
     let third = terminal.snapshot()
 
     let block = try host.draw(first, theme: theme)
@@ -886,15 +834,12 @@ func cursorShapeMovesWithItsCopy() async throws {
     #expect(retained.bytes == block.bytes)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws {
+@MainActor @Test func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws {
     let host = try await OffscreenTerminal()
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
     theme.cursorForeground = .init(red: 255, green: 224, blue: 0)
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write(("H" + escape + "1;1H").utf8)
+    var terminal = Terminal(columns: 8, rows: 2, "H\(esc)[1;1H")
     let block = terminal.snapshot()
 
     // A 1 pt ring just inside the cell takes the cursor's color, and every other pixel is drawn as if no
@@ -921,48 +866,43 @@ func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws 
 
     // Bars and underlines draw the same either way.
     for shape in ["6", "4"] {
-        _ = terminal.write((escape + shape + " q").utf8)
+        terminal.write("\(esc)[" + shape + " q")
         let snapshot = terminal.snapshot()
         #expect(try host.draw(snapshot, theme: theme, focused: false).bytes == host.draw(snapshot, theme: theme).bytes)
     }
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
+@MainActor @Test func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
     let host = try await OffscreenTerminal()
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
     theme.cursorForeground = .init(red: 255, green: 224, blue: 0)
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var terminal = Terminal(columns: 8, rows: 2)
     // Concealed H on red, concealed underlined and struck H, a visible H, then the block cursor on a concealed H.
-    _ = terminal.write((escape + "8;41mH" + escape + "49;4;9mH" + escape + "0mH" + escape + "8mH"
-                          + escape + "0m" + escape + "1;4H").utf8)
-    let snapshot = terminal.snapshot()
-    let shot = try host.draw(snapshot, theme: theme)
+    terminal.write("\(esc)[8;41mH\(esc)[49;4;9mH\(esc)[0mH\(esc)[8mH"
+                          + "\(esc)[0m\(esc)[1;4H")
+    let shot = try host.draw(terminal, theme: theme)
     #expect(shot.colors(in: 0..<1) == [0xff6f74])
     #expect(shot.colors(in: 1..<2) == [0x131d27])
     #expect(shot.colors(in: 2..<3).contains(0xe3eaf0))
     #expect(shot.colors(in: 3..<4) == [0x822030])
 
     let selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 1))
-    let selected = try host.draw(snapshot, theme: theme, selection: selection)
+    let selected = try host.draw(terminal, theme: theme, selection: selection)
     #expect(selected.colors(in: 0..<2) == [0x466b85])
-    #expect(snapshot.text(in: selection) == "HH")
+    #expect(terminal.text(in: selection) == "HH")
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
+@MainActor @Test func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 3))
+    var terminal = Terminal(columns: 8, rows: 3)
     // Red single, double and curly underlines, then dotted and dashed ones, then an overlined and struck H
     // beside a selected curly underline.
-    _ = terminal.write((escape + "58:2::255:0:0;4m  " + escape + "4:2m  " + escape + "4:3m    \r\n"
-                          + escape + "4:4m    " + escape + "4:5m    " + escape + "0m\r\n"
-                          + escape + "53;9mH" + escape + "0;4:3;58:2::255:0:0m ").utf8)
+    terminal.write("\(esc)[58:2::255:0:0;4m  \(esc)[4:2m  \(esc)[4:3m    \r\n"
+                          + "\(esc)[4:4m    \(esc)[4:5m    \(esc)[0m\r\n"
+                          + "\(esc)[53;9mH\(esc)[0;4:3;58:2::255:0:0m ")
     let selection = Selection(anchor: .init(row: 2, column: 1), head: .init(row: 2, column: 1))
-    let shot = try host.draw(terminal.snapshot(), theme: .dark, selection: selection)
+    let shot = try host.draw(terminal, theme: .dark, selection: selection)
     let red: UInt32 = 0xff0000, paper: UInt32 = 0x131d27
     func rows(_ color: UInt32, x: Int, row: Int = 0) -> [Int] {
         (0..<Probe.height).filter { shot[x, Probe.top + row * Probe.height + $0] == color }
@@ -998,22 +938,19 @@ func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
     #expect(shot.colors(in: 1..<2, row: 2).contains(0xffffff) && !shot.colors(in: 1..<2, row: 2).contains(red))
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
+@MainActor @Test func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 3))
+    var terminal = Terminal(columns: 8, rows: 3)
     // A program's link, then a plain address the view found. Below them, a link the program underlines in red.
-    let link = "\u{1b}]8;;https://example.com\u{1b}\\"
-    _ = terminal.write((link + "HHHH\u{1b}]8;;\u{1b}\\ HHH\r\n" + escape + "4;58:2::255:0:0m" + link + "HHHH").utf8)
-    let snapshot = terminal.snapshot()
+    let link = "\(esc)]8;;https://example.com\(esc)\\"
+    terminal.write(link + "HHHH\(esc)]8;;\(esc)\\ HHH\r\n\(esc)[4;58:2::255:0:0m" + link + "HHHH")
     let ink: UInt32 = 0xe3eaf0, paper: UInt32 = 0x131d27, red: UInt32 = 0xff0000
     func line(_ shot: Pixels, _ columns: Range<Int>, row: Int = 0) -> [UInt32] {
         (Probe.edges[columns.lowerBound]..<Probe.edges[columns.upperBound]).map { shot[$0, Probe.top + row * Probe.height + Probe.underline] }
     }
     func runs(_ on: [Bool]) -> Int { zip([false] + on, on).filter { !$0 && $1 }.count }
 
-    let resting = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8])])
+    let resting = try host.draw(terminal, theme: .dark, links: [RowLinks(found: [5..<8])])
     // Dashes in the text's ink at half strength, bridging cells like a dashed underline.
     let mark = line(resting, 0..<4)
     let faint = try #require(mark.first { $0 != paper })
@@ -1024,45 +961,42 @@ func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
     // The program's own underline wins.
     #expect(Set(line(resting, 0..<4, row: 1)) == [red])
 
-    let engaged = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [0..<4]), RowLinks(engaged: [0..<4])])
+    let engaged = try host.draw(terminal, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [0..<4]), RowLinks(engaged: [0..<4])])
     #expect(engaged.rowsPrepared == 2)
     #expect(Set(line(engaged, 0..<4)) == [ink] && Set(line(engaged, 0..<4, row: 1)) == [ink])
     #expect(line(engaged, 5..<8) == line(resting, 5..<8))
 
     // Where a pointer finds links, only the engaged one shows, and the program's own underline still draws.
-    let held = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [0..<4], restingMark: .none)])
+    let held = try host.draw(terminal, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [0..<4], restingMark: .none)])
     #expect(Set(line(held, 0..<4)) == [ink] && Set(line(held, 5..<8)) == [paper])
-    let pointer = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], restingMark: .none),
+    let pointer = try host.draw(terminal, theme: .dark, links: [RowLinks(found: [5..<8], restingMark: .none),
                                                                RowLinks(restingMark: .none)])
     #expect(Set(line(pointer, 0..<8)) == [paper] && Set(line(pointer, 0..<4, row: 1)) == [red])
 
-    let pressed = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [5..<8], engagedMark: .pressed)])
+    let pressed = try host.draw(terminal, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [5..<8], engagedMark: .pressed)])
     let wash = pressed[Probe.edges[5] + 1, Probe.top + 2]
     #expect(wash != paper && pressed[Probe.edges[4] + 1, Probe.top + 2] == paper)
     #expect(Set(line(pressed, 5..<8)) == [ink] && pressed.colors(in: 5..<6).contains(ink))
     #expect(line(pressed, 0..<4) == mark)
 
     // While a copy is lifted into its menu, the link leaves its cells empty.
-    let lifted = try host.draw(snapshot, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [5..<8], engagedMark: .lifted)])
+    let lifted = try host.draw(terminal, theme: .dark, links: [RowLinks(found: [5..<8], engaged: [5..<8], engagedMark: .lifted)])
     #expect(lifted.colors(in: 5..<8) == [paper] && line(lifted, 0..<4) == mark)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
+@MainActor @Test func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
+    var terminal = Terminal(columns: 8, rows: 2)
     // A blinking underlined H on the program's own red, a steady H, then a blinking H under the block cursor.
-    _ = terminal.write((escape + "5;4;38;2;227;234;240;48;2;255;111;116mH" + escape + "0mH" + escape + "5mH"
-                        + escape + "0m" + escape + "1;3H").utf8)
-    let snapshot = terminal.snapshot()
+    terminal.write("\(esc)[5;4;38;2;227;234;240;48;2;255;111;116mH\(esc)[0mH\(esc)[5mH"
+                        + "\(esc)[0m\(esc)[1;3H")
     let underline = (x: Probe.edges[0] + 2, y: Probe.top + Probe.underline)
-    let shown = try host.draw(snapshot, theme: .dark)
+    let shown = try host.draw(terminal, theme: .dark)
     #expect(shown.colors(in: 0..<1).contains(0xe3eaf0))
     #expect(shown[underline.x, underline.y] == 0xe3eaf0)
 
     // Midway through the hidden part of its cycle.
-    let hidden = try host.draw(snapshot, theme: .dark, at: 0.85)
+    let hidden = try host.draw(terminal, theme: .dark, at: 0.85)
     #expect(hidden.rowsPrepared == 0 && hidden.uploads == 0)
     #expect(hidden.colors(in: 0..<1) == [0xff6f74])
     #expect(hidden.colors(in: 1..<2) == shown.colors(in: 1..<2))
@@ -1070,18 +1004,15 @@ func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     #expect(hidden.colors(in: 2..<3) == shown.colors(in: 2..<3))
 
     // Midway through its fade out.
-    let half = try host.draw(snapshot, theme: .dark, at: 0.6)
+    let half = try host.draw(terminal, theme: .dark, at: 0.6)
     let blend = half[underline.x, underline.y]
     let channels = [blend >> 16, blend >> 8 & 255, blend & 255].map(Int.init)
     #expect(zip(channels, [241, 172, 178]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
+@MainActor @Test func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write(("HH" + escape + "1;1H").utf8)
+    var terminal = Terminal(columns: 8, rows: 2, "HH\(esc)[1;1H")
     let snapshot = terminal.snapshot()
     let bare = try host.draw(snapshot, theme: .dark, showsCursor: false)
     let shown = try host.draw(snapshot, theme: .dark, at: 0, cursorBlinks: true)
@@ -1098,16 +1029,13 @@ func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let outline = try host.draw(snapshot, theme: .dark, focused: false, at: CursorBlink.interval, cursorBlinks: true)
     #expect(outline.colors(in: 0..<1).contains(0xfd9a01))
 
-    _ = terminal.write((escape + "?25l").utf8)
-    #expect(try host.draw(terminal.snapshot(), theme: .dark).colors(in: 0..<2) == bare.colors(in: 0..<2))
+    terminal.write("\(esc)[?25l")
+    #expect(try host.draw(terminal, theme: .dark).colors(in: 0..<2) == bare.colors(in: 0..<2))
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() async throws {
+@MainActor @Test func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() async throws {
     let host = try await OffscreenTerminal()
-    var terminal = Terminal(size: .init(columns: 8, rows: 2))
-    _ = terminal.write((escape + "?25lAB  CD").utf8)
+    let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAB  CD")
     var viewport = viewport(terminal)
     // Find shows a match on the top row before the view's first frame, which draws it at its own size.
     viewport.find("AB", matchCase: true, next: true)
@@ -1137,9 +1065,7 @@ func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() asy
 }
 
 #if os(macOS)
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
+@MainActor @Test func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     let view = TerminalMetalView(frame: .zero)
     let pacer = FramePacer(view: view)
     defer { pacer.stop() }
@@ -1238,26 +1164,21 @@ func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     #expect(schedule.margin < work + FramePacer.Schedule.slack + 0.0001)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func simultaneousViewsShareOneContext() async throws {
+@MainActor @Test func simultaneousViewsShareOneContext() async throws {
     async let first = MetalContext.make()
     async let next = MetalContext.make()
     let (a, b) = try await (first, next)
     #expect(a.pipeline === b.pipeline && a.queue === b.queue && MetalContext.shared?.pipeline === a.pipeline)
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
+@MainActor @Test func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
     // A size no other test draws at, so this test's views are the only ones on the atlas, and large enough that
     // two rows of letters fill its page.
     let metrics = GridMetrics(scale: 2, pointSize: 96)
     let (width, height) = (3200, 640)
-    var terminal = Terminal(size: .init(columns: 26, rows: 2))
-    _ = terminal.write((escape + "?25lAbc").utf8)
+    var terminal = Terminal(columns: 26, rows: 2, "\(esc)[?25lAbc")
     let screen = terminal.snapshot()
-    _ = terminal.write((escape + "HABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz").utf8)
+    terminal.write("\(esc)[HABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
     let letters = terminal.snapshot()
     weak var atlas: GlyphAtlas?
     do {
@@ -1293,16 +1214,14 @@ func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOve
 /// A shell's session at 20 × 4 where `ls` prints a line, `false` fails and a prompt waits, with the cursor hidden.
 /// Unless `marked`, the shell doesn't mark its commands.
 private func commandSession(marked: Bool = true) -> Terminal {
-    let a = marked ? "\u{1b}]133;A\u{7}" : "", c = marked ? "\u{1b}]133;C\u{7}" : ""
-    func d(_ status: Int) -> String { marked ? "\u{1b}]133;D;\(status)\u{7}" : "" }
-    var terminal = Terminal(size: .init(columns: 20, rows: 4))
-    _ = terminal.write((escape + "?25l\(a)$ ls\r\n\(c)x\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ ").utf8)
+    let a = marked ? "\(esc)]133;A\u{7}" : "", c = marked ? "\(esc)]133;C\u{7}" : ""
+    func d(_ status: Int) -> String { marked ? "\(esc)]133;D;\(status)\u{7}" : "" }
+    let terminal = Terminal(columns: 20, rows: 4,
+                            "\(esc)[?25l\(a)$ ls\r\n\(c)x\r\n\(d(0))\(a)$ false\r\n\(c)\(d(1))\(a)$ ")
     return terminal
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARedDot() async throws {
+@MainActor @Test func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARedDot() async throws {
     // In the Mac's 12 points of padding, the dot's left edge falls 3, 7 and 10 pixels in, and in the iPhone's 10
     // points, 2, 5 and 7.
     #if os(macOS)
@@ -1338,9 +1257,7 @@ func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARed
     }
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func anAppearanceSwitchRecolorsAFailedCommandsDotWithoutBuildingItsRow() async throws {
+@MainActor @Test func anAppearanceSwitchRecolorsAFailedCommandsDotWithoutBuildingItsRow() async throws {
     let host = try await OffscreenTerminal()
     let terminal = commandSession()
     let metrics = GridMetrics(scale: 2)
@@ -1351,9 +1268,7 @@ func anAppearanceSwitchRecolorsAFailedCommandsDotWithoutBuildingItsRow() async t
     #expect(light.rowsPrepared == 0 && light[x, y] == pack(TerminalTheme.light.palette.ansi[1]))
 }
 
-@MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"))
-func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHangsFromItsRedDot() async throws {
+@MainActor @Test func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHangsFromItsRedDot() async throws {
     let terminal = commandSession()
     let metrics = GridMetrics(scale: 2)
     let bar = try #require(metrics.commandBar)
@@ -1430,7 +1345,7 @@ private func picture(width: Int, height: Int,
 }
 
 @MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"), .timeLimit(.minutes(1)))
+@Test(.timeLimit(.minutes(1)))
 func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
     let host = try await OffscreenTerminal()
     let metrics = GridMetrics(scale: 2), black = Terminal.RGB(red: 0, green: 0, blue: 0)
@@ -1463,7 +1378,7 @@ func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
 }
 
 @MainActor
-@Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "Requires a Metal device"), .timeLimit(.minutes(1)))
+@Test(.timeLimit(.minutes(1)))
 func anImageKeepsItsTextureThroughAStartOverAndItsBuffersNewPictureUntilItDecodesAndGoesOnceUnlisted() async throws {
     let host = try await OffscreenTerminal()
     let metrics = GridMetrics(scale: 2), black = Terminal.RGB(red: 0, green: 0, blue: 0)
@@ -1556,7 +1471,7 @@ func writesTheBrowserViewsReferences() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // A renderer keeps the rows it drew for one terminal.
         let host = try await OffscreenTerminal()
-        var terminal = Terminal(size: .init(columns: capture.columns, rows: capture.rows))
+        var terminal = Terminal(columns: capture.columns, rows: capture.rows)
         for (index, event) in events.enumerated() {
             if let size = event.resize { terminal.resize(to: .init(columns: size.columns, rows: size.rows)) }
             if let bytes = event.bytes { _ = terminal.write(try #require(Data(base64Encoded: bytes))) }
@@ -1593,9 +1508,9 @@ func writesTheBrowserViewsReferences() async throws {
     try Data(image).write(to: animations.appending(path: "image.png"))
     for (name, theme) in [("dark", TerminalTheme.dark), ("light", .light)] {
         let host = try await OffscreenTerminal()
-        var terminal = Terminal(size: .init(columns: 20, rows: 2))
+        var terminal = Terminal(columns: 20, rows: 2)
         // The arrow draws across the space after it, which the match covers too.
-        _ = terminal.write((escape + "?25la \u{2192} b\r\nok \u{2192} go").utf8)
+        terminal.write("\(esc)[?25la \u{2192} b\r\nok \u{2192} go")
         let canvas = metrics.canvas(for: terminal.size)
         var viewport = viewport(terminal, metrics: metrics)
         _ = try host.draw(&viewport, theme: theme, width: canvas.width, height: canvas.height, at: 6)
@@ -1617,11 +1532,10 @@ func writesTheBrowserViewsReferences() async throws {
         try write(failed, width: commands.width, height: commands.height,
                   to: animations.appending(path: "failed-\(name).png"))
         let pictured = try await OffscreenTerminal()
-        var session = Terminal(size: .init(columns: 20, rows: 4))
-        _ = session.write(imageSession(image).utf8)
-        _ = try pictured.draw(session.snapshot(), theme: theme, width: commands.width, height: commands.height)
+        let session = Terminal(columns: 20, rows: 4, imageSession(image))
+        _ = try pictured.draw(session, theme: theme, width: commands.width, height: commands.height)
         await pictured.imageReady()
-        let shown = try pictured.draw(session.snapshot(), theme: theme, width: commands.width, height: commands.height)
+        let shown = try pictured.draw(session, theme: theme, width: commands.width, height: commands.height)
         try write(shown, width: commands.width, height: commands.height, to: animations.appending(path: "image-\(name).png"))
     }
 }
@@ -1630,9 +1544,11 @@ func writesTheBrowserViewsReferences() async throws {
 /// placeholders for each row of the box, which take their columns from the first, with text beside and under it.
 private func imageSession(_ png: [UInt8]) -> String {
     let marks = ["\u{305}", "\u{30D}", "\u{30E}"]
-    let rows = (0..<3).map { row in "\u{1b}[38;5;42m\u{10EEEE}\(marks[row])\(marks[0])" + String(repeating: "\u{10EEEE}", count: 5) }
-    return escape + "?25l\u{1b}_Ga=T,U=1,f=100,q=2,i=42,c=6,r=3;\(Data(png).base64EncodedString())\u{1b}\\"
-        + rows[0] + escape + "m Ada\r\n" + rows[1] + escape + "m " + escape + "1mbold\r\n" + rows[2] + escape + "m\r\nunder it"
+    let rows = marks.map { row in
+        "\(esc)[38;5;42m\u{10EEEE}\(row)\(marks[0])" + String(repeating: "\u{10EEEE}", count: 5)
+    }
+    return "\(esc)[?25l\(esc)_Ga=T,U=1,f=100,q=2,i=42,c=6,r=3;\(Data(png).base64EncodedString())\(esc)\\"
+        + rows[0] + "\(esc)[m Ada\r\n" + rows[1] + "\(esc)[m \(esc)[1mbold\r\n" + rows[2] + "\(esc)[m\r\nunder it"
 }
 
 /// Writes the Metal view's BGRA pixels, opaque and in sRGB, as a PNG.

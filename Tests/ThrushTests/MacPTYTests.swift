@@ -63,7 +63,7 @@ import ThrushFixtures
     hostingView.rootView = ClientTestView(client: client, shown: false)
     hostingView.layoutSubtreeIfNeeded()
     try await waitFor("native view removal") { firstView.window == nil && metalView(in: hostingView) == nil }
-    await pty.emit("\u{1b}]2;Hidden title\u{7}second")
+    await pty.emit("\(esc)]2;Hidden title\u{7}second")
     try await waitFor("output while unmounted") { client.title == "Hidden title" }
     #expect(await pty.closes == 0)
 
@@ -202,10 +202,10 @@ import ThrushFixtures
     view.sendInput(.paste("ls"))
     view.sendInput(.paste("one\ntwo"))
     try await waitFor("the paste the app allowed") { await written("one\rtwo") }
-    await pty.emit("\u{1b}[?2004h$ ")
+    await pty.emit("\(esc)[?2004h$ ")
     try await waitFor("bracketed paste") { client.bracketsPaste }
     view.sendInput(.paste("three\n"))
-    try await waitFor("the bracketed paste") { await written("\u{1b}[200~three\r\u{1b}[201~") }
+    try await waitFor("the bracketed paste") { await written("\(esc)[200~three\r\(esc)[201~") }
     #expect(await written("ls"))
     #expect(await !written("rm -rf build\r"))
     #expect(asked == ["rm -rf build\n", "one\ntwo"])
