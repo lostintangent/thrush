@@ -292,7 +292,6 @@ extension Terminal {
                 let cell = row[start]
                 move(toColumn: start)
                 setStyle(cell.style)
-                if cell.width == 0 { endTextRun() }
                 write(cell.text)
                 clearRendition()
                 write("x")
@@ -303,7 +302,7 @@ extension Terminal {
 
         /// Writes SGR 999, which no terminal defines, so it changes neither the style nor a pending wrap. It ends
         /// the run of text, so a combining mark or a regional indicator printed next starts its own cell instead of
-        /// joining a glyph.
+        /// joining a glyph. A cursor move ends the run too, so text printed right after one needs none.
         mutating func endTextRun() { write(csi + "999m") }
 
         mutating func setOrigin(top: Int) {
@@ -328,7 +327,6 @@ extension Terminal {
             write(csi + "\(index - originTop + 1);\(start + 1)H")
             if insert { write(csi + "\(max(1, cell.width))P") }
             setStyle(cell.style)
-            if cell.width == 0 { endTextRun() }
             write(cell.text)
             return true
         }
