@@ -19,13 +19,13 @@ import time
 import uuid
 
 
-def wait_for(description, check, process, seconds=45):
+def wait_for(description, check, process=None, seconds=45):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         value = check()
         if value:
             return value
-        if process.poll() is not None:
+        if process and process.poll() is not None:
             raise RuntimeError(f"{description}: process exited with {process.returncode}")
         time.sleep(0.025)
     raise TimeoutError(description)
@@ -64,9 +64,9 @@ def run_commands(binary, address, token, root, shell, home):
 
 
 @contextmanager
-def server(executable, data, shell, log, *options):
+def server(executable, data, shell, log, *options, listen=("--port", "0")):
     with log.open("w") as output, subprocess.Popen(
-        [executable, "--port", "0", "--data-dir", data, "--shell", shell, *options],
+        [executable, *listen, "--data-dir", data, "--shell", shell, *options],
         stdout=output, stderr=subprocess.STDOUT,
         start_new_session=True,
     ) as process:
@@ -97,6 +97,66 @@ def upgrades(address, secret):
             return connection.recv(64).startswith(b"HTTP/1.1 101 ")
         except ConnectionResetError:
             return False
+
+
+def serve_from_file(binary, root, token):
+    """Runs a copy of thrush-server from a file, as a Mac app runs its own server, and checks what the app asks of
+    the file: where to attach, which process serves and moving that process onto a new build."""
+    folder = root / "app"
+    file = folder / "Server.json"
+
+    def ask(question):
+        return subprocess.run([binary, "--server-file", file, question], check=True, capture_output=True, text=True,
+                              timeout=10).stdout.strip()
+
+    url = ask("url")
+    address, secret = re.fullmatch(r"(http://127\.0\.0\.1:\d+)/\?secret=([0-9A-F-]{36})", url).groups()
+    if ask("url") != url or file.stat().st_mode & 0o777 != 0o600 or ask("process") != "none":
+        raise RuntimeError("The app's first URL didn't make a file only the user can read, or the next didn't read it")
+    executable = folder / "thrush-server"
+    shutil.copy2(binary.with_name("thrush-server"), executable)
+    log = root / "file.log"
+    with server(executable, root / "file-data", "/bin/sh", log, listen=("--file", file)) as listening:
+        if listening != address:
+            raise RuntimeError(f"The server listened at {listening} rather than the file's {address}")
+        process = ask("process")
+        second = subprocess.run([executable, "--file", file, "--shell", "/bin/sh"], capture_output=True, timeout=10)
+        if second.returncode != 0 or ask("process") != process:
+            raise RuntimeError(f"A second server on the file ended with {second.returncode} or took the first's place")
+        started = time.monotonic()
+        ask("update")
+        if time.monotonic() - started > 1 or log.read_text().count("Listening on:") != 1:
+            raise RuntimeError("update(file:) moved a server whose executable was still there")
+        replacement = folder / "replacement"
+        shutil.copy2(executable, replacement)
+        os.replace(replacement, executable)
+        subprocess.run([binary, "--pty", url, token, "update", folder], check=True, timeout=60)
+        if log.read_text().count(f"Listening on: {address}/") != 2:
+            raise RuntimeError("update(file:) didn't move the server onto its replaced executable at its port")
+        os.kill(int(process), signal.SIGTERM)
+        wait_for("the file to name no process once the server ended", lambda: ask("process") == "none", seconds=10)
+    print("A server listened at the address its file's first URL picked, a second server on the file returned at "
+          "once, and the file named the server's process until it ended", flush=True)
+    print("update(file:) moved a server onto its replaced executable, whose client resumed the same shell, while the "
+          "file named its process throughout, and left one whose executable was still there", flush=True)
+    with server(executable, root / "file-data-2", "/bin/sh", root / "file-2.log", listen=("--file", file)) as listening:
+        if listening != address:
+            raise RuntimeError(f"A server that started again listened at {listening} rather than {address}")
+        os.kill(int(ask("process")), signal.SIGKILL)
+        wait_for("the file to name no process once SIGKILL ended the server", lambda: ask("process") == "none",
+                 seconds=10)
+    print("A server that started again listened where its clients left it, and the file named no process once "
+          "SIGKILL ended it", flush=True)
+    with socket.socket() as taken:
+        # The earlier servers' closed connections can hold the port for a while, which only a listener may reuse.
+        taken.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        taken.bind(("127.0.0.1", int(address.rsplit(":", 1)[1])))
+        taken.listen()
+        with server(executable, root / "file-data-3", "/bin/sh", root / "file-3.log",
+                    listen=("--file", file)) as listening:
+            if listening == address or ask("url") != f"{listening}/?secret={secret}":
+                raise RuntimeError("A server whose port was taken didn't move to another and write it to the file")
+    print("A server whose port something else took moved to another and wrote it to the file", flush=True)
 
 
 def read_json(path):
@@ -326,6 +386,8 @@ def main():
                 if upgrades(address, None) or upgrades(address, "wrong") or not upgrades(address, secret):
                     raise RuntimeError("The server didn't open only a socket that carried its secret")
                 print("The server opened only a socket that carried its secret", flush=True)
+            log = root / "file.log"
+            serve_from_file(binary, root, token)
             # zsh and bash report their folder and mark their commands through what the server adds to their
             # startup, and each shell's running program from its foreground. The user's own startup files can't stop
             # them, whether they break autoload in zsh or set -u and take its working names in bash, and zsh's prompt

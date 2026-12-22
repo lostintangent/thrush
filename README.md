@@ -257,19 +257,21 @@ A page's Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and
 
 ## Keep shells in a Mac app
 
-A Mac app can run its own shells with `TerminalServer`, so they outlive its windows and the app itself. Link the `ThrushServer` product to the target that runs them. The server serves the shells to the app's `TerminalClient`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1.
+A Mac app can run its own shells with `TerminalServer`, so they outlive its windows and the app itself. Link the `ThrushServer` product to the app's target. The server serves the shells to the app's `TerminalClient`s over [the terminal protocol](docs/protocol.md) on 127.0.0.1, at the address it keeps in a file the app names.
 
 - Each shell is the user's login shell, or the shell a client's URL names as `shell` when that's the path of a program. It starts in their home folder, or in the folder a client's URL names as `directory`, at that path even when it runs through a link.
 - A shell starts with what a login gives every app, such as `HOME`, `TMPDIR`, `LANG` and `SSH_AUTH_SOCK`, and its login builds the rest, so it's the same whoever started the server.
 - zsh, bash and fish report the folder they're in as the client's `workingDirectory`, and mark each command's prompt, start and end with OSC 133, so the client hears each command start and end. fish does both on its own, and zsh and bash run [Thrush's script for each](Sources/ThrushServer/Shells), which adds hooks to their startup files without changing them. bash runs its script as `PROMPT_COMMAND`, so a bash whose own startup files replace `PROMPT_COMMAND` rather than add to it doesn't, and bash 3.2, which macOS ships, marks only its prompts. zsh also marks where its prompt ends, and fish asks to hear clicks on its command line, so a click or tap in the line being typed moves the shell's cursor there, in `TerminalView` and the browser's view alike.
 - The server reports the program in each shell's foreground as the client's `program`, by the name it ran under, such as `vim`. A script that runs through its `#!` line reports its own name rather than its interpreter's, so `copilot` reports `copilot`, not `node`.
 - The server opens only a socket whose URL carries its `secret`, so other users and web pages can't reach the shells.
+- The file holds the server's port and secret, and only the user can read it. `url(file:)` picks them the first time, so the app knows where its shells are before the server starts, and a server that starts again listens where its clients left it. When something else took the port meanwhile, the server listens at another and writes that to the file.
+- `process(file:)` names the server's process while it runs, and nil once it ends, however it ends. A second server on the same file returns at once, so the app can start one whenever it finds none.
 - A shell lives until it ends. A client that comes back resumes it, and one that falls behind catches up with a replay.
-- Once the app updates, send the server SIGHUP. It runs the app's executable, now the new build, in its own place as the same process, with every shell and its port, and each client resumes its shell with the screen it had. A server built with Thrush 0.14.1 or earlier ends on SIGHUP, so signal only one the app knows hands its shells on.
+- Once the app updates, `update(file:)` moves the server onto the new build. The server runs the app's executable, now the new build, in its own place as the same process, with every shell, its port and its file, and each client resumes its shell with the screen it had. A server whose app moved serves its shells from the build it runs until it ends, and the next server starts from wherever the app is.
 - Each shell keeps 1,000 rows of history, or up to 10,000 with the `historyLimit` you pass, and its clients keep as many.
 - Past 16 shells, or the `limit` you pass, a new one ends the detached shell idle longest at its prompt. When every shell has a client or a running program, the server turns a new client away.
 
-The server starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the server in a process of its own, such as a launch agent, so its shells outlive the app.
+The server starts each shell by launching the app's own executable again, so ask it first thing in `main` whether this process is one of those. Then run the server in a process of its own, such as a launch agent, so its shells outlive the app. Before the app shows a terminal, move a running server onto its build, or start one when none runs.
 
 ```swift
 import Foundation
@@ -279,21 +281,23 @@ import ThrushServer
 enum Main {
     @MainActor static func main() throws {
         TerminalServer.runShellIfLaunched()
-        guard CommandLine.arguments.contains("--server") else { return MyApp.main() }
-        let secret = UUID().uuidString
-        // Run until SIGTERM, with a port the system chooses.
-        try TerminalServer(port: 0, secret: secret, limit: 64).run { port in
-            // Tell the app the port and secret, in a file only the user can read.
+        let file = URL.applicationSupportDirectory.appending(path: "MyApp/Server.json")
+        // Run until SIGTERM.
+        if CommandLine.arguments.contains("--server") { return try TerminalServer(file: file, limit: 64).run() }
+        TerminalServer.update(file: file)
+        if TerminalServer.process(file: file) == nil {
+            // Launch this executable with --server in a process of its own.
         }
+        MyApp.main()
     }
 }
 ```
 
-Each client then asks for its shell with the server's port and secret, and the folder a new shell starts in. Add `shell` to name the shell a new one starts.
+Each client then asks for its shell at the file's URL, with the folder a new shell starts in. Add `shell` to name the shell a new one starts.
 
 ```swift
-var url = URLComponents(string: "http://127.0.0.1:\(port)/")!
-url.queryItems = [.init(name: "secret", value: secret), .init(name: "directory", value: folder.path)]
+var url = URLComponents(url: TerminalServer.url(file: file), resolvingAgainstBaseURL: false)!
+url.queryItems?.append(.init(name: "directory", value: folder.path))
 let client = TerminalClient(url: url.url!, id: shellID)
 ```
 

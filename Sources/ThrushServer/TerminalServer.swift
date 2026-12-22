@@ -28,8 +28,8 @@ private final class Shell: @unchecked Sendable {
     }
 }
 
-/// What a server hands the build that runs in its place: its port and each shell, with the PTY it reads and the replay
-/// that rebuilds its terminal.
+/// What a server hands the build that runs in its place: its port, its file's lock and each shell, with the PTY it reads
+/// and the replay that rebuilds its terminal.
 private struct Handoff: Codable {
     struct Shell: Codable {
         /// The app's ID, or nil for a shell that ends with its socket, which the next build ends.
@@ -43,6 +43,8 @@ private struct Handoff: Codable {
         var input: Data
     }
     var port: UInt16
+    /// The descriptor that holds the lock on the server's file, or nil for a server with no file or one that held no lock.
+    var lock: Int32?
     var shells: [Shell]
     /// Names the open file that holds the handoff, in the environment of the build that runs next.
     static let variable = "THRUSH_SERVER_HANDOFF"
@@ -94,13 +96,11 @@ private final class Connection: @unchecked Sendable {
 /// fish report their working folder to the client before each prompt, and the server reports the program each one runs.
 /// The server listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and
 /// web pages can't reach the shells. A detached shell lives until it ends, even through an update, as `run(listening:)`
-/// describes.
+/// describes. The server keeps its address in a file the app names, where `url(file:)` finds it.
 ///
 /// ```swift
 /// TerminalServer.runShellIfLaunched()
-/// try TerminalServer(port: 0, secret: secret).run { port in
-///     // Tell the app to attach at http://127.0.0.1:port/?secret=…
-/// }
+/// try TerminalServer(file: file).run()
 /// ```
 public final class TerminalServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "thrush.terminal-server")
@@ -114,7 +114,7 @@ public final class TerminalServer: @unchecked Sendable {
     private let directory: URL
     private let environment: [String: String]
     private let historyLimit: Int
-    private var failure: NWError?
+    private var failure: (any Error)?
     private var stopped = false
     /// Decides what happens to every shell and socket, and names each socket by the attachment number it gets here.
     private var state: State
@@ -125,6 +125,10 @@ public final class TerminalServer: @unchecked Sendable {
     /// it's about, which the actions the state answers with act on.
     private var events: [(event: State.Event, bytes: Data, request: TerminalRequest?)] = []
     private var signals: [DispatchSourceSignal] = []
+    /// The file the server serves from, with what it records there.
+    private var file: (url: URL, record: Record)?
+    /// The descriptor that holds the file's lock while the server runs.
+    private var lock: Int32?
 
     /// Supervises a shell when the server launched this process to, and otherwise returns.
     ///
@@ -137,21 +141,28 @@ public final class TerminalServer: @unchecked Sendable {
         exit(PseudoTerminal.supervise(shell: arguments[2], name: arguments[3]))
     }
 
-    /// Creates a server on 127.0.0.1 at `port`, or at a free port the system chooses for 0.
+    /// Creates a server on 127.0.0.1 at the address in `file`, which `url(file:)` picks the first time.
     ///
-    /// A client attaches with `secret` as the `secret` item of its URL's query. Make it long and random, such as a
-    /// UUID, and give it only to the app's own clients. The server keeps up to `limit` shells, so make that more than
-    /// the shells the app keeps open at once. It keeps up to `historyLimit` rows of each shell's history, from 0 to
-    /// 10,000, and each client keeps as many.
-    public convenience init(port: UInt16, secret: String, limit: Int = 16, historyLimit: Int = 1_000) throws {
-        precondition(!secret.isEmpty, "A terminal server needs a secret.")
+    /// The server keeps up to `limit` shells, so make that more than the shells the app keeps open at once. It keeps up to
+    /// `historyLimit` rows of each shell's history, from 0 to 10,000, and each client keeps as many.
+    public convenience init(file: URL, limit: Int = 16, historyLimit: Int = 1_000) throws {
         let files = FileManager.default
         var shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
         if !shell.hasPrefix("/") || !files.isExecutableFile(atPath: shell) { shell = "/bin/zsh" }
         let environment = Self.loginEnvironment(shell: shell)
         let home = environment["HOME"].map { URL(filePath: $0, directoryHint: .isDirectory) }
-        try self.init(port: port, secret: secret, limit: limit, historyLimit: historyLimit, shell: shell, login: true,
+        try self.init(file: file, limit: limit, historyLimit: historyLimit, shell: shell, login: true,
                       directory: home ?? files.homeDirectoryForCurrentUser, environment: environment)
+    }
+
+    /// Creates a server at the address in `file` that starts `shell`, or the one a request names, in `directory` with
+    /// `environment` and what sets that shell up.
+    package convenience init(file: URL, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
+                             directory: URL, environment: [String: String]) throws {
+        let record = Self.record(in: file) ?? Self.create(file)
+        try self.init(port: record.port, secret: record.secret, limit: limit, historyLimit: historyLimit, shell: shell,
+                      login: login, directory: directory, environment: environment)
+        self.file = (file, record)
     }
 
     /// Creates a server that starts `shell`, or the one a request names, in `directory` with `environment` and what
@@ -179,15 +190,29 @@ public final class TerminalServer: @unchecked Sendable {
 
     /// Serves shells until the process gets SIGINT or SIGTERM, then ends them and returns.
     ///
-    /// On SIGHUP, the server runs the app's executable in its own place, as the same process, and hands that build every
-    /// shell and its port, so an app that updated serves its shells from its new build. Each client resumes its shell
-    /// with the screen it had. A server built with Thrush 0.14.1 or earlier ends on SIGHUP, as does one that isn't running
-    /// yet, so signal only a server the app knows hands its shells on. Should the executable not run, the server keeps
-    /// serving.
+    /// A server with a file holds a lock on it while it runs, and returns at once when another server serves from it, so
+    /// an app can start one whenever `process(file:)` finds none. When something else took the file's port while no
+    /// server ran, it listens at a port the system picks and writes that to the file.
     ///
-    /// Once the server listens, it calls `listening` on this thread with its port, so the app can tell its clients
-    /// where to attach. Throws when the server can't listen, or what `listening` throws, once the shells have ended.
+    /// On SIGHUP, the server runs the app's executable in its own place, as the same process, and hands that build every
+    /// shell, its port and its file's lock, so an app that updated serves its shells from its new build. Each client
+    /// resumes its shell with the screen it had. `update(file:)` sends SIGHUP once an update replaces the app. A server
+    /// built with Thrush 0.14.1 or earlier ends on SIGHUP, as does one that isn't running yet, so signal another server
+    /// only when the app knows it hands its shells on. Should the executable not run, the server keeps serving.
+    ///
+    /// Once the server listens, it calls `listening` on this thread with its port. Throws when the server can't listen,
+    /// or what `listening` throws, once the shells have ended.
     public func run(listening: (UInt16) throws -> Void = { _ in }) throws {
+        let handoff = Self.takeHandoff()
+        if var file {
+            // Another server serves from the file.
+            guard let lock = try handoff?.lock ?? Self.lock(file.url) else { return }
+            self.lock = lock
+            file.record.process = getpid()
+            try Self.write(file.record, to: lock)
+            self.file = file
+        }
+        defer { lock.map { _ = Darwin.close($0) } }
         let started = DispatchSemaphore(value: 0)
         try queue.sync {
             for number in [SIGINT, SIGTERM, SIGHUP] {
@@ -197,21 +222,16 @@ public final class TerminalServer: @unchecked Sendable {
                 signals.append(source)
                 source.activate()
             }
-            if let handoff = Self.takeHandoff() { try adopt(handoff) }
-            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
-            listener.stateUpdateHandler = { [weak self] state in
-                switch state {
-                case .ready, .cancelled: started.signal()
-                case .failed(let error): self?.failure = error; self?.stop(); started.signal()
-                default: break
-                }
-            }
-            listener.start(queue: queue)
+            if let handoff { try adopt(handoff) }
+            start(started)
         }
         started.wait()
         var failure: (any Error)?
         if let port = queue.sync(execute: { stopped ? nil : listener.port?.rawValue }) {
-            do { try listening(port) } catch {
+            do {
+                try record(port)
+                try listening(port)
+            } catch {
                 failure = error
                 queue.async { self.stop() }
             }
@@ -219,6 +239,51 @@ public final class TerminalServer: @unchecked Sendable {
         done.wait()
         cleanup.wait()
         if let failure = failure ?? queue.sync(execute: { self.failure }) { throw failure }
+    }
+
+    /// Starts listening, and signals `started` once the server listens or can't.
+    private func start(_ started: DispatchSemaphore, moved: Bool = false) {
+        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready, .cancelled: started.signal()
+            // Only this server serves from its file, so something else took the port while no server listened.
+            case .failed(.posix(.EADDRINUSE)) where file != nil && !moved:
+                listener.stateUpdateHandler = nil
+                listener.cancel()
+                do {
+                    try listen(at: .any)
+                    start(started, moved: true)
+                } catch { fail(error) }
+            case .failed(let error): fail(error)
+            default: break
+            }
+        }
+        listener.start(queue: queue)
+
+        @Sendable func fail(_ error: any Error) {
+            failure = error
+            stop()
+            started.signal()
+        }
+    }
+
+    /// Listens at `port` once the listener starts.
+    private func listen(at port: NWEndpoint.Port) throws {
+        let parameters = listener.parameters
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+        listener = try NWListener(using: parameters)
+    }
+
+    /// Writes where the server listens to its file, with the executable it runs, which `update(file:)` waits for.
+    private func record(_ port: UInt16) throws {
+        guard var file, let lock else { return }
+        file.record.port = port
+        file.record.executable = Bundle.main.executablePath
+        file.record.inode = file.record.executable.flatMap(Self.inode)
+        try Self.write(file.record, to: lock)
+        self.file = file
     }
 
     private func stop() {
@@ -234,7 +299,7 @@ public final class TerminalServer: @unchecked Sendable {
     /// Runs the app's executable in this process's place, and hands it every shell through a file it inherits.
     private func handOff() {
         guard !stopped, let executable = Bundle.main.executablePath else { return }
-        var handoff = Handoff(port: listener.port?.rawValue ?? 0, shells: [])
+        var handoff = Handoff(port: listener.port?.rawValue ?? 0, lock: lock, shells: [])
         for (key, shell) in shells {
             var id: String?
             if case .id(let name) = key { id = name }
@@ -259,8 +324,10 @@ public final class TerminalServer: @unchecked Sendable {
         defer { posix_spawn_file_actions_destroy(&files) }
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Every other file closes, including this server's sockets, whose clients then resume from the next build.
-        for kept in [0, 1, 2, descriptor] + handoff.shells.map(\.master) {
+        // Every other file closes, including this server's sockets, whose clients then resume from the next build. The
+        // lock passes on with its descriptor, which can't close on exec, so it's held throughout.
+        if let lock { _ = fcntl(lock, F_SETFD, 0) }
+        for kept in [0, 1, 2, descriptor] + handoff.shells.map(\.master) + (lock.map { [$0] } ?? []) {
             posix_spawn_file_actions_addinherit_np(&files, kept)
         }
         // SIGHUP stays ignored, so another can't end the next build before it listens for one.
@@ -303,11 +370,7 @@ public final class TerminalServer: @unchecked Sendable {
 
     /// Serves the shells a server handed this build, at the port it served them on.
     private func adopt(_ handoff: Handoff) throws {
-        if let port = NWEndpoint.Port(rawValue: handoff.port), port != 0 {
-            let parameters = listener.parameters
-            parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
-            listener = try NWListener(using: parameters)
-        }
+        if let port = NWEndpoint.Port(rawValue: handoff.port), port != 0 { try listen(at: port) }
         for saved in handoff.shells {
             let size = Terminal.Size(columns: saved.columns, rows: saved.rows)
             let pty = PseudoTerminal(master: saved.master, supervisor: saved.supervisor, device: saved.device,

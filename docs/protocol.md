@@ -65,7 +65,7 @@ A Mac app runs its own shells with `TerminalServer`, as [keep shells in a Mac ap
 swift run thrush-server
 ```
 
-The default shell is `/bin/zsh`. It starts in a new working directory with a private home, temporary directory and a system `PATH`. Stop the server with Control-C to release its shells and remove its temporary workspace. To keep the workspace for inspection, supply a new or empty directory. Port zero asks the OS to choose a free port, `--limit` sets how many shells the server keeps, 16 by default, and `--secret` opens only sockets that carry it, as an app's server does. After a rebuild, send the server SIGHUP to run the new build in its place with its shells, workspace and port.
+The default shell is `/bin/zsh`. It starts in a new working directory with a private home, temporary directory and a system `PATH`. Stop the server with Control-C to release its shells and remove its temporary workspace. To keep the workspace for inspection, supply a new or empty directory. Port zero asks the OS to choose a free port, `--limit` sets how many shells the server keeps, 16 by default, and `--secret` opens only sockets that carry it. `--file` keeps the port and secret in a file instead, and holds it as an app's server does. After a rebuild, send the server SIGHUP to run the new build in its place with its shells, workspace and port.
 
 ```sh
 swift run thrush-server --port 0 --shell /bin/bash --data-dir ./shell-run --limit 4 --secret 0B4E5C2A

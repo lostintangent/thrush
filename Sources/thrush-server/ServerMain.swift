@@ -13,13 +13,14 @@ enum ServerMain {
     }
 
     private static func run() throws {
-        var port: UInt16 = 9138
+        var port: UInt16?
         var shell = "/bin/zsh"
         var dataDirectory: URL?
         var limit = 16
         var secret: String?
+        var file: URL?
         var arguments = CommandLine.arguments.dropFirst().makeIterator()
-        let usage = "Usage: swift run thrush-server [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS] [--secret SECRET]"
+        let usage = "Usage: swift run thrush-server [--port PORT] [--shell EXECUTABLE] [--data-dir EMPTY_DIRECTORY] [--limit SHELLS] [--secret SECRET] [--file FILE]"
         while let option = arguments.next() {
             if option == "--help" { print(usage); return }
             guard let value = arguments.next() else { throw ServerOptionError(usage) }
@@ -35,8 +36,12 @@ enum ServerMain {
             case "--secret":
                 guard !value.isEmpty else { throw ServerOptionError(usage) }
                 secret = value
+            case "--file": file = URL(filePath: value).standardizedFileURL
             default: throw ServerOptionError(usage)
             }
+        }
+        if file != nil, port != nil || secret != nil {
+            throw ServerOptionError("The file names the port and secret, so --file takes neither --port nor --secret")
         }
 
         let files = FileManager.default
@@ -65,8 +70,13 @@ enum ServerMain {
             "TERM": "xterm-256color", "COLORTERM": "truecolor",
         ]
         print("Shell directory: \(data.appending(path: "work").path)")
-        let server = try TerminalServer(port: port, secret: secret, limit: limit, shell: shell, login: false,
-                                    directory: data.appending(path: "work"), environment: environment)
+        let work = data.appending(path: "work")
+        let server = if let file {
+            try TerminalServer(file: file, limit: limit, shell: shell, login: false, directory: work, environment: environment)
+        } else {
+            try TerminalServer(port: port ?? 9138, secret: secret, limit: limit, shell: shell, login: false, directory: work,
+                               environment: environment)
+        }
         try server.run { port in FileHandle.standardOutput.write(Data("Listening on: http://127.0.0.1:\(port)/\n".utf8)) }
     }
 }

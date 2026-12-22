@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Thrush
+import ThrushServer
 
 /// Sample immediately after each frame's bytes have been applied to Terminal.
 private final class WireCapture: Sendable {
@@ -68,7 +69,7 @@ extension Integration {
     static func runPTY(at endpoint: URL, token: String, scenario: String, directory: URL) async throws {
         let scenarios = ["paced", "live", "suspended", "resize", "full", "no-id", "directory", "shell", "exit",
                          "folder", "program", "command", "command-wait", "marks", "prompt-marks", "prompt-resize",
-                         "prompt-burst", "prompt-end", "handoff"]
+                         "prompt-burst", "prompt-end", "handoff", "update"]
         guard UUID(uuidString: token) != nil, scenarios.contains(scenario)
         else { throw Failure("Run scripts/test-integration.sh pty") }
         if scenario == "resize" { return try await runResize(at: endpoint, token: token, directory: directory) }
@@ -81,6 +82,9 @@ extension Integration {
         if scenario == "shell" { return try await runShell(at: endpoint, directory: directory) }
         if scenario == "exit" { return try await runExit(at: endpoint) }
         if scenario == "handoff" { return try await runHandoff(at: endpoint, directory: directory) }
+        if scenario == "update" {
+            return try await runHandoff(at: endpoint, directory: directory, file: directory.appending(path: "Server.json"))
+        }
         if scenario == "folder" { return try await runFolder(at: endpoint, directory: directory) }
         if scenario == "program" { return try await runProgram(at: endpoint, directory: directory) }
         if scenario.hasPrefix("command") { return try await runCommand(at: endpoint, waits: scenario == "command-wait") }
@@ -549,8 +553,9 @@ extension Integration {
     }
 
     /// A server that gets SIGHUP runs its executable in its own place, and its client resumes the same shell with the
-    /// screen it had, then types into it.
-    private static func runHandoff(at endpoint: URL, directory: URL) async throws {
+    /// screen it had, then types into it. A server that serves from `file`, whose executable was replaced, gets it from
+    /// `update(file:)`, and the file names the server's process throughout.
+    private static func runHandoff(at endpoint: URL, directory: URL, file: URL? = nil) async throws {
         let client = await TerminalClient(url: endpoint, id: UUID().uuidString)
         guard await client.actor.attach() else { throw Failure("The client did not open its shell") }
         try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change")
@@ -569,7 +574,12 @@ extension Integration {
             }
         }
         let before = try await report("BEFORE")
-        guard before.count == 2, kill(before[1], SIGHUP) == 0 else { throw Failure("The server's process wasn't found") }
+        guard before.count == 2 else { throw Failure("The server's process wasn't found") }
+        if let file {
+            try await expectEqual(update(file), [before[1]], "The processes the file named while the server updated")
+        } else if kill(before[1], SIGHUP) != 0 {
+            throw Failure("The server's process wasn't found")
+        }
         try await waiting(for: "the client to resume its shell", seen: seen) {
             // The prompt can follow the mark.
             var change = try await client.actor.nextChange()
@@ -584,6 +594,21 @@ extension Integration {
         }
         try expectEqual(try await report("AFTER"), before, "The shell and the server after SIGHUP")
         await client.close()
+    }
+
+    /// Updates the server that serves from `file`, and returns every process `process(file:)` named, asked each
+    /// millisecond until the update returned.
+    private static func update(_ file: URL) async -> Set<pid_t?> {
+        await withCheckedContinuation { continuation in
+            let updating = DispatchGroup()
+            DispatchQueue.global().async(group: updating) { TerminalServer.update(file: file) }
+            DispatchQueue.global().async {
+                var processes: Set<pid_t?> = []
+                repeat { processes.insert(TerminalServer.process(file: file)) }
+                while updating.wait(timeout: .now() + .milliseconds(1)) == .timedOut
+                continuation.resume(returning: processes)
+            }
+        }
     }
 
     /// A client with no ID gets a shell that ends once its socket closes, long before an idle timeout would end it,

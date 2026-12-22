@@ -1,6 +1,7 @@
 import Foundation
 import Thrush
 import ThrushFixtures
+import ThrushServer
 
 /// A failure that names the file and line that found it.
 struct Failure: Error, CustomStringConvertible {
@@ -59,8 +60,20 @@ struct Integration {
             try await runPTY(at: endpoint, token: arguments[3], scenario: arguments[4], directory: directory)
             return
         }
+        // Asks what an app asks of its server's file.
+        if arguments.count == 4, arguments[1] == "--server-file" {
+            let file = URL(filePath: arguments[2])
+            switch arguments[3] {
+            case "url": print(TerminalServer.url(file: file).absoluteString)
+            case "process": print(TerminalServer.process(file: file).map(String.init) ?? "none")
+            case "update": TerminalServer.update(file: file)
+            default: throw Failure("Ask the file for its url, process or update")
+            }
+            return
+        }
         guard arguments.count == 2, let endpoint = URL(string: arguments[1]) else {
-            throw Failure("Usage: ThrushIntegration [--lifecycle] URL or ThrushIntegration --pty URL TOKEN SCENARIO DIRECTORY")
+            throw Failure("Usage: ThrushIntegration [--lifecycle] URL, ThrushIntegration --pty URL TOKEN SCENARIO DIRECTORY "
+                          + "or ThrushIntegration --server-file FILE url|process|update")
         }
 
         let fixture = try Recording.load(named: "first-bytes")
