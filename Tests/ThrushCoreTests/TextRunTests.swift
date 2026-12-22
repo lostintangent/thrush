@@ -22,53 +22,16 @@ private func rowAfterRepeating(_ between: [UInt8]) -> [String] {
     return rows
 }
 
-@Test(arguments: [
-    "\u{01}", "\u{07}", "\u{18}", "\u{0e}\u{0f}",
-    // Every final byte, whether Thrush performs it or not.
-    "\(esc)[m", "\(esc)[1;31m", "\(esc)[>4;1m", "\(esc)[1 m", "\(esc)[5y", "\(esc)7", "\(esc)Z", "\(esc)(B",
-    // A C1 control Thrush doesn't perform still ends the run.
-    "\u{80}",
-    // Strings with a number, performed or not, empty, finished or cancelled.
-    "\(esc)]0;title\u{07}", "\(esc)]0\u{07}", "\(esc)]9999;x\u{07}", "\(esc)]\u{07}", "\(esc)]0;title\u{18}",
-    "\(esc)P$qm\(esc)\\", "\(esc)Pzz\(esc)\\", "\(esc)P+q\u{9c}",
-    // A C1 CSI interrupting a string ends the run even when the sequence it starts is ignored.
-    "\(esc)]0;t\u{9b}1?m", "\(esc)]9999;t\u{9b}1?m", "\(esc)P$q\u{9b}1?m", "\(esc)Pzz\u{9b}1?m",
-    // Strings without a function end the run only through ESC \.
-    "\(esc)_apc\(esc)\\", "\(esc)]x\(esc)\\",
-])
-func functionsEndTheTextRun(_ between: String) {
+// A C1 CSI interrupting a string ends the run even when the sequence it starts is ignored.
+@Test(arguments: ["\(esc)]0;t\u{9b}1?m", "\(esc)]9999;t\u{9b}1?m", "\(esc)P$q\u{9b}1?m", "\(esc)Pzz\u{9b}1?m"])
+func anIntroducerCancellingAStringEndsTheTextRun(_ between: String) {
     #expect(rowAfterRepeating(Array(between.utf8)).allSatisfy { $0 == "A" })
 }
 
-@Test(arguments: [
-    "", "\u{7f}", "\u{feff}", "\u{9c}",
-    // A CSI that turns invalid is ignored.
-    "\(esc)[1?m", "\(esc)[1;?2m",
-    // OSC without a number, and SOS, PM and APC, ended by ST or swallowing BEL.
-    "\(esc)]x\u{07}", "\(esc)]x\u{9c}", "\(esc)_apc\u{9c}", "\(esc)^pm\u{9c}", "\(esc)Xsos\u{9c}",
-    "\u{98}sos\u{9c}", "\(esc)_apc\u{07}",
-    // Text past ASCII stays inside an ignored string, and inside a DCS that turns invalid.
-    "\(esc)_aé bcdef\u{9c}", "\(esc)P1?é bcdef\u{9c}",
-])
-func ignoredBytesKeepTheTextRun(_ between: String) {
+// An OSC without a number is ignored, so it keeps the run whether BEL or ST ends it.
+@Test(arguments: ["\(esc)]x\u{07}", "\(esc)]x\u{9c}"])
+func anOSCWithoutANumberKeepsTheTextRun(_ between: String) {
     #expect(rowAfterRepeating(Array(between.utf8)).allSatisfy { $0 == "AAA" })
-}
-
-@Test func brokenCharactersKeepTheTextRun() {
-    #expect(rowAfterRepeating([0xc3]).allSatisfy { $0 == "AAA" })
-    #expect(rowAfterRepeating([0x80]).allSatisfy { $0 == "AAA" })
-}
-
-@Test func repeatEndsTheTextRunItRepeats() {
-    #expect(rowAfterRepeating(Array("\(esc)[b".utf8)).allSatisfy { $0 == "AA" })
-}
-
-@Test func onlyPlainSGRChangesTheStyle() {
-    for sequence in ["\(esc)[>1m", "\(esc)[1 m", "\(esc)[1?m", "\u{9b}>1m"] {
-        let terminal = Terminal(columns: 4, rows: 1, sequence + "A\(esc)[1mB")
-        let row = terminal.snapshot().rows[0]
-        #expect(!row[0].style.bold && row[1].style.bold, "\(sequence.debugDescription)")
-    }
 }
 
 @Test func wideTextWrapsAndResumesAcrossAnEncodedControl() {

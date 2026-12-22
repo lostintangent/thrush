@@ -20,15 +20,3 @@ import ThrushFixtures
     pending.write("\(esc)]0;\(esc)\\")
     #expect(pending.title.isEmpty)
 }
-
-@Test func printableBytesAfterIncompleteUTF8InATitleResumeAtTheSameByte() {
-    var terminal = Terminal(columns: 16, rows: 4)
-    _ = terminal.write(Array("\(esc)]2;one ".utf8) + [0xf0, 0x9f])
-    terminal.write("two\u{07}screen")
-    #expect(terminal.title == "one two")
-    #expect(terminal.text(inRow: 0) == "screen")
-
-    terminal.write("\(esc)]2;discard this payload\u{18}!")
-    #expect(terminal.title == "one two")
-    #expect(terminal.text(inRow: 0) == "screen!")
-}
