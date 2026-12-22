@@ -16,11 +16,11 @@ The runner needs Node and Bun, and uses the first Node on the PATH. It installs 
 
 - **Thrush led libghostty-vt in 16 of 18 conditions**, by 1.02–1.98×. It trails on the scroll region, at 0.68× at 80 × 24 and 0.94× at 240 × 60. [Where Thrush loses time](#where-thrush-loses-time)
 - **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.60–18.76×.
-- **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.11–22.00× under Node and 2.18–15.94× under Bun. That's 68–88% of native ThrushCore's speed under Node and 69–97% under Bun. [WebAssembly](#webassembly)
+- **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.11–22.00× under Node and 2.18–15.94× under Bun. That's 68–88% of native ThrushCore's speed under Node and 69–98% under Bun. [WebAssembly](#webassembly)
 - **Size.** Gzipped, a page that shows a terminal loads 3.1% more for Thrush than for xterm.js with its style sheet and the fit, Unicode 11, WebGL, search and web links addons Thrush replaces, 171,709 bytes against 166,507. `thrush/core`'s module, which a server runs, is 90,859 bytes gzipped against 125,497 for ghostty-web's. [Size](#size)
 - **Lines.** ThrushCore is 7,161 lines of code, against 8,215 in xterm.js's core and 63,978 in libghostty-vt. Thrush's core, browser view and the browser's client, which holds the terminal a page shows, are 10,294 lines against 19,792 for xterm.js with its addons, and all of Thrush, from the core to the server, is 19,633, fewer than xterm.js takes in a browser. [Lines](#lines)
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. Under both runtimes, the WebAssembly core ended on native ThrushCore's replay, byte for byte, in all 18. [Screens](#screens)
-- **Allocations.** Thrush recorded 23 to 7,783 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
+- **Allocations.** Thrush recorded 23 to 7,813 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
 
 ## Identical work
 
@@ -28,7 +28,7 @@ Every core receives the same bytes at the same grid size with a 1,000-row histor
 
 - **libghostty-vt builds the full screen.** `ghostty_terminal_vt_write` drives cells, styles, cursor, modes, both screens and history.
 - **History depth doesn't change its work.** libghostty-vt drops history a whole page at a time, so with the same 1,000-row limit it kept 578 to 964 rows where the others kept 1,000. Every line still scrolls into history, and a dropped page is reused for new rows, so its whole scroll pass allocated 2 times. A separate check on the scroll workload at 80 × 24 raised its limit to 2,000 rows. It kept 1,864 rows, more than Thrush, and ran at 384 to 403 MiB/s against 388 to 407 with the 1,000-row limit. Only an unlimited history, which keeps all 64,616 lines in new pages, slowed it, to 198 to 205 MiB/s.
-- **libghostty-vt did less scrolling in two conditions.** Its shell and Vim runs at 240 × 60 retained the alternate screen’s scroll region. Thrush reached 1.80× and 1.87× of its throughput there. [Screens](#screens)
+- **libghostty-vt did less scrolling in two conditions.** Its shell and Vim runs at 240 × 60 retained the alternate screen’s scroll region. Thrush reached 1.80× and 1.83× of its throughput there. [Screens](#screens)
 
 ## Method
 
@@ -75,14 +75,14 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 
 ## Results
 
-The run used an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.4. The one-minute load average was 7 at the start and 4 at the end. Within each round the cores ran back to back. The ranges show how their relative rates varied.
+The run used an Apple M1 Max with 10 cores, macOS 27.2.1 and Apple Swift version 6.4.4. The one-minute load average was 7 at the start and 4 at the end. The vim rows come from a separate run of that workload alone on the same machine and runtimes, whose load average was 5 at the start and 7 at the end. Within each round the cores ran back to back. The ranges show how their relative rates varied.
 
 | Workload | Grid | Thrush MiB/s | libghostty-vt MiB/s | xterm MiB/s | Thrush ÷ libghostty-vt | Thrush ÷ xterm |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | shell | 80 × 24 | 314 | 307 | 67 (Bun) | 1.02× (0.99–1.04) | 4.72× (4.54–5.00) |
 | shell | 240 × 60 | 328 | 181 | 61 (Bun) | 1.80× (1.79–1.84) | 5.33× (5.18–6.26) |
-| vim | 80 × 24 | 492 | 352 | 72 (Bun) | 1.39× (1.32–1.40) | 6.84× (6.27–6.91) |
-| vim | 240 × 60 | 447 | 237 | 39 (Bun) | 1.87× (1.82–1.94) | 11.25× (10.77–11.49) |
+| vim | 80 × 24 | 481 | 346 | 69 (Bun) | 1.38× (1.30–1.42) | 6.99× (6.65–7.06) |
+| vim | 240 × 60 | 435 | 239 | 40 (Bun) | 1.83× (1.75–1.92) | 10.86× (10.82–11.77) |
 | codex | 80 × 24 | 318 | 269 | 101 (Bun) | 1.19× (1.14–1.21) | 3.20× (3.04–3.25) |
 | codex | 240 × 60 | 309 | 236 | 69 (Bun) | 1.32× (1.31–1.33) | 4.43× (4.21–4.68) |
 | ascii | 80 × 24 | 1304 | 1066 | 91 (Node) | 1.22× (1.21–1.31) | 14.34× (14.26–14.66) |
@@ -106,8 +106,8 @@ The same run timed ThrushCore built for WebAssembly in V8 under Node 24.11.1 and
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | shell | 80 × 24 | 223 | 262 | 3.71× (3.64–3.82) | 3.92× (3.84–4.07) | 1.41× (1.36–1.44) | 1.22× (1.16–1.23) |
 | shell | 240 × 60 | 219 | 252 | 4.01× (3.90–4.25) | 4.18× (3.97–4.93) | 1.47× (1.46–1.55) | 1.27× (1.25–1.34) |
-| vim | 80 × 24 | 372 | 465 | 5.92× (5.82–6.25) | 6.44× (5.98–6.57) | 1.33× (1.22–1.35) | 1.06× (1.05–1.07) |
-| vim | 240 × 60 | 356 | 433 | 11.34× (11.15–12.11) | 10.81× (10.49–11.13) | 1.26× (1.23–1.26) | 1.03× (1.02–1.04) |
+| vim | 80 × 24 | 344 | 454 | 5.53× (4.40–5.89) | 6.52× (6.40–6.77) | 1.36× (1.33–1.77) | 1.04× (1.00–1.10) |
+| vim | 240 × 60 | 340 | 429 | 11.12× (10.88–11.45) | 10.75× (10.60–11.53) | 1.27× (1.25–1.28) | 1.02× (1.00–1.02) |
 | codex | 80 × 24 | 248 | 300 | 3.64× (3.50–3.72) | 2.98× (2.93–3.07) | 1.28× (1.28–1.29) | 1.06× (1.04–1.07) |
 | codex | 240 × 60 | 246 | 286 | 5.46× (5.22–5.65) | 4.16× (3.87–4.29) | 1.24× (1.20–1.29) | 1.09× (1.05–1.09) |
 | ascii | 80 × 24 | 918 | 935 | 9.99× (9.87–10.68) | 11.34× (11.23–11.48) | 1.43× (1.37–1.45) | 1.39× (1.38–1.41) |
