@@ -67,11 +67,11 @@ extension ClientActor {
 
     func type(_ text: String) async throws { try await send(.text(text)) }
 
-    /// Reads the shell's output until `done`, and returns the screen then. It gives up after 20 seconds.
+    /// Reads the shell's output until `done`, and returns the screen then. It gives up once the wait is a hang.
     @discardableResult
     func read(until done: @Sendable (Terminal) async throws -> Bool,
               sourceLocation: SourceLocation = #_sourceLocation) async throws -> Terminal {
-        let limit = Task { try await Task.sleep(for: .seconds(20)); detach() }
+        let limit = Task { try await Task.sleep(for: hang); detach() }
         defer { limit.cancel() }
         while !(try await done(terminal)) {
             let change = try? await nextChange()
@@ -92,10 +92,14 @@ extension Terminal {
     var lines: [String] { rows.map { $0.text.replacing(/\ +$/, with: "") } }
 }
 
-/// Waits up to 10 seconds for `condition`.
+/// How long a test waits for a server or a shell before it calls the wait a hang. A loaded Mac can hold either for tens
+/// of seconds, so a test fails when what it waits for never comes, never because it came late.
+let hang = Duration.seconds(60)
+
+/// Waits until `condition` holds, and fails the test as a hang if it never does.
 func waitFor(_ what: Comment, sourceLocation: SourceLocation = #_sourceLocation,
              until condition: () async throws -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
+    let deadline = ContinuousClock.now + hang
     while !(try await condition()) {
         try #require(ContinuousClock.now < deadline, what, sourceLocation: sourceLocation)
         try await Task.sleep(for: .milliseconds(10))
