@@ -24,8 +24,7 @@ export function referenceDocument(terminal, fixture, event) {
     // The event carries no replies, as in a recording.
     const { replies: _, ...expected } = state(terminal, event.name, undefined, '');
     const cells = new Pool(), lines = new Pool();
-    const entry = { name: event.name, offsetMicroseconds: 0, checkpoint: pack(expected, { cells, lines }),
-        lifecycle: event.lifecycle };
+    const entry = { name: event.name, checkpoint: pack(expected, { cells, lines }), lifecycle: event.lifecycle };
     const copy = event.copy && wrappedCopy(terminal, event.copy.text);
     return { version: 1, name: fixture.name, columns: terminal.cols, rows: terminal.rows,
         cells: cells.values, lines: lines.values, events: [{ ...entry, copy }] };
