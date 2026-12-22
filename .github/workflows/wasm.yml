@@ -12,7 +12,8 @@ on:
       - Sources/ThrushCore/**
       - Sources/ThrushProtocol/**
       - Sources/Thrush/Renderer/**
-      - Tests/ThrushTests/RendererTests.swift
+      - Tests/ThrushTests/BrowserReferences.swift
+      - Tests/ThrushTests/OffscreenTerminal.swift
       - Wasm/**
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
@@ -23,7 +24,8 @@ on:
       - Sources/ThrushCore/**
       - Sources/ThrushProtocol/**
       - Sources/Thrush/Renderer/**
-      - Tests/ThrushTests/RendererTests.swift
+      - Tests/ThrushTests/BrowserReferences.swift
+      - Tests/ThrushTests/OffscreenTerminal.swift
       - Wasm/**
       - Tests/Fixtures/reference/**
       - scripts/test-wasm.sh
