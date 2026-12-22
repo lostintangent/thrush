@@ -13,11 +13,7 @@ import UIKit
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
-    #if os(macOS)
-    view.layout()
-    #else
-    view.layoutSubviews()
-    #endif
+    layOut(view)
     let grid = try #require(view.gridSize)
     let scale = try #require(view.metrics?.scale)
     var terminal = Terminal(size: grid)
@@ -37,21 +33,11 @@ import UIKit
     defer { withExtendedLifetime(window) {} }
     var sizes: [Terminal.Size] = []
     view.onGridSizeChange = { sizes.append($0) }
-    #if os(macOS)
-    view.layout()
-    view.layout()
-    #else
-    view.layoutSubviews()
-    view.layoutSubviews()
-    #endif
+    layOut(view)
+    layOut(view)
     view.frame.size.width -= 32
-    #if os(macOS)
-    view.layout()
-    view.layout()
-    #else
-    view.layoutSubviews()
-    view.layoutSubviews()
-    #endif
+    layOut(view)
+    layOut(view)
     #expect(sizes.count >= 1)
     #expect(zip(sizes, sizes.dropFirst()).allSatisfy { $0 != $1 })
 }
@@ -242,6 +228,15 @@ func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     view.setWaiting(nil)
     view.display(Terminal(size: try #require(view.gridSize)))
     try await waitForFrame(of: view, "the first screen")
+}
+
+/// Lays the view out now, whether or not it needs it.
+private func layOut(_ view: TerminalMetalView) {
+    #if os(macOS)
+    view.layout()
+    #else
+    view.layoutSubviews()
+    #endif
 }
 
 private func waitForFrame(of view: TerminalMetalView, _ change: String) async throws {
