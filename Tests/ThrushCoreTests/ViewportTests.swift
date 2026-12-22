@@ -331,7 +331,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     #expect(viewport.position == 130)
 }
 
-@Test func aScreenSwitchEndsTheScrollAndGoesToTheLatestFromTheNewScreensTop() {
+@Test func aScreenSwitchEndsTheScrollAndGoesToTheLatest() {
     var terminal = shell()
     var viewport = phone(terminal)
     viewport.beginScroll()
