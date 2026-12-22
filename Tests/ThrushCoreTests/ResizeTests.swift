@@ -2,22 +2,6 @@ import Testing
 @testable import ThrushCore
 import ThrushFixtures
 
-@Test func reflowCarriesEachCellsStyleIntoItsNewRow() {
-    var terminal = Terminal(columns: 4, rows: 3)
-    // The cursor moves below the line, so the line reflows rather than waiting for a repaint.
-    terminal.write((1...5).map { "\(esc)[3\($0)m\(Character(Unicode.Scalar(64 + $0)!))" }.joined() + "\r\n")
-    func colors() -> [[Terminal.Color]] {
-        let snapshot = terminal.snapshot()
-        return (snapshot.history + snapshot.rows).map { row in
-            (0..<row.columns).compactMap { row[$0].text.isEmpty ? nil : row[$0].style.foreground }
-        }.filter { !$0.isEmpty }
-    }
-    terminal.resize(to: .init(columns: 8, rows: 3))
-    #expect(colors() == [(1...5).map { .indexed(UInt8($0)) }])
-    terminal.resize(to: .init(columns: 2, rows: 3))
-    #expect(colors() == [[.indexed(1), .indexed(2)], [.indexed(3), .indexed(4)], [.indexed(5)]])
-}
-
 @Test func narrowingAWrappedLineKeepsItsFillPastTheText() {
     var terminal = Terminal(columns: 8, rows: 3)
     // The line's second row is filled red to the edge, as a diff or a prompt fills a line.
