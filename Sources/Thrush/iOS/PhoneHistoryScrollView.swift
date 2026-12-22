@@ -438,7 +438,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         // A link is the reader's unless the program tracks taps, and it leaves the keyboard and selection as they are.
         if !metalView.viewport.reportsPointer, let hit = metalView.link(at: point) { return activate(hit) }
         let plain = gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty
-        if plain, metalView.tapDisplacedGrid() { return }
+        if plain, metalView.reclaim() { return }
         guard metalView.cell(at: point) != nil else { return }
         selectionControls.dismissMenu()
         metalView.selection = nil
@@ -498,7 +498,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             case .select:
                 selectionControls.beginSelection()
                 // A click that may reclaim a displaced client leaves the keyboard down until it does.
-                let reclaims = metalView.onDisplacedTap != nil
+                let reclaims = metalView.inputAvailability == .displaced
                     && flags.intersection([.shift, .alternate, .command, .control]).isEmpty
                 if gesture.clicks == 1, !reclaims { _ = metalView.focusInput() }
             default:
@@ -515,11 +515,11 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             case .open(let number, let link): activate((number, link))
             // A click on a command's bar selected its output.
             case .select: selectionControls.beginSelection()
-            case .click where metalView.onDisplacedTap != nil:
+            case .click where metalView.inputAvailability == .displaced:
                 // A double click's second press cancels this one, and selects a word instead.
                 displacedClick = Task { [weak self] in
                     do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                    self?.metalView.tapDisplacedGrid()
+                    self?.metalView.reclaim()
                 }
             default: break
             }

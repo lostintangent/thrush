@@ -20,7 +20,7 @@ import UIKit
     var writes: [[UInt8]] = []
     view.onInput = { writes.append(shell.encode($0)) }
 
-    view.setInputAvailability(.holdingKeys, dismissKeyboard: false)
+    view.inputAvailability = .holdingKeys
     view.sendInput(.text(" status"))
     #expect(writes == [Array(" status".utf8)])
     #expect(view.cursorRect == cursor)
@@ -29,7 +29,7 @@ import UIKit
 
     _ = shell.write("\u{1b}[?25l".utf8)
     view.replaceDisplayedTerminal(shell.snapshot())
-    view.setInputAvailability(.live, dismissKeyboard: false)
+    view.inputAvailability = .live
     #expect(view.viewport.source?.modes.cursorVisible == false)
     #expect(view.viewport.reportsPointer)
 }

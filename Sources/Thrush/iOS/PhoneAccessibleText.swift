@@ -48,9 +48,9 @@ final class PhoneAccessibleText {
                         return true
                     },
                 ]
-                if metalView.onDisplacedTap != nil {
+                if metalView.inputAvailability == .displaced {
                     element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Reconnect") { [weak view] _ in
-                        view?.metalView.tapDisplacedGrid() ?? false
+                        view?.metalView.reclaim() ?? false
                     })
                 } else if metalView.acceptsTerminalInput {
                     element.accessibilityCustomActions?.append(UIAccessibilityCustomAction(name: "Type in terminal") { [weak view] _ in
@@ -104,7 +104,7 @@ final class PhoneAccessibleText {
     private final class EmptyTerminalElement: UIAccessibilityElement {
         override func accessibilityActivate() -> Bool {
             guard let metalView = (accessibilityContainer as? PhoneHistoryScrollView)?.metalView else { return false }
-            return metalView.tapDisplacedGrid() || metalView.focusInput()
+            return metalView.reclaim() || metalView.focusInput()
         }
     }
 }

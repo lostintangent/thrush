@@ -6,8 +6,16 @@ import UIKit
 import ThrushCore
 
 extension TerminalMetalView {
+    /// What the view does with input, which follows its shell.
     enum InputAvailability {
-        case live, holdingKeys, blocked
+        /// The program hears keys and the pointer.
+        case live
+        /// Keys wait for the shell.
+        case holdingKeys
+        /// Another client has the shell, and a key, click or tap takes it back.
+        case displaced
+        /// The view takes no input.
+        case blocked
     }
 
     var acceptsTerminalInput: Bool { inputAvailability != .blocked }
@@ -33,21 +41,12 @@ extension TerminalMetalView {
         onInput?(input)
     }
 
-    func setInputAvailability(_ availability: InputAvailability, dismissKeyboard: Bool) {
-        if inputAvailability != availability {
-            let acceptedKeys = acceptsTerminalInput
-            inputAvailability = availability
-            updateViewport { $0.programListens = availability == .live }
-            refreshInteraction()
-            if acceptedKeys != acceptsTerminalInput { invalidateFrame() }
-        }
-        if dismissKeyboard {
-            cancelPendingInput()
-            #if os(iOS)
-            // The keyboard goes, and the terminal keeps a hardware keyboard's find keys.
-            if phoneInput.isFirstResponder { _ = becomeFirstResponder() }
-            #endif
-        }
+    func dismissKeyboard() {
+        cancelPendingInput()
+        #if os(iOS)
+        // The keyboard goes, and the terminal keeps a hardware keyboard's find keys.
+        if phoneInput.isFirstResponder { _ = becomeFirstResponder() }
+        #endif
     }
 
     /// Discard local composition and latched modifiers when the client detaches from the PTY.
@@ -82,11 +81,10 @@ extension TerminalMetalView {
         for step in viewport.wheel(rows, modifiers: modifiers, at: pixel(point)) { onInput?(.pointer(step)) }
     }
 
-    /// A deliberate primary tap may reclaim a displaced client. It sends no terminal input.
-    @discardableResult func tapDisplacedGrid() -> Bool {
-        guard let action = onDisplacedTap else { return false }
-        onDisplacedTap = nil
-        action()
+    /// A deliberate click or tap takes a displaced shell back. It sends the program nothing.
+    @discardableResult func reclaim() -> Bool {
+        guard inputAvailability == .displaced else { return false }
+        onReclaim?()
         return true
     }
 

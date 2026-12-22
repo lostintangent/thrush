@@ -177,8 +177,11 @@ import ThrushCore
 
     @MainActor fileprivate final class Coordinator: ObservableObject {
         /// The client's states as a person sees them. Every way the client waits for a shell is connecting.
-        private enum Phase: Equatable {
-            case idle, connecting, connected, displaced, closed
+        private enum Phase {
+            case idle, connecting, connected, displaced
+            /// The shell ended, and its last frame is on its way to the screen.
+            case closing
+            case closed
         }
         private weak var canvas: CanvasView?
         private var metalView: TerminalMetalView? { canvas?.metalView }
@@ -212,6 +215,7 @@ import ThrushCore
             didSet {
                 guard phase != oldValue else { return }
                 if phase != .connecting { announcedReconnect = false }
+                updateInput()
                 updateSpinner()
             }
         }
@@ -220,8 +224,6 @@ import ThrushCore
             didSet { if hasScreen != oldValue, phase == .connecting { updateSpinner() } }
         }
         private var size: Terminal.Size?
-        private var deliveredClose = false
-        private var finishingCloseStamp: UInt64?
 
         fileprivate func bind(_ canvas: CanvasView) {
             self.canvas = canvas
@@ -251,6 +253,7 @@ import ThrushCore
             }
             canvas.metalView.beforeOutputDraw = { [weak self] in self?.presentOutput() }
             canvas.metalView.onInput = { [weak self] in self?.input($0) }
+            canvas.metalView.onReclaim = { [weak self] in self?.reclaim() }
             canvas.metalView.onInputFocusChange = { [weak self] in self?.updateFocus() }
         }
 
@@ -263,8 +266,6 @@ import ThrushCore
                 stop()
                 phase = .idle
                 hasScreen = false
-                deliveredClose = false
-                metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
                 metalView?.reset()
                 if let prepare = probe.prepare { enqueue { await prepare(next.client) } }
             }
@@ -305,6 +306,10 @@ import ThrushCore
                     metalView?.replaceDisplayedTerminal(screen)
                     hasScreen = true
                 }
+                // A view that attaches again holds keys until its client answers, as it does while it reconnects,
+                // so keys typed as the app returns arrive. A key in a displaced view takes the shell back, and a
+                // closed shell takes no keys.
+                if hasScreen, phase == .idle || phase == .connected { phase = .connecting }
             }
             let wasShown = shown
             shown = isPresented && view.isActive && (probe.isVisible ?? canvas.isShellPresented)
@@ -314,12 +319,6 @@ import ThrushCore
             #endif
             let visible = shown && (probe.isVisible ?? canvas.isDrawingVisible)
             if drawingVisible != visible { setDrawingVisible(visible) }
-            if starting, hasScreen {
-                // A view that attaches again holds keys until its client answers, as it does while it reconnects,
-                // so keys typed as the app returns arrive. A key in a displaced view takes the shell back, and a
-                // closed shell takes no keys.
-                if phase == .displaced { becomeDisplaced() } else if phase != .closed { becomeConnecting() }
-            }
             if shown != wasShown {
                 if !shown {
                     metalView?.cancelPendingInput()
@@ -387,8 +386,7 @@ import ThrushCore
             updateFocus()
             drawingVisible = false
             updateSpinner()
-            metalView?.onDisplacedTap = nil
-            metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
+            updateInput()
             metalView?.cancelPendingInput()
             metalView?.finishFinalFrame()
             metalView?.setDrawingVisible(false)
@@ -448,25 +446,15 @@ import ThrushCore
         }
 
         private func send(_ input: Terminal.Input) {
-            guard shown else { return }
-            if phase == .displaced {
-                switch input {
-                case .text, .paste, .key: reclaim()
-                default: return
-                }
-            }
-            guard phase != .closed else { return }
-            // A pointer position belongs to the screen that was under the pointer.
-            if case .pointer = input, phase != .connected { return }
+            guard metalView?.acceptsTerminalInput == true else { return }
+            if phase == .displaced { reclaim() }
             // A queued keystroke belongs to the shell that was on screen when it was typed.
             let revision = shellRevision
             perform { client, _ in try await client.actor.send(input, forShell: revision) }
         }
 
         private func reclaim() {
-            guard attached, phase == .displaced else { return }
             phase = .connecting
-            metalView?.onDisplacedTap = nil
             perform { [weak self] client, stamp in
                 // Let the read that reported displacement finish before starting another.
                 await self?.reader?.value
@@ -475,7 +463,7 @@ import ThrushCore
         }
 
         private func start(_ client: TerminalClient, reclaim: Bool, stamp: UInt64) async {
-            guard lifetime == stamp, attached, reader == nil, let metalView else { return }
+            guard lifetime == stamp, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
             guard let showing = await client.actor.show(lifetime: clientLifetime, reclaim: reclaim,
                                                         palette: theme.palette, cursor: theme.cursor,
@@ -488,7 +476,7 @@ import ThrushCore
                 return
             case .displaced:
                 restore(showing.screen)
-                becomeDisplaced()
+                phase = .displaced
                 return
             case .connected:
                 // The shell stayed connected while this view wasn't reading, as an app's PTY does while hidden.
@@ -496,10 +484,10 @@ import ThrushCore
                     metalView.replaceDisplayedTerminal(screen)
                     hasScreen = true
                 }
-                becomeConnected()
+                phase = .connected
             case .idle, .connecting, .resuming, .waiting, .closing:
                 restore(showing.screen)
-                becomeConnecting()
+                phase = .connecting
             }
 
             let mailbox = OutputMailbox(screen: showing.screen)
@@ -552,14 +540,14 @@ import ThrushCore
                 metalView?.reset()
                 metalView?.display(screen)
                 hasScreen = true
-                becomeConnected()
+                phase = .connected
                 probe.observe?(.ready(resumed: false))
             case .replaced:
                 shellRevision = update.shellRevision
                 metalView?.cancelPendingInput()
                 metalView?.replaceDisplayedTerminal(screen, keepingPreviousShell: true)
                 hasScreen = true
-                becomeConnected()
+                phase = .connected
                 probe.observe?(.ready(resumed: false))
                 if shown { metalView?.announce("New shell") }
             case .ready(resumed: true):
@@ -569,12 +557,12 @@ import ThrushCore
             case .replay:
                 metalView?.replaceDisplayedTerminal(screen)
                 hasScreen = true
-                if phase != .connected { becomeConnected() }
+                phase = .connected
                 if update.carriesBytes { probe.observe?(.output) }
             case .reconnecting:
-                becomeConnecting()
+                phase = .connecting
             case .displaced:
-                becomeDisplaced()
+                phase = .displaced
                 return false
             case .closed:
                 await finishClose(screen, stamp: stamp)
@@ -584,20 +572,16 @@ import ThrushCore
         }
 
         private func finishClose(_ final: Terminal, stamp: UInt64) async {
-            guard lifetime == stamp, attached, !deliveredClose, finishingCloseStamp != stamp else { return }
-            finishingCloseStamp = stamp
-            let announceClose = phase != .idle && phase != .closed
-            phase = .closed
-            metalView?.onDisplacedTap = nil
-            defer { if finishingCloseStamp == stamp { finishingCloseStamp = nil } }
+            guard lifetime == stamp, phase != .closed else { return }
+            let announces = phase != .idle && phase != .closing
+            phase = .closing
             // Present the final bytes, including synchronized output, before the keyboard goes down.
-            metalView?.setInputAvailability(.blocked, dismissKeyboard: false)
             await metalView?.presentFinal(final)
-            guard lifetime == stamp, attached, !deliveredClose else { return }
-            deliveredClose = true
+            guard lifetime == stamp else { return }
+            phase = .closed
             hasScreen = true
-            metalView?.setInputAvailability(.blocked, dismissKeyboard: true)
-            if announceClose, shown { metalView?.announce("Shell closed") }
+            metalView?.dismissKeyboard()
+            if announces, shown { metalView?.announce("Shell closed") }
         }
 
         /// A view without a screen shows the one the client kept, so a parked shell reattaches under its last output.
@@ -608,33 +592,17 @@ import ThrushCore
             hasScreen = true
         }
 
-        private func becomeConnected() {
-            phase = .connected
-            metalView?.onDisplacedTap = nil
-            updateInput()
-        }
-
-        private func becomeConnecting() {
-            phase = .connecting
-            updateInput()
-        }
-
-        private func becomeDisplaced() {
-            phase = .displaced
-            metalView?.onDisplacedTap = { [weak self] in self?.reclaim() }
-            updateInput()
-        }
-
         /// A shown view takes keys while its shell is live. Until its client answers and while it waits for a shell,
         /// a new one included, it holds them, so keys typed into a new terminal reach its shell. A key in a displaced
         /// view takes the shell back.
         private func updateInput() {
             let availability: TerminalMetalView.InputAvailability = switch phase {
             case .connected: .live
-            case .idle, .connecting, .displaced: .holdingKeys
-            case .closed: .blocked
+            case .idle, .connecting: .holdingKeys
+            case .displaced: .displaced
+            case .closing, .closed: .blocked
             }
-            metalView?.setInputAvailability(shown ? availability : .blocked, dismissKeyboard: false)
+            metalView?.inputAvailability = shown ? availability : .blocked
         }
 
         private func updateSpinner() {

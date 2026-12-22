@@ -675,7 +675,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         showCursor()
         // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's, and leaves focus where it is.
         if case .none = outcome, metalView.viewport.engagedLink?.pressed == true { return }
-        if metalView.onDisplacedTap != nil { displacedClick = event.timestamp }
+        if metalView.inputAvailability == .displaced { displacedClick = event.timestamp }
         window?.makeFirstResponder(self)
         if case .select = outcome {
             readingCaret = nil
@@ -705,7 +705,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
                bounds.contains(point) {
                 singleClick = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
-                    self?.metalView.tapDisplacedGrid()
+                    self?.metalView.reclaim()
                 }
             }
         case .select:
@@ -718,7 +718,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         displacedClick = nil
     }
 
-    func cancelDisplacedClick() {
+    private func cancelDisplacedClick() {
         displacedClick = nil
         singleClick?.cancel()
         singleClick = nil
@@ -1225,8 +1225,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         var actions: [NSAccessibilityCustomAction] = []
-        if metalView.onDisplacedTap != nil {
-            actions.append(NSAccessibilityCustomAction(name: "Reconnect") { [weak metalView] in metalView?.tapDisplacedGrid() ?? false })
+        if metalView.inputAvailability == .displaced {
+            actions.append(NSAccessibilityCustomAction(name: "Reconnect") { [weak metalView] in metalView?.reclaim() ?? false })
         }
         if !metalView.viewport.isAtLatest {
             actions.append(NSAccessibilityCustomAction(name: "Return to latest output") { [weak self] in

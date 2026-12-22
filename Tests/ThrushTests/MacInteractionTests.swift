@@ -117,7 +117,8 @@ private struct MacInputFixture {
     let unspecified = NSRange(location: NSNotFound, length: 0)
     let insertion = NSRange(location: 1, length: 0)
     host.input.setMarkedText("日", selectedRange: insertion, replacementRange: unspecified)
-    host.view.setInputAvailability(.blocked, dismissKeyboard: true)
+    host.view.inputAvailability = .blocked
+    host.view.dismissKeyboard()
     host.input.setMarkedText("翼", selectedRange: insertion, replacementRange: unspecified)
     host.input.insertText("鳥", replacementRange: unspecified)
     host.input.unmarkText()
@@ -230,7 +231,8 @@ private struct MacInputFixture {
     #expect(host.input.drop(from: board))
     #expect(writes.last == "\u{1b}[200~make\r\u{1b}[201~")
 
-    host.view.setInputAvailability(.blocked, dismissKeyboard: true)
+    host.view.inputAvailability = .blocked
+    host.view.dismissKeyboard()
     #expect(!host.input.drop(from: board))
     #expect(writes.count == 2)
 }
@@ -288,7 +290,8 @@ private struct MacInputFixture {
     _ = terminal.write("shared".utf8)
     host.view.display(terminal)
     var reclaimed = false
-    host.view.onDisplacedTap = { reclaimed = true }
+    host.view.inputAvailability = .displaced
+    host.view.onReclaim = { reclaimed = true }
     try host.mouse(.leftMouseDown, row: 0, column: 2)
     try host.mouse(.leftMouseDragged, row: 0, column: 2)
     try host.mouse(.leftMouseUp, row: 0, column: 2)

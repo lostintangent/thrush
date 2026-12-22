@@ -36,16 +36,8 @@ package final class TerminalMetalView: PlatformView {
     var onInputFocusChange: (() -> Void)?
     /// Reports a change to the background the view draws, from the theme or the program.
     var onBackgroundChange: (() -> Void)?
-    var onDisplacedTap: (() -> Void)? {
-        didSet {
-            #if os(macOS)
-            macInput.cancelDisplacedClick()
-            #else
-            historyScrollView.displacedClick?.cancel()
-            #endif
-            if (oldValue == nil) != (onDisplacedTap == nil) { refreshInteraction() }
-        }
-    }
+    /// Reports a click or tap that takes a displaced shell back.
+    var onReclaim: (() -> Void)?
     /// A nil override follows the native appearance.
     var theme: TerminalTheme? { didSet { resolveTheme() } }
     /// The terminal font's family. A nil value, or a family that isn't installed, uses the system's monospaced font.
@@ -195,7 +187,14 @@ package final class TerminalMetalView: PlatformView {
     lazy var historyScrollView = PhoneHistoryScrollView(metalView: self)
     lazy var findNavigator = PhoneFindNavigator(metalView: self)
     #endif
-    var inputAvailability: InputAvailability = .live
+    var inputAvailability: InputAvailability = .live {
+        didSet {
+            guard inputAvailability != oldValue else { return }
+            updateViewport { $0.programListens = inputAvailability == .live }
+            refreshInteraction()
+            if (inputAvailability == .blocked) != (oldValue == .blocked) { invalidateFrame() }
+        }
+    }
     var cursorSpinner: CursorSpinner?
 
     // MARK: - Geometry and theme

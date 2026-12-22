@@ -225,7 +225,7 @@ import UIKit
     view.showsKeyRow = true
     #expect(view.phoneInput.inputAccessoryView === row)
     modifier.sendActions(for: .touchUpInside)
-    view.setInputAvailability(.blocked, dismissKeyboard: false)
+    view.inputAvailability = .blocked
     #expect(row.armed.isEmpty)
 }
 
@@ -243,7 +243,8 @@ import UIKit
     view.onInput = { sent.append(term.encode($0)) }
     let input = view.phoneInput
     input.setMarkedText("つばさ", selectedRange: .init(location: 3, length: 0))
-    view.setInputAvailability(.blocked, dismissKeyboard: true)
+    view.inputAvailability = .blocked
+    view.dismissKeyboard()
     #expect(!input.canBecomeFirstResponder)
     #expect(input.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
     input.insertText("ignored")
@@ -254,7 +255,7 @@ import UIKit
     #expect(input.markedTextRange == nil && input.text.isEmpty)
     #expect(view.selection == selected && view.selectedText == "Final output.")
     #expect(sent.isEmpty)
-    view.setInputAvailability(.live, dismissKeyboard: false)
+    view.inputAvailability = .live
     input.insertText("w")
     #expect(sent == [[119]])
 }
@@ -270,9 +271,10 @@ import UIKit
     // Full Keyboard Access, a braille keyboard and UI tests type into the element accessibility reports as focused.
     #expect(input.isAccessibilityElement && !input.accessibilityElementsHidden)
     #expect(input.accessibilityActivate() && input.isFirstResponder)
-    view.setInputAvailability(.blocked, dismissKeyboard: true)
+    view.inputAvailability = .blocked
+    view.dismissKeyboard()
     #expect(input.accessibilityElementsHidden && !input.accessibilityActivate())
-    view.setInputAvailability(.live, dismissKeyboard: false)
+    view.inputAvailability = .live
     #expect(!input.accessibilityElementsHidden)
 }
 
