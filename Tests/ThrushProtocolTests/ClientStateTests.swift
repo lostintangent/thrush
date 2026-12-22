@@ -35,6 +35,8 @@ private struct Client {
 struct ClientStateTests {
     @Test func holdsTypeAheadForTheFirstShell() {
         var client = Client()
+        // A view takes keys as it shows, before it asks for a shell.
+        #expect(client(.input(count: 1, typed: true)) == [.hold])
         #expect(client(.show(reclaim: false)) == [.connect(attachment: 1, size(80, 24)), .status(.connecting)])
         #expect(client(.input(count: 1, typed: true)) == [.hold])
         #expect(client(.input(count: 3, typed: false)) == [.drop])
@@ -222,6 +224,13 @@ struct ClientStateTests {
         #expect(client(.hide) == [.disconnect, .discard, .status(.idle)])
         _ = client(.show(reclaim: false))
         #expect(client(.ready(attachment: 3, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
+
+        // A view that hides before it asks for a shell lets go of the keys it took, so a later view's shell never gets them.
+        var unopened = Client()
+        _ = unopened(.input(count: 1, typed: true))
+        #expect(unopened(.hide) == [.discard])
+        _ = unopened(.show(reclaim: false))
+        #expect(unopened(.ready(attachment: 2, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
     }
 
     @Test func closeEndsTheShellFromEveryStatus() {

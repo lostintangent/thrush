@@ -216,7 +216,8 @@ package struct ClientState: Sendable {
             if a == attachment { park(.idle, perform) }
         case .input(let count, let typed):
             if status == .connected && !(typed && command) { return perform(.send) }
-            guard typed, status != .idle, status != .closing, status != .closed,
+            // A view takes keys as it shows, which can be before it asks for a shell, so they wait while idle too.
+            guard typed, status != .closing, status != .closed,
                   held.count < 256, count <= 65_536 - held.bytes else { return perform(.drop) }
             held = (held.count + 1, held.bytes + count)
             perform(.hold)
