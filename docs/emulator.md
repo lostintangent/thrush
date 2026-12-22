@@ -272,7 +272,7 @@ Each technique sits behind one name in one place, and none is spelled in `write`
 | Technique | Lives behind | Removing it costs |
 | --- | --- | --- |
 | A control sequence with no more than a private marker and parameters before its final byte, as nearly all have, is read in one inlined pass. `Parser.header(in:from:)` reads any other header | `Parser.readControlSequence` | codex +29%, vim +19%, cursor +17%, sgr +17%, shell +8% |
-| A whole header is lent from the chunk, not copied | `Parameters.lend`, read by `perform`'s `parameter` and `write`'s SGR case | sgr +4.3% |
+| A whole header's parameters are lent from the chunk, not copied | `Parameters.lend`, read by `perform`'s `parameter` and `write`'s SGR case | sgr +4.3% |
 | A whole sequence's parameter bytes are found as one run, by a scan kept out of line | `Parser.endOfParameters`, used by `readControlSequence` and `header(in:from:)` | sgr +3.8%, cursor +2.1%, codex +2.1% if inlined |
 | A string's text is read as runs | `Parser.readSequence` | codex +22.8% |
 | Base64 decodes inline in each caller | `Base64.decode`, for OSC 52 and images | a 10 MB copy +3.1% out of line |

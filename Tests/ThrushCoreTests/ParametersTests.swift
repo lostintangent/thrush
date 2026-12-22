@@ -1,11 +1,11 @@
 import Testing
 @testable import ThrushCore
 
-// A header is read where it arrived when it came whole, and stored when it came in pieces. These tests
-// read each header the way its definition does, field by field, and expect every split and every lend
-// to read the same.
+// Parameters are read where they arrived when their header came whole, and stored when it came in pieces.
+// These tests read each run of parameters the way its definition does, field by field, and expect every
+// split and every lend to read the same.
 
-/// The reading of a header under the 32-parameter and 32-subparameter limits, with saturated values.
+/// The reading of parameters under the 32-parameter and 32-subparameter limits, with saturated values.
 private struct Reading: Equatable {
     var parameters: [Int] = []
     var subparameters: [[Int?]] = []
@@ -13,8 +13,8 @@ private struct Reading: Equatable {
     var ignoresDigits = false
     var ignoresRest = false
 
-    init(_ header: [UInt8]) {
-        let fields = header.split(separator: Parameters.semicolon, omittingEmptySubsequences: false)
+    init(_ bytes: [UInt8]) {
+        let fields = bytes.split(separator: Parameters.semicolon, omittingEmptySubsequences: false)
         ignoresRest = fields.count > Parameters.limit
         var remainingSubparameters = Parameters.limit
         for field in fields.prefix(Parameters.limit) {
@@ -29,7 +29,7 @@ private struct Reading: Equatable {
     }
 
     /// The same reading written without anything the limits ignore, short enough to store whole.
-    var header: String {
+    var text: String {
         zip(parameters, subparameters).map { value, subparameters in
             String(value) + subparameters.map { ":" + ($0.map { String($0) } ?? "") }.joined()
         }.joined(separator: ";")
@@ -48,14 +48,14 @@ private struct SplitMix: RandomNumberGenerator {
 }
 
 /// Mostly zeros and nines, so leading zeros and saturation come up often, with colons and semicolons.
-private func randomHeader(length: Int, using random: inout SplitMix) -> [UInt8] {
+private func randomParameters(length: Int, using random: inout SplitMix) -> [UInt8] {
     let alphabet = Array("0000123999;;;:::".utf8)
     return (0..<length).map { _ in alphabet.randomElement(using: &random)! }
 }
 
-/// Reads `ESC [ header m` in two reads split at `split`, and returns the header the SGR reads.
-private func readHeader(_ header: [UInt8], split: Int) -> [UInt8] {
-    let sequence = Array("\u{1B}[".utf8) + header + Array("m".utf8)
+/// Reads `ESC [ parameters m` in two reads split at `split`, and returns the parameters the SGR reads.
+private func readSplit(_ parameters: [UInt8], at split: Int) -> [UInt8] {
+    let sequence = Array("\u{1B}[".utf8) + parameters + Array("m".utf8)
     var parser = Parser()
     var read: [UInt8] = []
     for chunk in [Array(sequence[..<split]), Array(sequence[split...])] {
@@ -68,24 +68,24 @@ private func readHeader(_ header: [UInt8], split: Int) -> [UInt8] {
     return read
 }
 
-/// Stores a header, as the parser stores one that arrives in pieces.
-private func stored(_ header: [UInt8]) -> Parameters {
+/// Stores parameters, as the parser stores those of a header that arrives in pieces.
+private func stored(_ bytes: [UInt8]) -> Parameters {
     var parameters = Parameters()
-    parameters.store(header[...])
+    parameters.store(bytes[...])
     return parameters
 }
 
-/// Lends a header from the chunk it arrived in, as the parser lends one that arrives whole.
-private func lent(_ header: [UInt8]) -> Parameters {
+/// Lends parameters from the chunk they arrived in, as the parser lends those of a header that arrives whole.
+private func lent(_ bytes: [UInt8]) -> Parameters {
     var parameters = Parameters()
-    parameters.lend(header.indices)
+    parameters.lend(bytes.indices)
     return parameters
 }
 
-/// Expects parameters to read as the reference reads the header that arrived.
-private func expectReading(_ parameters: Parameters, in chunk: [UInt8] = [], of header: [UInt8],
+/// Expects parameters to read as the reference reads the bytes that arrived.
+private func expectReading(_ parameters: Parameters, in chunk: [UInt8] = [], of arrived: [UInt8],
                            sourceLocation: SourceLocation = #_sourceLocation) {
-    let reference = Reading(header)
+    let reference = Reading(arrived)
     let bytes = parameters.withBytes(in: chunk.span) { bytes in bytes.indices.map { bytes[$0] } }
     #expect(Reading(bytes) == reference, "read \(bytes.count) bytes", sourceLocation: sourceLocation)
     #expect(parameters.count(in: chunk.span) == reference.parameters.count, sourceLocation: sourceLocation)
@@ -96,17 +96,17 @@ private func expectReading(_ parameters: Parameters, in chunk: [UInt8] = [], of 
     #expect(values == expected, sourceLocation: sourceLocation)
     var style = Terminal.Style(), expectedStyle = Terminal.Style()
     parameters.withBytes(in: chunk.span) { style.applySGR($0) }
-    expectedStyle.applySGR(Array(reference.header.utf8).span)
+    expectedStyle.applySGR(Array(reference.text.utf8).span)
     #expect(style == expectedStyle, sourceLocation: sourceLocation)
 }
 
-@Test func headersReadTheSameAtEverySplit() {
+@Test func parametersReadTheSameAtEverySplit() {
     var random = SplitMix(state: 1)
-    var headers = (0..<400).map { _ in randomHeader(length: Int.random(in: 0...48, using: &random), using: &random) }
-    headers += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "65535;65536;2147483648;99999999999"].map { Array($0.utf8) }
-    for header in headers {
-        for split in 0...header.count + 3 { #expect(readHeader(header, split: split) == header) }
-        expectReading(lent(header), in: header, of: header)
-        expectReading(stored(header), of: header)
+    var runs = (0..<400).map { _ in randomParameters(length: Int.random(in: 0...48, using: &random), using: &random) }
+    runs += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "65535;65536;2147483648;99999999999"].map { Array($0.utf8) }
+    for bytes in runs {
+        for split in 0...bytes.count + 3 { #expect(readSplit(bytes, at: split) == bytes) }
+        expectReading(lent(bytes), in: bytes, of: bytes)
+        expectReading(stored(bytes), of: bytes)
     }
 }

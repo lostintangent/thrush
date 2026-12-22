@@ -254,7 +254,7 @@ public struct Terminal: Sendable {
             case .text(let text): print(text, from: bytes)
             case .function(.csi(.graphicRendition)):
                 // SGR never touches the screen. It only changes the pen the next text prints with,
-                // and reads a whole header straight from the chunk.
+                // and reads a whole header's parameters straight from the chunk.
                 parser.parameters.withBytes(in: bytes) { pen.applySGR($0) }
                 followsText = false
             case .function(let function): perform(function, in: bytes, reply: &reply)

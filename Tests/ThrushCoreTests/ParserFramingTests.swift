@@ -27,8 +27,8 @@ private func reads(bytes chunks: [[UInt8]]) -> [Read] {
                 let scalars = (0..<count).map { Unicode.Scalar(Terminal.StoredCell(glyph: parser.glyphs[$0]).scalar)! }
                 result.append(.text(String(String.UnicodeScalarView(scalars))))
             case .function(.csi(let function)):
-                let parameters = parser.parameters.withBytes(in: span) { header in
-                    String(decoding: header.indices.map { header[$0] }, as: UTF8.self)
+                let parameters = parser.parameters.withBytes(in: span) { bytes in
+                    String(decoding: bytes.indices.map { bytes[$0] }, as: UTF8.self)
                 }
                 result.append(.csi(function, parameters))
             case .function(.osc(let function)): result.append(.osc(function, parser.payload.text))
