@@ -84,7 +84,7 @@ const font = [13, 18 / 14, 7.8271484375, 12.3720703125, 6.8310546875, 9.42480468
 const layout = (terminal, width, height) =>
     record(thrush.thrush_layout(terminal, width, height, 0, 2, ...padding, ...font), true);
 const setTheme = (terminal, dark) => {
-    const count = thrush.thrush_default_theme(dark ? 1 : 0);
+    const count = thrush.thrush_default_theme(dark);
     input(thrush, output(thrush, count * 4));
     record(thrush.thrush_theme(terminal) >> 1);
 };
@@ -100,7 +100,7 @@ let clock = 0;
 const draw = (terminal, focused = true) => {
     frames += 1;
     clock += 0.1;
-    return record(thrush.thrush_frame(terminal, 1, 1, focused ? 1 : 0, clock, 1, 0, 0, -1), true);
+    return record(thrush.thrush_frame(terminal, true, true, focused, clock, true, 0, false, -1), true);
 };
 /**
  * Keys that type no character, as `thrush_key` counts them, and the characters of chords, each with its
@@ -194,13 +194,13 @@ for (const capture of captures) {
     for (const [scalar, shifted, modifiers] of characterKeys) {
         record(thrush.thrush_character_key(terminal, scalar, shifted, modifiers));
     }
-    for (const [text, paste] of texts) record(thrush.thrush_text(terminal, store(text), paste ? 1 : 0));
-    record(thrush.thrush_focus(terminal, 0));
+    for (const [text, paste] of texts) record(thrush.thrush_text(terminal, store(text), paste));
+    record(thrush.thrush_focus(terminal, false));
     setTheme(terminal, false);
     draw(terminal, false);
-    record(thrush.thrush_focus(terminal, 1));
+    record(thrush.thrush_focus(terminal, true));
     at = `${capture.path} after a reset`;
-    thrush.thrush_reset(terminal, 0, 0, 0, -1);
+    thrush.thrush_reset(terminal, 0, 0, false, -1);
     draw(terminal);
     thrush.thrush_dispose(terminal);
     core.thrush_dispose(server);

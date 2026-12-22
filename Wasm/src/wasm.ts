@@ -2,7 +2,10 @@
 // through a module's memory: a call copies a chunk, a key, text or a theme into its input buffer, and reads a reply,
 // input for the program, a replay, a layout or a frame from its output buffer.
 
-/** The exports both modules have. A handle names a terminal, and a count is bytes or 32-bit words. */
+/**
+ * The exports both modules have. A handle names a terminal, and a count is bytes or 32-bit words. A boolean crosses
+ * as 1 or 0, which WebAssembly makes of it.
+ */
 export interface Exports {
     readonly memory: WebAssembly.Memory;
     _initialize(): void;
@@ -22,7 +25,7 @@ export interface CoreExports extends Exports {
 
 /** The exports of thrush.wasm, the module `thrush` loads for a browser's views. */
 export interface ViewExports extends Exports {
-    client_new(command: number, paces: number): number;
+    client_new(command: boolean, paces: boolean): number;
     client_dispose(handle: number): void;
     client_handle(handle: number, event: number, x: number, y: number, z: number): void;
     client_command(handle: number): number;
@@ -47,22 +50,22 @@ export interface ViewExports extends Exports {
         boxStroke: number,
     ): number;
     thrush_theme(handle: number): number;
-    thrush_default_theme(dark: number): number;
+    thrush_default_theme(dark: boolean): number;
     thrush_selection_foreground(handle: number): number;
     thrush_frame(
         handle: number,
-        marksLinks: number,
-        showsCursor: number,
-        focused: number,
+        marksLinks: boolean,
+        showsCursor: boolean,
+        focused: boolean,
         time: number,
-        cursorBlinks: number,
+        cursorBlinks: boolean,
         cursorShape: number,
-        reducesMotion: number,
+        reducesMotion: boolean,
         accent: number,
     ): number;
     thrush_next_frame(handle: number, time: number): number;
     thrush_restart_cursor_blink(handle: number, time: number): number;
-    thrush_reset(handle: number, columns: number, rows: number, newShell: number, historyLimit: number): void;
+    thrush_reset(handle: number, columns: number, rows: number, newShell: boolean, historyLimit: number): void;
     thrush_report(handle: number): number;
     thrush_changes(handle: number): number;
     thrush_shows_prompt(handle: number): number;
@@ -77,13 +80,13 @@ export interface ViewExports extends Exports {
     thrush_rest(handle: number): number;
     thrush_end_scroll(handle: number): void;
     thrush_scroll_to_latest(handle: number): void;
-    thrush_land_on_command(handle: number, older: number): number;
+    thrush_land_on_command(handle: number, older: boolean): number;
     thrush_key(handle: number, key: number, modifiers: number): number;
     thrush_character_key(handle: number, scalar: number, shifted: number, modifiers: number): number;
-    thrush_line_key(handle: number, end: number, shift: number): number;
-    thrush_text(handle: number, count: number, paste: number): number;
-    thrush_focus(handle: number, focused: number): number;
-    thrush_program_listens(handle: number, listens: number): void;
+    thrush_line_key(handle: number, end: boolean, shift: boolean): number;
+    thrush_text(handle: number, count: number, paste: boolean): number;
+    thrush_focus(handle: number, focused: boolean): number;
+    thrush_program_listens(handle: number, listens: boolean): void;
     thrush_pointer(
         handle: number,
         event: number,

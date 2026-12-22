@@ -264,7 +264,7 @@ export class Driver {
         if (historyLimit !== undefined) checkHistoryLimit(historyLimit);
         this.#historyLimit = pty ? historyLimit : undefined;
         this.#options = options;
-        this.#handles = { state: core.client_new(options.command === undefined ? 0 : 1, pty ? 1 : 0), terminal: -1 };
+        this.#handles = { state: core.client_new(options.command !== undefined, !!pty), terminal: -1 };
         clients.register(this, this.#handles);
     }
 
@@ -384,7 +384,7 @@ export class Driver {
                 if (terminal < 0) break;
                 const command = encoder.encode(this.#options.command);
                 input(core, command);
-                this.#send(answer(core.thrush_text(terminal, command.length, 0)));
+                this.#send(answer(core.thrush_text(terminal, command.length, false)));
                 this.#send(answer(core.thrush_key(terminal, 9, 0)));
                 break;
             }
@@ -403,7 +403,7 @@ export class Driver {
     #reset(columns: number, rows: number, newShell: boolean) {
         const terminal = this.#handles.terminal;
         if (terminal < 0) return;
-        core.thrush_reset(terminal, columns, rows, +newShell, this.#historyLimit ?? -1);
+        core.thrush_reset(terminal, columns, rows, newShell, this.#historyLimit ?? -1);
         this.view?.requestFrame();
         if (newShell) this.#tell();
     }

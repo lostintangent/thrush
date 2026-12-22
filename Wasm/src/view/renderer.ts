@@ -316,13 +316,13 @@ export class Renderer {
         }
         const count = core.thrush_frame(
             this.#handle,
-            marksLinks ? 1 : 0,
-            showsCursor ? 1 : 0,
-            focused ? 1 : 0,
+            marksLinks,
+            showsCursor,
+            focused,
             time,
-            cursorBlinks ? 1 : 0,
+            cursorBlinks,
             cursorShape,
-            reducesMotion ? 1 : 0,
+            reducesMotion,
             accent,
         );
         if (count === 0) return;

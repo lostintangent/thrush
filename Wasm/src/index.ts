@@ -134,7 +134,7 @@ export interface TerminalTheme {
  * frozen, so for your own colors, give the view an edited copy, such as `{ ...TerminalTheme.dark, cursor: accent }`.
  */
 export const TerminalTheme: { readonly dark: Readonly<TerminalTheme>; readonly light: Readonly<TerminalTheme> } =
-    Object.freeze({ dark: builtIn(1), light: builtIn(0) });
+    Object.freeze({ dark: builtIn(true), light: builtIn(false) });
 
 /** The cursor's shape: a box that fills its cell, a line under it, or a thin line at its leading edge. */
 export type CursorShape = "block" | "underline" | "bar";
@@ -846,7 +846,7 @@ export class TerminalView {
      * has waited a moment for it, a spinner covers the cursor.
      */
     #status(status: Status) {
-        core.thrush_program_listens(this.#handle, status === Status.connected ? 1 : 0);
+        core.thrush_program_listens(this.#handle, status === Status.connected);
         clearTimeout(this.#reclaiming);
         this.#displaced = status === Status.displaced;
         this.#reached ||= status === Status.connected;
@@ -1037,7 +1037,7 @@ export class TerminalView {
      * last to the latest. Its bar shows in the page's `accent-color`.
      */
     #landOnCommand(older: boolean) {
-        const target = core.thrush_land_on_command(this.#handle, older ? 1 : 0);
+        const target = core.thrush_land_on_command(this.#handle, older);
         if (target < 0) return;
         const accent = getComputedStyle(this.#element).accentColor;
         this.#accent = accent === "auto" ? -1 : rgb(accent);
@@ -1064,7 +1064,7 @@ export class TerminalView {
                 0,
             ]);
         } else {
-            colors = words(core, core.thrush_default_theme(dark.matches ? 1 : 0)).slice();
+            colors = words(core, core.thrush_default_theme(dark.matches)).slice();
         }
         this.#theme = theme;
         const opacity = opaque.matches ? 1 : Math.min(Math.max(theme?.backgroundOpacity ?? 1, 0), 1);
@@ -1097,7 +1097,7 @@ export class TerminalView {
         if (apple && metaKey && !altKey && !ctrlKey) {
             if (key === "ArrowLeft" || key === "ArrowRight") {
                 event.preventDefault();
-                return this.#keyed(() => core.thrush_line_key(this.#handle, +(key === "ArrowRight"), +shiftKey));
+                return this.#keyed(() => core.thrush_line_key(this.#handle, key === "ArrowRight", shiftKey));
             }
             if (!shiftKey && (key === "ArrowUp" || key === "ArrowDown")) {
                 event.preventDefault();
@@ -1195,7 +1195,7 @@ export class TerminalView {
         const bytes = encoder.encode(text);
         const encode = () => {
             input(core, bytes);
-            return core.thrush_text(this.#handle, bytes.length, paste ? 1 : 0);
+            return core.thrush_text(this.#handle, bytes.length, paste);
         };
         this.#typed(encode(), encode);
     }
@@ -1355,7 +1355,7 @@ export class TerminalView {
         this.#focused = focused;
         if (!focused) this.#arm(0);
         this.#showKeys();
-        this.#driver.input(core.thrush_focus(this.#handle, focused ? 1 : 0));
+        this.#driver.input(core.thrush_focus(this.#handle, focused));
         if (focused) core.thrush_restart_cursor_blink(this.#handle, performance.now() / 1000);
         this.#requestFrame();
     }
@@ -1434,7 +1434,7 @@ function translucent(color: number, opacity: number): string {
 }
 
 /** Thrush's own dark or light theme, as the core keeps it. */
-function builtIn(dark: number): Readonly<TerminalTheme> {
+function builtIn(dark: boolean): Readonly<TerminalTheme> {
     const colors = words(core, core.thrush_default_theme(dark));
     const color = (index: number) => hex(colors[index]!);
     return Object.freeze({

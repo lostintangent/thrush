@@ -102,7 +102,7 @@ function open(core: ViewExports, columns: number, rows: number, font: Font, redr
         renderer.layout(width, height, 2);
     };
     const theme = (dark: boolean) => {
-        const colors = words(core, core.thrush_default_theme(dark ? 1 : 0)).slice();
+        const colors = words(core, core.thrush_default_theme(dark)).slice();
         input(core, new Uint8Array(colors.buffer));
         core.thrush_theme(handle);
     };
