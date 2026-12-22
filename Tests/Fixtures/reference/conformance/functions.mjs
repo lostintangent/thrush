@@ -132,6 +132,7 @@ probe('SD', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2T
 // A scroll brings text beside a blank last cell under the pending wrap.
 probe('SU', 'pending wrap on the alternate screen', `${CSI}?1049h${CSI}3;1Habc${positions['pending wrap']}`, `${CSI}S`);
 probe('SD', 'pending wrap on the alternate screen', `${CSI}?1049h${CSI}1;1Habc${positions['pending wrap']}`, `${CSI}T`);
+probe('EL 2', 'pending wrap on the alternate screen', `${CSI}?1049h${CSI}3;1Habc${positions['pending wrap']}`, `${CSI}41m${CSI}2K${CSI}m`);
 for (const [subject, final] of [['SL', ' @'], ['SR', ' A'], ['DECIC', "'}"], ['DECDC', "'~"]]) {
   probe(subject, 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}2${final}`);
   probe(subject, 'across soft-wrapped rows', `${CSI}6;1H${'x'.repeat(45)}${CSI}7;3H`, `${CSI}2${final}`);
