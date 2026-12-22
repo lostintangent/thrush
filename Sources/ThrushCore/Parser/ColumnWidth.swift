@@ -7,12 +7,13 @@ enum ColumnWidth {
     }
 
     /// The glyph the parser decodes a scalar to: the scalar with the flag for its width. A regional indicator or
-    /// a skin tone modifier may join the character before it, so it also carries the flags for that.
+    /// a skin tone modifier may join the character before it, so it carries the zero-width flag, which has it print on
+    /// its own as a combining mark does, at the width `of` gives.
     static func glyph(_ scalar: Unicode.Scalar) -> UInt32 {
         let value = scalar.value
         let code = entry(value)
         if code == 3, isRegionalIndicator(value) || isSkinTone(value) {
-            return value | Terminal.StoredCell.zeroWidth | Terminal.StoredCell.mayJoin
+            return value | Terminal.StoredCell.zeroWidth
         }
         return value | flags[code]
     }

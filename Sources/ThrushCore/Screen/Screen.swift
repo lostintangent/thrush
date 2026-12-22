@@ -478,15 +478,13 @@ extension Terminal {
                     joinsPrevious = true
                     next += 1
                 } else {
-                    let scalar = Unicode.Scalar(glyph.scalar)!
-                    let mayJoin = glyphs[next] & StoredCell.mayJoin != 0
-                    if joinsPrevious, column > 0, !mayJoin, scalar != "\u{fe0f}" {
+                    // Only a glyph the parser decodes as zero width may join the character before it, and some have a
+                    // width of their own.
+                    let scalar = Unicode.Scalar(glyph.scalar)!, width = ColumnWidth.of(scalar)
+                    if joinsPrevious, column > 0, width == 0, scalar != "\u{fe0f}" {
                         // A combining mark joins the character before the cursor and leaves its width.
                         change(row) { $0.append(scalar, before: column) }
                     } else {
-                        // Only a glyph the parser decodes as zero width may join the character before it. One that
-                        // may join though it has a width of its own takes that width.
-                        let width = mayJoin ? ColumnWidth.of(scalar) : 0
                         print(scalar, width: width, pen: pen, wraparound: true, insert: false,
                               joinsPrevious: joinsPrevious)
                         joinsPrevious = width > 0 || joinsPrevious

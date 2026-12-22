@@ -118,10 +118,8 @@ struct TextScanner: Sendable {
         }
         if count > 0 {
             // The glyph after a zero-width joiner may join the character before it, so text ends at a joiner and
-            // the next text's first glyph carries the flag.
-            if followsJoiner {
-                glyphs[0] = glyphs[0] & 0x1f_ffff | Terminal.StoredCell.zeroWidth | Terminal.StoredCell.mayJoin
-            }
+            // the next text's first glyph carries the zero-width flag, as `ColumnWidth.glyph` says.
+            if followsJoiner { glyphs[0] = glyphs[0] & 0x1f_ffff | Terminal.StoredCell.zeroWidth }
             followsJoiner = endsWithJoiner
         }
         return (count, control)

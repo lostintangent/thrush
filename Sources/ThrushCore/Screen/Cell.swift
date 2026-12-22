@@ -117,11 +117,6 @@ extension Terminal {
         static let zeroWidth: UInt32 = 1 << 22
         /// The second column of a wide character, a zero-width cell with no scalar.
         static let continuation: UInt32 = zeroWidth
-        /// Marks a decoded glyph that may join the character before it, though it has a width of its own: a
-        /// regional indicator, a skin tone modifier or the glyph after a zero-width joiner. It also carries the
-        /// zero-width flag, so it leaves a run of text and prints on its own. A stored cell never has it, so it
-        /// shares a bit with the style position.
-        static let mayJoin: UInt32 = 1 << 23
         /// The style position that says the cell's style is in its row's overflow, which holds the styles of a row
         /// that has used more than the other positions name.
         static let overflow: UInt32 = 511
