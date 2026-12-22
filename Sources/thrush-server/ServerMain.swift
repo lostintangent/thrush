@@ -56,8 +56,6 @@ enum ServerMain {
             guard try files.contentsOfDirectory(atPath: data.path).isEmpty else {
                 throw ServerOptionError("The data directory must be empty: \(data.path)")
             }
-            let source = try JSONSerialization.data(withJSONObject: ["server": "thrush-server", "protocol": 1], options: [.prettyPrinted])
-            try source.write(to: data.appending(path: "source.json"), options: .withoutOverwriting)
             for name in ["work", "home", "tmp"] {
                 try files.createDirectory(at: data.appending(path: name), withIntermediateDirectories: false, attributes: permissions)
             }
