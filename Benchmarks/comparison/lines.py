@@ -31,7 +31,8 @@ ADDONS = ["fit/src/FitAddon", "unicode11/src/Unicode11Addon", "webgl/src/WebglAd
 # Each of Thrush's layers, as globs from the root.
 THRUSH = {
     "Core": ["Sources/ThrushCore/**/*.swift"],
-    "Browser view": ["Wasm/src/index.ts", "Wasm/src/wasm.ts", "Wasm/src/view/*.ts", "Wasm/Sources/ThrushWasmView/Exports.swift", "Wasm/Sources/ThrushWasmView/main.swift"],
+    "Browser view": ["Wasm/src/index.ts", "Wasm/src/wasm.ts", "Wasm/src/view/*.ts",
+                     "Wasm/Sources/ThrushWasmView/Exports.swift", "Wasm/Sources/ThrushWasmView/main.swift"],
     "Metal renderer": ["Sources/Thrush/Renderer/*.swift"],
     "Mac and iPhone views": ["Sources/Thrush/*.swift", "Sources/Thrush/View/*.swift", "Sources/Thrush/macOS/*.swift",
                              "Sources/Thrush/iOS/*.swift"],
@@ -84,8 +85,16 @@ def count(paths):
 
 
 def thrush():
-    return {layer: sorted({path for pattern in patterns for path in ROOT.glob(pattern)})
-            for layer, patterns in THRUSH.items()}
+    """Returns every source file by its layer, and fails on one that's in none, so a new file is never left out."""
+    layers = {layer: {path for pattern in patterns for path in ROOT.glob(pattern)} for layer, patterns in THRUSH.items()}
+    # Two Wasm modules link to files of another's, which count once, NativeReplay ships in nothing, and a hidden file
+    # such as Finder's .DS_Store isn't source.
+    sources = {path for folder in ("Sources", "Wasm/src", "Wasm/Sources") for path in (ROOT / folder).rglob("*")
+               if path.is_file() and not path.is_symlink() and path.parent.name != "NativeReplay"
+               and not path.name.startswith(".")}
+    if missed := sources.difference(*layers.values()):
+        raise SystemExit(f"No layer has {', '.join(str(path.relative_to(ROOT)) for path in sorted(missed))}")
+    return layers
 
 
 def imports(source, entries):
@@ -117,23 +126,24 @@ def imports(source, entries):
     return found
 
 
-def xterm(tools):
+def xterm():
     version, url, sha = XTERM
-    archive = tools / f"xterm.js-{version}.tar.gz"
+    run.TOOLS.mkdir(parents=True, exist_ok=True)
+    archive = run.TOOLS / f"xterm.js-{version}.tar.gz"
     run.fetch([url], archive, sha)
-    source = tools / f"xterm.js-{version}"
+    source = run.TOOLS / f"xterm.js-{version}"
     if not source.exists():
         with tarfile.open(archive) as tar:
-            tar.extractall(tools, filter="data")
+            tar.extractall(run.TOOLS, filter="data")
     core = imports(source, ["src/headless/public/Terminal.ts"])
     browser = imports(source, ["src/browser/public/Terminal.ts", *(f"addons/addon-{addon}.ts" for addon in ADDONS)])
     return {"Core": core, "Browser view": browser - core | {source / "css" / "xterm.css"}}
 
 
-def ghostty(tools):
+def ghostty():
     """Returns the files of Ghostty's own source that the built library's debug information names, leaving out
     what it vendors."""
-    prefix = run.build_ghostty(tools)
+    prefix = run.build_ghostty()
     tree = f"libghostty-vt-{run.GHOSTTY[0]}"
     table = subprocess.run(["dwarfdump", "--debug-line", prefix / "lib" / "libghostty-vt.a"],
                            capture_output=True, text=True, check=True).stdout
@@ -145,23 +155,18 @@ def ghostty(tools):
             if tree in parts:
                 parts = parts[parts.index(tree) + 1:]
             if parts[0] in ("src", "pkg") and "vendor" not in parts:
-                files.add((tools / tree / Path(*parts)).resolve())
+                files.add((run.TOOLS / tree / Path(*parts)).resolve())
     return {"Core": files}
 
 
 def main():
-    tools = ROOT / ".build" / "comparison" / "tools"
-    tools.mkdir(parents=True, exist_ok=True)
-    projects = {"Thrush": thrush(), "xterm.js": xterm(tools), "libghostty-vt": ghostty(tools)}
-    counts = {project: {layer: count(paths) for layer, paths in layers.items()} for project, layers in projects.items()}
-    print("| Layer | " + " | ".join(projects) + " |")
-    print("| --- |" + " ---: |" * len(projects))
-    for layer in THRUSH:
-        print(f"| {layer} | " + " | ".join(f"{layers[layer][0]:,}" if layer in layers else ""
-                                         for layers in counts.values()) + " |")
-    totals = [[sum(column) for column in zip(*layers.values())] for layers in counts.values()]
-    print("| **Total** | " + " | ".join(f"**{lines:,}**" for lines, _ in totals) + " |")
-    print("| Tables | " + " | ".join(f"{tables:,}" for _, tables in totals) + " |")
+    projects = {"Thrush": thrush(), "xterm.js": xterm(), "libghostty-vt": ghostty()}
+    counts = [{layer: count(paths) for layer, paths in layers.items()} for layers in projects.values()]
+    totals = [[sum(column) for column in zip(*layers.values())] for layers in counts]
+    print(run.table(["Layer", *projects], [
+        *([layer, *(f"{layers[layer][0]:,}" if layer in layers else "" for layers in counts)] for layer in THRUSH),
+        ["**Total**", *(f"**{lines:,}**" for lines, _ in totals)],
+        ["Tables", *(f"{tables:,}" for _, tables in totals)]]))
 
 
 if __name__ == "__main__":
