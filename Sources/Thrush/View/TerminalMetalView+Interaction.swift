@@ -15,8 +15,6 @@ extension TerminalMetalView {
     /// VoiceOver reads what a sighted reader sees, so concealed text is blank. Copy keeps it.
     var spokenSelectedText: String? { viewport.selection.map { viewport.source?.text(in: $0, spoken: true) ?? "" } }
 
-    func selectLine(row: Int) { updateViewport { $0.selectLine(throughAbsoluteRow: $0.top + row) } }
-
     /// Sends input to the program from the latest. The view keeps Shift-Page Up and Shift-Page Down, which page
     /// through history once the native scroll in progress stops.
     func sendInput(_ input: Terminal.Input) {
@@ -130,18 +128,16 @@ extension TerminalMetalView {
         #endif
     }
 
-    /// All native input surfaces use top-left-origin points and the renderer's snapped cell edges, which sit
-    /// the viewport's part above their places in the grid.
-    func cellRect(row: Int, column: Int) -> CGRect {
+    /// All native input surfaces use top-left-origin points and the renderer's snapped cell edges.
+    func cellRect(_ cell: Viewport.Cell) -> CGRect {
         guard let m = metrics else { return .zero }
-        return CGRect(x: CGFloat(m.x(column)) / m.scale, y: CGFloat(m.y(row) - Float(viewport.part)) / m.scale,
-                      width: CGFloat(m.x(column + 1) - m.x(column)) / m.scale,
+        return CGRect(x: CGFloat(m.x(cell.column)) / m.scale, y: CGFloat(viewport.y(cell.row)) / m.scale,
+                      width: CGFloat(m.x(cell.column + 1) - m.x(cell.column)) / m.scale,
                       height: CGFloat(m.rowHeightPixels) / m.scale)
     }
 
-    /// The bounds of cells on the canvas, with wide glyphs whole, or nil when none are on it. Unlike ``selection``,
-    /// the cells' rows count from the oldest in history, as the viewport's do.
-    func rect(ofAbsolute cells: Selection) -> CGRect? {
+    /// The bounds of cells on the canvas, with wide glyphs whole, or nil when none are on it.
+    func rect(of cells: Selection) -> CGRect? {
         guard let bounds = viewport.bounds(of: cells) else { return nil }
         let scale = metrics?.scale ?? 1
         return CGRect(x: bounds.left / scale, y: bounds.top / scale, width: (bounds.right - bounds.left) / scale,
@@ -150,8 +146,7 @@ extension TerminalMetalView {
 
     /// The rect a link's run covers.
     func rect(of run: LinkRun) -> CGRect {
-        cellRect(row: run.row, column: run.columns.lowerBound)
-            .union(cellRect(row: run.row, column: run.columns.upperBound - 1))
+        cellRect(run.start).union(cellRect(.init(row: run.row, column: run.columns.upperBound - 1)))
     }
 
     /// The rect a link's runs cover together, or nil without any.
@@ -172,10 +167,8 @@ extension TerminalMetalView {
         return rect(of: runs[first...last])
     }
 
-    /// The drawn cell under a point, as the viewport finds it.
-    func cell(at point: CGPoint) -> (row: Int, column: Int)? {
-        viewport.cell(at: pixel(point)).map { ($0.row - viewport.top, $0.column) }
-    }
+    /// The cell under a point, as the viewport finds it.
+    func cell(at point: CGPoint) -> Viewport.Cell? { viewport.cell(at: pixel(point)) }
 
     /// A point in the view in the viewport's device pixels.
     func pixel(_ point: CGPoint) -> (x: Double, y: Double) {
@@ -183,14 +176,11 @@ extension TerminalMetalView {
         return (Double(point.x * scale), Double(point.y * scale))
     }
 
-    var cursorRect: CGRect {
-        guard let cursor = viewport.cursor else { return .zero }
-        return cellRect(row: cursor.row, column: cursor.column)
-    }
+    var cursorRect: CGRect { viewport.cursor.map(cellRect) ?? .zero }
 
     func cellFrameInWindow(row: Int, column: Int) -> CGRect? {
         guard let gridSize, (0..<gridSize.rows).contains(row), (0..<gridSize.columns).contains(column) else { return nil }
-        let cell = cellRect(row: row, column: column)
+        let cell = cellRect(.init(row: viewport.top + row, column: column))
         #if os(macOS)
         return frameInWindow(cell, from: macInput)
         #else

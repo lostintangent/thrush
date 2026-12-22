@@ -228,7 +228,7 @@ private extension Viewport {
     /// The lines above the inset, from the canvas's top: the rows the view draws at the offset, raised by the lift.
     var canvasLines: [String] {
         guard let source else { return [] }
-        let rows = max(1, (height - inset) / rowHeight), first = top + firstRowOnCanvas
+        let rows = max(1, (height - inset) / rowHeight), first = rowsOnCanvas.lowerBound
         return (first..<(first + rows)).map { $0 < source.rowCount ? source.row(atAbsoluteIndex: $0).text : "" }
     }
 }
@@ -1112,7 +1112,7 @@ private extension Viewport {
     #expect(!start && selectedText(viewport) == "beta")
     #expect(viewport.isSelected(at: at(0, 6)) && viewport.isSelected(at: at(0, 9)))
     #expect(!viewport.isSelected(at: at(0, 5)) && !viewport.isSelected(at: at(0, 10)))
-    viewport.selectLine(throughAbsoluteRow: viewport.top + 1)
+    viewport.selectLine(through: viewport.top + 1)
     #expect(selectedText(viewport) == "delta epsilon zeta")
 }
 
@@ -1251,7 +1251,7 @@ private extension Viewport {
 
     // Over the keyboard, the lift raises the rows above the screen past the canvas's top, so they show nothing.
     var phone = phone(shell())
-    #expect(phone.firstRowOnCanvas == 19 && phone.top + 19 == phone.historyCount)
+    #expect(phone.rowsOnCanvas.lowerBound == phone.top + 19 && phone.top + 19 == phone.historyCount)
     phone.selection = Selection(anchorRow: 30, anchorColumn: 0, headRow: 41, headColumn: 2)
     edges = phone.selectionEdges()
     #expect(edges.start == nil && edges.end! == (30, 200, 210))
@@ -1267,10 +1267,9 @@ private extension Viewport {
     for i in 0..<60 { _ = terminal.write("\(i) https://x.io/\(i) \(named)\r\n".utf8) }
     _ = terminal.write("$ ".utf8)
     var viewport = phone(terminal)
-    #expect(viewport.firstRowOnCanvas == 19)
+    #expect(viewport.rowsOnCanvas.lowerBound == viewport.top + 19)
     #expect(viewport.link(in: Viewport.Cell(row: viewport.top + 5, column: 3)) != nil)
-    #expect(viewport.linkRuns().map(\.row).min() == 19)
-    #expect(viewport.visibleLinks().flatMap(\.runs).allSatisfy { $0.row >= 19 })
+    #expect(viewport.visibleLinks().flatMap(\.runs).map(\.row).min() == viewport.top + 19)
     #expect(viewport.cell(at: at(5, 3)) == .init(row: viewport.top + 19, column: 3))
     #expect(viewport.link(at: at(5, 3)) == nil)
 }

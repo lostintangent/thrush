@@ -172,7 +172,7 @@ private func expectSameLinks(_ before: Terminal, _ after: Terminal) {
     var terminal = Terminal(size: .init(columns: 40, rows: lines.count))
     _ = terminal.write(lines.joined(separator: "\r\n").utf8)
     var finder = LinkFinder()
-    #expect(finder.find(in: terminal.snapshot(), top: 0, count: lines.count).map(\.link.uri)
+    #expect(finder.find(in: terminal.snapshot(), rows: 0..<lines.count).map(\.link.uri)
         == ["https://b.ex/c", "https://e.ex/f", "https://f.ex/g", "https://g.ex/h", "https://h.ex/i",
             "https://j.ex/cafe\u{301}/٣"])
 }
@@ -190,7 +190,7 @@ private extension Viewport {
     var viewport = Viewport(showing: terminal("go \(docs)Security guide\(close).\r\n"
         + "\(open("https://a.example"))one\(close) \(open("https://a.example"))two\(close)\r\n\(docs)more\(close)",
         columns: 10, rows: 4))
-    let runs = viewport.linkRuns()
+    let runs = viewport.runs()
     let number = try #require(runs.first?.number)
     #expect(runs.map(\.row) == [0, 1, 2, 2, 3])
     #expect(runs.map(\.columns) == [3..<10, 0..<7, 0..<3, 4..<7, 0..<4])
@@ -220,7 +220,7 @@ private extension Viewport {
     #expect(viewport.link(in: .init(row: viewport.top + 1, column: 14))?.number == wrapped.number)
     #expect(viewport.link(in: .init(row: viewport.top + 1, column: 15)) == nil)
     #expect(viewport.linkRuns(of: wrapped.number) == wrapped.runs)
-    #expect(viewport.linkRuns().map(\.row) == [0, 1, 2, 2, 3, 5, 6, 6, 8, 8, 9])
+    #expect(viewport.runs().map(\.row) == [0, 1, 2, 2, 3, 5, 6, 6, 8, 8, 9])
     #expect(links[1].link.destination == .web)
 }
 
@@ -270,11 +270,11 @@ private extension Viewport {
     viewport.display(terminal.snapshot())
     let top = viewport.link(in: .init(row: viewport.top, column: 0))
     #expect(top?.number == number && top?.link.uri == "https://a.example/xyz")
-    #expect(viewport.linkRuns().map(\.columns) == [0..<1])
+    #expect(viewport.runs().map(\.columns) == [0..<1])
 
     viewport.scroll(by: -2)
     #expect(viewport.link(in: .init(row: viewport.top, column: 0))?.number == number)
-    #expect(viewport.linkRuns().map(\.row) == [0, 1, 2])
+    #expect(viewport.runs().map(\.row) == [0, 1, 2])
 
     _ = terminal.write("\(esc)[2J\(esc)[Hhttps://b.example".utf8)
     viewport.scrollToLatest()
@@ -438,4 +438,9 @@ private func link(_ uri: String) -> Terminal.Link { Terminal.Link(id: nil, uri: 
     #expect(addresses.addresses.first == "http://localhost:9000")
     for port in 1...8 { print("http://localhost:\(port)\r\n") }
     #expect(addresses.addresses == (1...8).reversed().map { "http://localhost:\($0)" })
+}
+
+private extension Viewport {
+    /// Every link's runs, in reading order.
+    mutating func runs() -> [LinkRun] { visibleLinks().flatMap(\.runs).sorted { $0.start < $1.start } }
 }

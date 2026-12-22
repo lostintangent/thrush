@@ -54,7 +54,7 @@ import ThrushFixtures
     defer { window.close() }
 
     await pty.emit("first\r\n")
-    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shownRows.first?.text == "first" }
+    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shown.first?.text == "first" }
     let firstView = try #require(metalView(in: hostingView))
     let measured = try #require(firstView.gridSize)
     #expect(measured.columns > 1 && measured.rows > 1)
@@ -71,7 +71,7 @@ import ThrushFixtures
     hostingView.layoutSubtreeIfNeeded()
     try await waitFor("the new native grid") {
         guard let view = metalView(in: hostingView), view !== firstView else { return false }
-        let rows = view.viewport.shownRows
+        let rows = view.viewport.shown
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
     #expect(opens.withLock { $0 } == [measured])
@@ -125,7 +125,7 @@ import ThrushFixtures
     let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
     await pty.emit("first")
-    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shownRows.first?.text == "first" }
+    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shown.first?.text == "first" }
     let view = try #require(metalView(in: hostingView))
     let first = try #require(view.gridSize)
 

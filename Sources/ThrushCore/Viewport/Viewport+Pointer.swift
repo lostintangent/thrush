@@ -61,7 +61,7 @@ extension Viewport {
         guard let metrics, let box else { return nil }
         let columns = box.terminal.size.columns
         let y = min(point.y, Double(metrics.clip(height: height - inset).upperBound + lift - 1))
-        let row = Int(((y + Double(part) - Double(metrics.y(0))) / Double(rowHeight)).rounded(.down))
+        let row = Int(((y - Double(self.y(0))) / Double(rowHeight)).rounded(.down))
         var column = max(0, min(columns - 1, Int(((point.x - Double(metrics.x(0))) / metrics.advancePixels).rounded(.down))))
         // Rounded edges can fall either side of the nominal advance.
         if column + 1 < columns, point.x >= Double(metrics.x(column + 1)) {
@@ -69,7 +69,7 @@ extension Viewport {
         } else if column > 0, point.x < Double(metrics.x(column)) {
             column -= 1
         }
-        return Cell(row: top + min(max(row, firstRowOnCanvas), shownCount - 1), column: column)
+        return Cell(row: min(max(row, rowsOnCanvas.lowerBound), rowsShown.upperBound - 1), column: column)
     }
 
     /// The edge between cells nearest a point, as the cell after it, so its column runs from 0 at a row's start to the
@@ -89,7 +89,7 @@ extension Viewport {
     /// so the margins and the space beside a link aren't part of it.
     package mutating func link(at point: (x: Double, y: Double)) -> (number: UInt32, link: Terminal.Link)? {
         guard let metrics, let cell = cell(at: point) else { return nil }
-        let y = Double(metrics.y(cell.row - top) - Float(part))
+        let y = Double(y(cell.row))
         guard Double(metrics.x(cell.column)) <= point.x, point.x < Double(metrics.x(cell.column + 1)),
               y <= point.y, point.y < y + Double(rowHeight) else { return nil }
         return link(in: cell)
@@ -99,12 +99,12 @@ extension Viewport {
     /// the lookups that walk a link's cells share one copy.
     @inline(never)
     package mutating func link(in cell: Cell) -> (number: UInt32, link: Terminal.Link)? {
-        guard let box, (0..<box.terminal.size.columns).contains(cell.column) else { return nil }
-        let row = cell.row - top
-        guard row >= 0, row < shownCount else { return nil }
+        guard let box, (0..<box.terminal.size.columns).contains(cell.column), rowsShown.contains(cell.row) else {
+            return nil
+        }
         let style = box.terminal.row(atAbsoluteIndex: cell.row)[cell.column].style
         if let link = box.terminal.link(for: style) { return (style.link, link) }
-        return foundLinks.first { $0.runs.contains { $0.row == row && $0.columns.contains(cell.column) } }
+        return foundLinks.first { $0.runs.contains { $0.row == cell.row && $0.columns.contains(cell.column) } }
             .map { ($0.number, $0.link) }
     }
 

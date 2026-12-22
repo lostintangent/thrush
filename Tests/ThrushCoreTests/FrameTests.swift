@@ -672,22 +672,22 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     var viewport = Viewport()
     viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
     let theme = TerminalTheme.dark
-    #expect(viewport.spinner(theme: theme) == (0, 0, theme.cursor))
-    func spinner(_ output: String) -> (row: Int, column: Int, ink: Terminal.RGB) {
+    #expect(viewport.spinner(theme: theme) == (.init(row: 0, column: 0), theme.cursor))
+    func spinner(_ output: String) -> (cell: Viewport.Cell, ink: Terminal.RGB) {
         _ = terminal.write(output.utf8)
         viewport.display(terminal.snapshot())
         return viewport.spinner(theme: theme)
     }
-    #expect(spinner("\r\n  ") == (1, 2, theme.cursor))
+    #expect(spinner("\r\n  ") == (.init(row: 1, column: 2), theme.cursor))
     let green = Terminal.RGB(red: 0x93, green: 0xcb, blue: 0xa2)
-    #expect(spinner("\u{1b}]12;#93cba2\u{7}") == (1, 2, green))
+    #expect(spinner("\u{1b}]12;#93cba2\u{7}") == (.init(row: 1, column: 2), green))
     // The program paints the cursor's cell close to its cursor color.
-    #expect(spinner(escape + "48;2;150;200;160m " + escape + "D") == (1, 2, green))
+    #expect(spinner(escape + "48;2;150;200;160m " + escape + "D") == (.init(row: 1, column: 2), green))
     viewport.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
-    #expect(viewport.spinner(theme: theme) == (1, 2, green))
+    #expect(viewport.spinner(theme: theme) == (.init(row: 1, column: 2), green))
     viewport.selection = nil
     // A hidden cursor's spinner goes on the first cell.
-    #expect(spinner("\u{1b}]112\u{7}" + escape + "?25l") == (0, 0, theme.cursor))
+    #expect(spinner("\u{1b}]112\u{7}" + escape + "?25l") == (.init(row: 0, column: 0), theme.cursor))
 }
 
 // MARK: The command bar

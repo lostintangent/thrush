@@ -21,7 +21,7 @@ func navigationToolbarOverlaysTheCanvasButClearsRowOne(hostIgnoresSafeArea: Bool
     let frame = canvas.convert(canvas.bounds, to: window)
     let nav = bar.convert(bar.bounds, to: window)
     let grid = canvas.metalView.convert(canvas.metalView.bounds, to: window)
-    let first = canvas.metalView.convert(canvas.metalView.cellRect(row: 0, column: 0), to: window)
+    let first = canvas.metalView.convert(canvas.metalView.cellRect(.init(row: 0, column: 0)), to: window)
     #expect(nav.height > 0 && grid.height > 0)
     #expect(abs(frame.minY - window.bounds.minY) < 1)
     #expect(abs(frame.width - window.bounds.width) < 1)

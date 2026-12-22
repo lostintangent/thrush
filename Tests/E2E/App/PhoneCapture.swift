@@ -85,7 +85,8 @@ enum PhoneCapture {
         let layout: () -> (state: State, drawing: Drawing?)? = { [weak host, weak view, weak root] in
             guard let host, let view, let root, let scene = root.window?.windowScene, !root.bounds.isEmpty else { return nil }
             let appearance = view.resolvedTheme == .dark ? "dark" : view.resolvedTheme == .light ? "light" : "custom"
-            let selection = view.selection.map { [$0.anchorRow, $0.anchorColumn, $0.headRow, $0.headColumn] }
+            let selection = view.selection.map { $0.shifted(by: -view.viewport.top) }
+                .map { [$0.anchorRow, $0.anchorColumn, $0.headRow, $0.headColumn] }
             let input = view.subviews.first(where: \.isFirstResponder)
             let accessory = input?.inputAccessoryView
             var state = State(test: host.options.test.rawValue, appearance: appearance,

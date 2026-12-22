@@ -37,7 +37,7 @@ import UIKit
     latest.sendActions(for: .touchUpInside)
     #expect(view.viewport.isAtLatest)
     #expect(latest.isHidden && !view.viewport.isScrolling)
-    #expect(view.viewport.shownRows.last?.text == "Row 7")
+    #expect(view.viewport.shown.last?.text == "Row 7")
 }
 
 /// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.
@@ -78,7 +78,7 @@ func swipesInProgramsThatTakeScrollingReachThem(modes: String, rows: String) thr
     let scroll = try #require(history.subviews.compactMap { $0 as? UIScrollView }.first)
     var sent = ""
     view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
-    let cell = view.cellRect(row: 2, column: 4)
+    let cell = view.cellRect(.init(row: 2, column: 4))
     // A finger moving up, toward newer lines.
     history.scrollViewWillBeginDragging(PannedScrollView(CGPoint(x: cell.midX, y: cell.midY), travel: -cell.height))
     scroll.contentOffset.y += 2 * cell.height
@@ -135,7 +135,7 @@ private final class PannedScrollView: UIScrollView {
     view.onInput = { sent.append(String(decoding: terminal.encode($0), as: UTF8.self)) }
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     func tap(row: Int, column: Int) {
-        let cell = view.cellRect(row: row, column: column)
+        let cell = view.cellRect(.init(row: row, column: column))
         history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
     }
 
@@ -168,7 +168,7 @@ private final class PannedScrollView: UIScrollView {
     var sent = ""
     view.onInput = { sent += String(decoding: terminal.encode($0), as: UTF8.self) }
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
-    let cell = view.cellRect(row: 0, column: 3)
+    let cell = view.cellRect(.init(row: 0, column: 3))
     history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
     #expect(view.hasInputFocus && sent == String(repeating: "\u{1B}[D", count: 6))
 }
@@ -192,7 +192,7 @@ private final class PannedScrollView: UIScrollView {
     view.openURL = { opened.append($0) }
     let history = try #require(view.subviews.compactMap { $0 as? PhoneHistoryScrollView }.first)
     func tapLog() {
-        let cell = view.cellRect(row: 2, column: 1)
+        let cell = view.cellRect(.init(row: 2, column: 1))
         history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
     }
 
@@ -205,16 +205,16 @@ private final class PannedScrollView: UIScrollView {
     alert.dismiss(animated: false)
 
     let menus = try #require(history.interactions.compactMap { $0 as? UIContextMenuInteraction }.first)
-    let beside = view.cellRect(row: 0, column: 2)
+    let beside = view.cellRect(.init(row: 0, column: 2))
     #expect(history.contextMenuInteraction(menus, configurationForMenuAtLocation: CGPoint(x: beside.midX, y: beside.midY)) == nil)
-    let onDocs = view.cellRect(row: 1, column: 1)
+    let onDocs = view.cellRect(.init(row: 1, column: 1))
     let configuration = try #require(history.contextMenuInteraction(menus, configurationForMenuAtLocation: CGPoint(x: onDocs.midX, y: onDocs.midY)))
 
     // The link lifts alone, so the preview's margin can't show part of a neighboring glyph. Its cells stay
     // empty until the same copy has gone back to them.
     let lifted = try #require(history.contextMenuInteraction(menus, configuration: configuration,
                                                              highlightPreviewForItemWithIdentifier: configuration.identifier))
-    let cells = view.cellRect(row: 1, column: 0).union(view.cellRect(row: 0, column: 11))
+    let cells = view.cellRect(.init(row: 1, column: 0)).union(view.cellRect(.init(row: 0, column: 11)))
     #expect(lifted.view.bounds.size == cells.size && lifted.target.container === view)
     #expect(lifted.target.center == CGPoint(x: cells.midX, y: cells.midY))
     history.contextMenuInteraction(menus, willDisplayMenuFor: configuration, animator: nil)

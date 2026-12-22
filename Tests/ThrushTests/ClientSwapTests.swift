@@ -69,7 +69,7 @@ import ThrushFixtures
     let size = try #require(view.gridSize)
     await first.emit("history in A\r\nfirst shell" + String(repeating: "\r\n", count: size.rows - 1))
     try await waitFor("The first shell displayed.") {
-        view.viewport.shownRows.first?.text == "first shell" && view.viewport.historyCount == 1
+        view.viewport.shown.first?.text == "first shell" && view.viewport.historyCount == 1
     }
     #if os(macOS)
     let input = try #require(view.subviews.compactMap { $0 as? MacTerminalInput }.first)
@@ -79,7 +79,7 @@ import ThrushFixtures
     #endif
     type("a")
     try await waitFor("Input reached the first shell.") { await first.writes == [Data("a".utf8)] }
-    view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
+    view.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
     #expect(view.selectedText == "first")
     view.sendInput(.paste("for A\n"))
     try await waitFor("The paste question for A.") { answer != nil }
@@ -87,7 +87,7 @@ import ThrushFixtures
     selected.client = b
     await second.emit("second shell")
     try await waitFor("The same native view displayed the second shell.") {
-        view.viewport.shownRows.first?.text == "second shell"
+        view.viewport.shown.first?.text == "second shell"
     }
     #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
     #expect(view.selectedText == nil && view.viewport.historyCount == 0)
@@ -101,7 +101,7 @@ import ThrushFixtures
     let received = await second.writes.map { String(decoding: $0, as: UTF8.self) }
     #expect(received == ["b"])
     #expect(await first.writes == [Data("a".utf8)])
-    #expect(view.viewport.shownRows.first?.text == "second shell")
+    #expect(view.viewport.shown.first?.text == "second shell")
     await a.close()
     await b.close()
 }

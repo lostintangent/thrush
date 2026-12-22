@@ -60,7 +60,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     #expect(canvas.backingColor == fill)
     #expect(metalView.convert(metalView.bounds, to: nil) == safe)
     let input = try #require(metalView.subviews.compactMap { $0 as? MacTerminalInput }.first)
-    let firstCell = input.convert(metalView.cellRect(row: 0, column: 0), to: nil)
+    let firstCell = input.convert(metalView.cellRect(.init(row: 0, column: 0)), to: nil)
     #expect(!firstCell.isEmpty && safe.contains(firstCell))
 }
 

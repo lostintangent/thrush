@@ -444,13 +444,10 @@ package final class TerminalMetalView: PlatformView {
 
     // MARK: - The viewport's position and lift
 
-    /// The selected cells, counting rows from the first drawn row. Assign `nil` to clear the selection.
+    /// The selected cells. Assign `nil` to clear the selection.
     package var selection: Selection? {
-        get { viewport.selection?.shifted(by: -viewport.top) }
-        set {
-            let next = newValue?.shifted(by: viewport.top)
-            updateViewport { $0.selection = next }
-        }
+        get { viewport.selection }
+        set { updateViewport { $0.selection = newValue } }
     }
     #if os(iOS)
     package private(set) var viewport = Viewport(lifts: true)
@@ -467,14 +464,14 @@ package final class TerminalMetalView: PlatformView {
     /// the link, so the space beside a link and the margins around the grid aren't part of it.
     func link(at point: CGPoint) -> (number: UInt32, link: Terminal.Link)? { viewport.link(at: pixel(point)) }
 
-    /// The runs of linked text on the canvas, as ``Viewport/linkRuns(of:)`` gives them.
-    func linkRuns(of number: UInt32? = nil) -> [LinkRun] { viewport.linkRuns(of: number) }
+    /// The runs of a link on the canvas, as ``Viewport/linkRuns(of:)`` gives them.
+    func linkRuns(of number: UInt32) -> [LinkRun] { viewport.linkRuns(of: number) }
 
     /// Where the spinner goes and the ink it takes, as ``Viewport/spinner(theme:)`` gives them.
-    var spinner: (row: Int, column: Int, ink: Terminal.RGB) { viewport.spinner(theme: resolvedTheme) }
+    var spinner: (cell: Viewport.Cell, ink: Terminal.RGB) { viewport.spinner(theme: resolvedTheme) }
 
     /// Each link on the canvas once, as ``Viewport/visibleLinks()`` gives them.
-    func visibleLinks() -> [(number: UInt32, link: Terminal.Link, runs: [LinkRun])] { viewport.visibleLinks() }
+    func visibleLinks() -> [LinkFinder.Found] { viewport.visibleLinks() }
 
     /// The text a link shows across `runs`, as VoiceOver speaks it.
     func linkText(_ runs: [LinkRun]) -> String { viewport.linkText(runs) }

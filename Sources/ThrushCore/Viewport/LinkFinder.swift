@@ -15,11 +15,11 @@
 /// A found URL is a link only when its ``Terminal/Link/destination`` is a web page. It has no program's link to
 /// copy, so a URL in a form that only copies, such as one with a user or a Unicode host, isn't found.
 package struct LinkFinder {
-    /// A URL in the viewport, with its runs on the rows in view.
+    /// A URL in the viewport, with its runs on the rows shown.
     package struct Found {
         package let number: UInt32
         package let link: Terminal.Link
-        package let runs: [LinkRun]
+        package var runs: [LinkRun]
 
         package init(number: UInt32, link: Terminal.Link, runs: [LinkRun]) {
             (self.number, self.link, self.runs) = (number, link, runs)
@@ -42,19 +42,18 @@ package struct LinkFinder {
     /// on, so a link held by its number never names one found later.
     package mutating func reset() { lines.removeAll() }
 
-    /// The URLs in the `count` rows from `top` in `transcript`, where row zero is the oldest in history.
-    /// A URL that starts above the viewport or ends below it is read whole, as far as a URI can run.
-    package mutating func find(in transcript: Terminal, top: Int, count: Int) -> [Found] {
+    /// The URLs in `shown`, the rows of `transcript` in view. A URL that starts above them or ends below them is read
+    /// whole, as far as a URI can run.
+    package mutating func find(in transcript: Terminal, rows shown: Range<Int>) -> [Found] {
         let columns = transcript.size.columns
-        let bottom = min(transcript.rowCount, top + count)
         let reach = Terminal.Links.uriLimit / max(1, columns) + 1
-        var start = top
-        while start > max(0, top - reach), transcript.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
+        var start = shown.lowerBound
+        while start > max(0, shown.lowerBound - reach), transcript.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
         var found: [Found] = []
         var read: [[UInt64]: [Found]] = [:]
-        while start < bottom {
+        while start < shown.upperBound {
             var rows = [transcript.row(atAbsoluteIndex: start)]
-            while start + rows.count < min(transcript.rowCount, bottom + reach) {
+            while start + rows.count < min(transcript.rowCount, shown.upperBound + reach) {
                 let row = transcript.row(atAbsoluteIndex: start + rows.count)
                 guard row.isWrapped else { break }
                 rows.append(row)
@@ -64,8 +63,8 @@ package struct LinkFinder {
             read[line] = matches
             for match in matches {
                 let runs = match.runs.compactMap { run in
-                    (0..<count).contains(start + run.row - top)
-                        ? LinkRun(number: match.number, row: start + run.row - top, columns: run.columns) : nil
+                    shown.contains(start + run.row)
+                        ? LinkRun(number: match.number, row: start + run.row, columns: run.columns) : nil
                 }
                 if !runs.isEmpty { found.append(Found(number: match.number, link: match.link, runs: runs)) }
             }
@@ -206,7 +205,7 @@ package struct LinkFinder {
     }
 }
 
-/// A link's text on one row of the viewport.
+/// A link's text on one row.
 package struct LinkRun: Equatable {
     package let number: UInt32
     package let row: Int
@@ -215,4 +214,6 @@ package struct LinkRun: Equatable {
     package init(number: UInt32, row: Int, columns: Range<Int>) {
         (self.number, self.row, self.columns) = (number, row, columns)
     }
+
+    package var start: Viewport.Cell { .init(row: row, column: columns.lowerBound) }
 }

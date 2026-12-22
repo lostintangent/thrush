@@ -283,7 +283,7 @@ func link(handle: Int, x: Double, y: Double) -> Int {
         let left = metrics.x(lower)
         output.reset()
         output.put(left)
-        output.put(metrics.y(cell.row - viewport.top) - Float(viewport.part))
+        output.put(viewport.y(cell.row))
         output.put(metrics.x(upper) - left)
         output.put(Float(viewport.rowHeight))
         output.put(hit.link.uri)
@@ -702,7 +702,7 @@ private final class View {
         else { return 0 }
         var cell = (x: Float.nan, y: Float.nan)
         if let cursor = viewport.cursor {
-            cell = (metrics.x(cursor.column), metrics.y(cursor.row) - Float(viewport.part))
+            cell = (metrics.x(cursor.column), viewport.y(cursor.row))
         }
         output.reset()
         output.put(frame.colors == nil ? 0 : 1)
@@ -719,8 +719,8 @@ private final class View {
         output.put(cell.x)
         output.put(cell.y)
         let spinner = viewport.spinner(theme: theme)
-        output.put(metrics.x(spinner.column))
-        output.put(metrics.y(spinner.row) - Float(viewport.part))
+        output.put(metrics.x(spinner.cell.column))
+        output.put(viewport.y(spinner.cell.row))
         output.put(spinner.ink)
         output.put(viewport.matches.count)
         output.put(viewport.currentMatchNumber)

@@ -421,7 +421,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
 
     func selectAccessibleLine(_ row: Int) {
         selectionControls.beginSelection()
-        metalView.selectLine(row: row)
+        metalView.updateViewport { $0.selectLine(through: row) }
         UIAccessibility.post(notification: .layoutChanged,
                              argument: accessibilityElements?.compactMap { $0 as? UIAccessibilityElement }
                                  .first(where: { $0.accessibilityTraits.contains(.selected) }))
@@ -737,7 +737,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
         let next = search.searchDirection == .previous ? (current ?? links.count) - 1 : (current ?? -1) + 1
         guard links.indices.contains(next) else { return nil }
-        let (number, link, runs) = links[next]
+        let (number, link, runs) = (links[next].number, links[next].link, links[next].runs)
         let element = PhoneLinkElement(accessibilityContainer: self)
         element.number = number
         element.accessibilityLabel = metalView.linkText(runs)

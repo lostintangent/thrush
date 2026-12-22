@@ -3,7 +3,7 @@
 /// else changes, a view at the latest stays there and otherwise your place holds, as
 /// docs/design/scrolling.md describes. Every length is in device pixels.
 ///
-/// Cell indexes in this type include retained history. Only the native view deals in viewport coordinates.
+/// Every row here counts from the oldest in history, in the cells and ranges the viewport takes and those it gives.
 package struct Viewport {
     package struct Cell: Comparable {
         package var row: Int
@@ -64,10 +64,10 @@ package struct Viewport {
     /// What each row draws, which keeps the rows a renderer already has.
     package var rows = RowBuilder()
     var finder = LinkFinder()
-    /// The rows last taken from the content for the frame.
-    var taken: (offset: Int, around: Int, below: Int, rows: [Terminal.Row])?
+    /// The rows last taken from the content for a frame.
+    var taken: (range: Range<Int>, rows: [Terminal.Row])?
     /// The URLs last found in the shown rows.
-    var found: (top: Int, count: Int, links: [LinkFinder.Found])?
+    var found: (rows: Range<Int>, links: [LinkFinder.Found])?
     /// What find looks for, as scalars folded unless it matches case. It's empty when find has no query.
     var query: [UInt32] = []
     var matchesCase = false
@@ -130,17 +130,29 @@ package struct Viewport {
     /// How far the position sits below the top of the rows at rest. The terminal view rises by it, so a view that
     /// doesn't lift has none.
     package var lift: Int { lifts ? max(0, position - restTop) : 0 }
-    /// The first drawn row on the canvas. The lift raises the rows above it past the canvas's top, so nothing reads,
-    /// links or touches them.
-    package var firstRowOnCanvas: Int { lift / rowHeight }
-    /// Rows the frame shows above the screen, counted from its bottom.
-    package var offset: Int { historyCount - min(position, restTop) / rowHeight }
-    /// How far into its first row the frame starts, while the position sits above the rows at rest.
-    package var part: Int { position < restTop ? position % rowHeight : 0 }
-    /// The first drawn row, in absolute rows.
-    package var top: Int { historyCount - offset }
-    /// How many rows the frame takes from its first: each that crosses the canvas less its padding.
-    var reach: Int { metrics?.rows(part: part, height: height).upperBound ?? 0 }
+    /// Where the frame's top sits, from the content's top: at the position, or at the top of the rows at rest below it,
+    /// which the lift raises.
+    private var frameTop: Int { @inline(never) get { min(position, restTop) } }
+    /// How far into its first row the frame starts.
+    package var part: Int { frameTop % rowHeight }
+    /// The first row the frame shows.
+    package var top: Int { frameTop / rowHeight }
+    /// How many rows of history the frame shows above the screen.
+    package var offset: Int { historyCount - top }
+    /// The rows the frame shows: as many as the screen has, and any more that cross the canvas less its padding, down
+    /// to the screen's last. Out of line, so its readers share one copy.
+    package var rowsShown: Range<Int> {
+        @inline(never) get {
+            guard let box else { return 0..<0 }
+            let crossing = metrics?.rows(part: part, height: height).upperBound ?? 0
+            return top..<min(box.terminal.rowCount, top + max(box.terminal.size.rows, crossing))
+        }
+    }
+    /// The shown rows on the canvas. The lift raises the rows above them past the canvas's top, so nothing reads, links
+    /// or touches those.
+    package var rowsOnCanvas: Range<Int> { rowsShown.dropFirst(lift / rowHeight) }
+    /// Where a row's top sits on the canvas.
+    package func y(_ row: Int) -> Float { (metrics?.y(row) ?? 0) - Float(frameTop) }
     /// Out of line, so its callers share one copy.
     @inline(never)
     private func rows(fitting height: Int) -> Int { metrics?.rows(fitting: height) ?? 1 }

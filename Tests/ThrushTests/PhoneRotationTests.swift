@@ -170,7 +170,7 @@ private extension CanvasView {
     let size = try #require(metalView.gridSize)
     let safe = metrics.size(in: CGSize(width: frame.width, height: safeBottom - frame.minY))
     #expect(size == metrics.size(in: metalView.bounds.size) && size.rows > safe.rows)
-    #expect(metalView.convert(metalView.cellRect(row: size.rows - 1, column: 0), to: canvas).maxY > safeBottom)
+    #expect(metalView.convert(metalView.cellRect(.init(row: size.rows - 1, column: 0)), to: canvas).maxY > safeBottom)
 
     var shell = Terminal(size: size)
     _ = shell.write((1...80).map { "Line \($0)" }.joined(separator: "\r\n").utf8)

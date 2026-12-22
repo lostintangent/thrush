@@ -400,7 +400,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     override func selectAll(_ sender: Any?) {
         guard let size = metalView.viewport.source?.size else { return }
-        metalView.selection = .init(anchorRow: 0, anchorColumn: 0, headRow: size.rows - 1, headColumn: size.columns - 1)
+        let top = metalView.viewport.top
+        metalView.selection = .init(anchorRow: top, anchorColumn: 0, headRow: top + size.rows - 1, headColumn: size.columns - 1)
         selectionDidChange()
     }
 
@@ -958,11 +959,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private func installLinkToolTips(at time: TimeInterval) {
         let viewport = metalView.viewport
         let layout = LinkToolTipLayout(generation: viewport.source?.generation, offset: viewport.offset,
-                                       cell: metalView.cellRect(row: 0, column: 0))
+                                       cell: metalView.cellRect(.init(row: viewport.top, column: 0)))
         if let linkToolTips, linkToolTips.layout == layout || time - linkToolTips.installed < 0.25 { return }
         linkToolTips = (layout, time)
         removeAllToolTips()
-        for run in metalView.linkRuns() { addToolTip(metalView.rect(of: run), owner: self, userData: nil) }
+        for run in metalView.visibleLinks().flatMap(\.runs) { addToolTip(metalView.rect(of: run), owner: self, userData: nil) }
     }
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
@@ -1342,7 +1343,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
     override func accessibilityFrame(for range: NSRange) -> NSRect {
         guard let window, let valid = bounded(range, to: accessible.string.length),
-              let rect = metalView.rect(ofAbsolute: accessible.text.selection(in: characters(valid))) else {
+              let rect = metalView.rect(of: accessible.text.selection(in: characters(valid))) else {
             return .zero
         }
         return window.convertToScreen(convert(rect, to: nil))

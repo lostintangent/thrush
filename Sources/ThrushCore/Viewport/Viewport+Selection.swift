@@ -19,8 +19,8 @@ extension Viewport {
         return true
     }
 
-    /// Selects the logical line through a row, in absolute rows like the selection.
-    package mutating func selectLine(throughAbsoluteRow row: Int) {
+    /// Selects the logical line through a row.
+    package mutating func selectLine(through row: Int) {
         selection = box?.terminal.line(through: row)
     }
 
@@ -51,8 +51,8 @@ extension Viewport {
         guard let selection, let box, let metrics else { return (nil, nil) }
         func place(_ edge: Cell) -> (x: Double, top: Double, bottom: Double)? {
             guard rowsOnCanvas.contains(edge.row) else { return nil }
-            let y = Double(metrics.y(edge.row - top)) - Double(part)
-            return (Double(metrics.x(edge.column)), y, y + Double(rowHeight))
+            let top = Double(y(edge.row))
+            return (Double(metrics.x(edge.column)), top, top + Double(rowHeight))
         }
         let ends = box.terminal.edges(of: selection)
         return (place(ends.start), place(ends.end))
@@ -65,15 +65,10 @@ extension Viewport {
         var bounds: (left: Double, top: Double, right: Double, bottom: Double)?
         for row in rowsOnCanvas {
             guard let selected = selection.columns(in: row, of: box.terminal) else { continue }
-            let y = Double(metrics.y(row - top)) - Double(part)
+            let top = Double(y(row))
             let (left, right) = (Double(metrics.x(selected.lowerBound)), Double(metrics.x(selected.upperBound)))
-            bounds = (min(bounds?.left ?? left, left), bounds?.top ?? y, max(bounds?.right ?? right, right), y + Double(rowHeight))
+            bounds = (min(bounds?.left ?? left, left), bounds?.top ?? top, max(bounds?.right ?? right, right), top + Double(rowHeight))
         }
         return bounds
-    }
-
-    /// The drawn rows on the canvas, in absolute rows. The lift raises the rows above them past the canvas's top.
-    var rowsOnCanvas: Range<Int> {
-        top + firstRowOnCanvas..<top + max(firstRowOnCanvas, shownCount)
     }
 }

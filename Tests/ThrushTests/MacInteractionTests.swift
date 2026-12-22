@@ -33,7 +33,7 @@ private struct MacInputFixture {
 
     func mouse(_ type: NSEvent.EventType, row: Int, column: Int, clicks: Int = 1,
                flags: NSEvent.ModifierFlags = []) throws {
-        let cell = view.cellRect(row: row, column: column)
+        let cell = view.cellRect(.init(row: row, column: column))
         let position = input.convert(CGPoint(x: cell.midX, y: cell.midY), to: nil)
         let event = try #require(NSEvent.mouseEvent(with: type, location: position, modifierFlags: flags, timestamp: 0,
                                                    windowNumber: window.windowNumber, context: nil,
@@ -323,7 +323,7 @@ private struct MacInputFixture {
         default: input.mouseUp(with: event)
         }
     }
-    let cell = view.cellRect(row: 2, column: 1)
+    let cell = view.cellRect(.init(row: view.viewport.top + 2, column: 1))
     try mouse(.leftMouseDown, at: CGPoint(x: cell.midX, y: cell.midY))
     try mouse(.leftMouseDragged, at: CGPoint(x: cell.minX, y: -cell.height))
     try await waitFor("history scrolling to its oldest line under the held drag") { view.viewport.position == 0 }
@@ -340,12 +340,12 @@ private struct MacInputFixture {
     _ = terminal.write((1...10).map { "Line \($0)" }.joined(separator: "\r\n").utf8)
     host.view.display(terminal)
     try host.key(116, characters: "\u{F72C}", flags: .shift)
-    #expect(host.view.viewport.shownRows.first?.text == "Line 4")
+    #expect(host.view.viewport.shown.first?.text == "Line 4")
     let latest = try #require(host.input.subviews.compactMap { $0 as? MacLatestControl }.first)
     latest.performClick(nil)
     waitUntil { !host.view.viewport.isScrolling }
     #expect(host.view.viewport.isAtLatest && latest.isHidden)
-    #expect(host.view.viewport.shownRows.first?.text == "Line 7")
+    #expect(host.view.viewport.shown.first?.text == "Line 7")
 }
 
 /// Wheels and trackpads scroll a program that takes scrolling, and Shift keeps them local.
@@ -425,14 +425,14 @@ private struct MacInputFixture {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
     _ = terminal.write("\u{1b}]8;;https://example.com/docs\u{1b}\\the docs\u{1b}]8;;\u{1b}\\".utf8)
     host.view.display(terminal)
-    let docs = host.view.cellRect(row: 0, column: 4).union(host.view.cellRect(row: 0, column: 7))
+    let docs = host.view.cellRect(.init(row: 0, column: 4)).union(host.view.cellRect(.init(row: 0, column: 7)))
     host.view.addSubview(NSView(frame: host.input.convert(docs, to: host.view)))
     func cursor(at column: Int, flags: NSEvent.ModifierFlags = []) throws -> NSCursor {
         try host.mouse(.mouseMoved, row: 0, column: column, flags: flags)
         return NSCursor.current
     }
     func tip(_ column: Int) -> String {
-        let cell = host.view.cellRect(row: 0, column: column)
+        let cell = host.view.cellRect(.init(row: 0, column: column))
         return host.input.view(host.input, stringForToolTip: 0, point: CGPoint(x: cell.midX, y: cell.midY), userData: nil)
     }
 
@@ -462,7 +462,7 @@ private struct MacInputFixture {
                 NSMenuItem(title: opens == 1 ? "Maximize Split" : "Restore Split", action: nil, keyEquivalent: "")]
     }
     func menu() throws -> NSMenu {
-        let cell = host.view.cellRect(row: 0, column: 2)
+        let cell = host.view.cellRect(.init(row: 0, column: 2))
         let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown,
                                                    location: host.input.convert(CGPoint(x: cell.midX, y: cell.midY), to: nil),
                                                    modifierFlags: [], timestamp: 0, windowNumber: host.window.windowNumber,
@@ -500,7 +500,7 @@ private final class Counter: NSObject {
     var opened: [URL] = []
     host.view.openURL = { opened.append($0) }
     func point(_ column: Int) -> CGPoint {
-        let cell = host.view.cellRect(row: 0, column: column)
+        let cell = host.view.cellRect(.init(row: 0, column: column))
         return CGPoint(x: cell.midX, y: cell.midY)
     }
     func menu(_ column: Int) throws -> NSMenu {

@@ -1,6 +1,6 @@
 /// Two inclusive cells, from where a selection began to its moving end, so it may run either way. Selecting
-/// either column of a wide glyph covers the whole glyph. The view counts rows from the first drawn row, and
-/// `Viewport` and the rules below count them from the oldest row in history.
+/// either column of a wide glyph covers the whole glyph. Rows count from
+/// the oldest in history.
 package struct Selection: Equatable, Sendable {
     /// The zero-based row where the selection began.
     package let anchorRow: Int

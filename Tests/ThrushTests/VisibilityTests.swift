@@ -71,7 +71,7 @@ import ThrushCore
 
     update()
     #expect(!client.hasUnseenOutput)
-    #expect(metalView.viewport.shownRows.first?.text == "written while hidden")
+    #expect(metalView.viewport.shown.first?.text == "written while hidden")
     try await waitFor("the shown tab's first frame") { metalView.submissionCount > 0 }
 
     // A tab hidden after it showed lets go of its copy, so the shell's writes don't keep its old rows alive.
@@ -86,7 +86,7 @@ import ThrushCore
     try peer.send("\r\nwritten after clearing", opcode: .binary)
     try await waitFor("the unseen output") { client.hasUnseenOutput }
     update()
-    #expect(metalView.viewport.shownRows.contains { $0.text == "written after hiding" })
+    #expect(metalView.viewport.shown.contains { $0.text == "written after hiding" })
 
     update(selected: false)
     update(visible: false)
@@ -134,7 +134,7 @@ import ThrushCore
         open()
         try await waitFor("the reopened window's frame") {
             !client.hasUnseenOutput && metalView.submissionCount > drawn
-                && metalView.viewport.shownRows.contains { $0.text.hasSuffix("written while closed \(index)") }
+                && metalView.viewport.shown.contains { $0.text.hasSuffix("written while closed \(index)") }
         }
     }
     #expect(!window.isKeyWindow)
@@ -235,7 +235,7 @@ import ThrushCore
     let shown = try #require(targets.last)
     #expect(targets.count == drawn + 1 && shown.presentsWithTransaction && shown.focused)
     #expect(shown.width == Int(view.bounds.width * window.backingScaleFactor))
-    #expect(view.viewport.shownRows.contains { $0.text == "Written while hidden" })
+    #expect(view.viewport.shown.contains { $0.text == "Written while hidden" })
 
     // Shown again at once, as ⌘1 ⌘2 ⌘1 does, before its clear pixel presents, it draws the same way. Hidden once
     // more, it still gives up every surface.
@@ -313,7 +313,7 @@ import ThrushCore
     view.onFrameSubmitted = { [unowned view] _, _, _ in
         let target = Target()
         target.texture = view.currentDrawable?.texture
-        target.text = view.viewport.shownRows.map(\.text).joined(separator: "\n")
+        target.text = view.viewport.shown.map(\.text).joined(separator: "\n")
         target.presentsWithTransaction = view.metalLayer.presentsWithTransaction
         targets.append(target)
     }
@@ -419,7 +419,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
     }
     try await waitFor("the old window's shell") { await client.actor.status == .connected && peer.opens == 1 }
     try peer.send("prompt $ ", opcode: .binary)
-    try await waitFor("the prompt") { old.viewport.shownRows.first?.text.hasPrefix("prompt") == true }
+    try await waitFor("the prompt") { old.viewport.shown.first?.text.hasPrefix("prompt") == true }
 
     struct Frame {
         let text: String
@@ -428,7 +428,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
     }
     var frames: [Frame] = []
     new.onFrameSubmitted = { [unowned new] _, size, _ in
-        frames.append(Frame(text: new.viewport.shownRows.map(\.text).joined(separator: "\n"), size: size,
+        frames.append(Frame(text: new.viewport.shown.map(\.text).joined(separator: "\n"), size: size,
                             presentsWithTransaction: new.metalLayer.presentsWithTransaction))
     }
     func leave() {
@@ -513,5 +513,5 @@ import ThrushCore
     #expect(view.submissionCount == submissions)
     view.setDrawingVisible(true)
     #expect(view.viewport.source?.generation == terminal.generation)
-    #expect(view.viewport.shownRows.contains { $0.text == "Completed step 60" })
+    #expect(view.viewport.shown.contains { $0.text == "Completed step 60" })
 }

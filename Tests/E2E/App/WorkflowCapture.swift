@@ -82,11 +82,11 @@ struct WorkflowCapture: Encodable {
         windowSize = layout.windowSize
         gridInWindow = layout.gridInWindow
         keyboard = layout.keyboard
-        let first = layout.firstRow
-        selection = view.selection.map { [$0.anchorRow - first, $0.anchorColumn, $0.headRow - first, $0.headColumn] }
+        let first = layout.firstRow, top = view.viewport.top + first
+        selection = view.selection.map { [$0.anchorRow - top, $0.anchorColumn, $0.headRow - top, $0.headColumn] }
         copiedText = copied
         overlays = Self.overlays(over: view)
-        inkMask = view.viewport.shownRows.dropFirst(first).prefix(terminal.size.rows).map { row in
+        inkMask = view.viewport.shown.dropFirst(first).prefix(terminal.size.rows).map { row in
             var bytes = [UInt8](repeating: 48, count: terminal.size.columns)
             for col in bytes.indices {
                 let cell = row[col]
@@ -140,6 +140,6 @@ extension TerminalMetalView {
     /// The drawn rows the grid shows.
     var gridRows: [String] {
         guard let rows = viewport.source?.size.rows else { return [] }
-        return viewport.shownRows.dropFirst(firstGridRow).prefix(rows).map(\.text)
+        return viewport.shown.dropFirst(firstGridRow).prefix(rows).map(\.text)
     }
 }

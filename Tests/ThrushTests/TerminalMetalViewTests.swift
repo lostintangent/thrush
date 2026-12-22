@@ -22,12 +22,12 @@ import UIKit
     var terminal = Terminal(size: grid)
     for i in 0..<grid.rows * 2 { _ = terminal.write("row \(i)\r\n".utf8) }
     view.display(terminal)
-    let rest = view.cellRect(row: 2, column: 3)
+    let rest = view.cellRect(.init(row: view.viewport.top + 2, column: 3))
     view.updateViewport { _ = $0.scroll(by: 7 - $0.rowHeight) }
     #expect(view.viewport.part == 7)
-    let moved = view.cellRect(row: 2, column: 3)
+    let row = view.viewport.top + 2, moved = view.cellRect(.init(row: row, column: 3))
     #expect(moved == rest.offsetBy(dx: 0, dy: -7 / scale))
-    #expect(view.cell(at: .init(x: moved.midX, y: moved.minY + 0.01))?.row == 2)
+    #expect(view.cell(at: .init(x: moved.midX, y: moved.minY + 0.01))?.row == row)
 }
 
 @MainActor @Test func eachGridSizeIsReportedOnce() {
@@ -67,22 +67,21 @@ import UIKit
     _ = terminal.write("\(open("https://example.com/docs", id: "docs"))more\(close)".utf8)
     view.display(terminal)
 
-    let runs = view.linkRuns()
-    let docs = try #require(runs.first?.number)
-    #expect(view.rect(of: runs[0]) == view.cellRect(row: 0, column: 3).union(view.cellRect(row: 0, column: 9)))
+    let docs = try #require(view.visibleLinks().first?.number), runs = view.linkRuns(of: docs)
+    #expect(view.rect(of: runs[0]) == view.cellRect(.init(row: 0, column: 3)).union(view.cellRect(.init(row: 0, column: 9))))
 
     func center(_ row: Int, _ column: Int) -> CGPoint {
-        let cell = view.cellRect(row: row, column: column)
+        let cell = view.cellRect(.init(row: row, column: column))
         return CGPoint(x: cell.midX, y: cell.midY)
     }
     #expect(view.link(at: center(0, 3))?.number == docs)
-    let edge = view.cellRect(row: 0, column: 9)
+    let edge = view.cellRect(.init(row: 0, column: 9))
     #expect(view.link(at: CGPoint(x: edge.maxX + 2, y: edge.midY)) == nil)
 
     // A menu beside the link clears both rows it wraps across, but not the repeat two rows down.
     let wrapped = view.rect(of: runs[0]).union(view.rect(of: runs[1]))
     #expect(view.linkRect(at: center(0, 9)) == wrapped && view.linkRect(at: center(1, 0)) == wrapped)
-    #expect(view.linkRect(at: center(3, 0)) == view.rect(of: runs[4]))
+    #expect(view.linkRect(at: center(3, 0)) == view.rect(of: runs[2]))
     #expect(view.linkRect(at: center(0, 2)) == nil)
 }
 

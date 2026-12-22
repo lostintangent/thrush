@@ -35,9 +35,9 @@ final class PhoneAccessibleText {
                 let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
                 element.accessibilityLabel = label
                 element.accessibilityTraits = .staticText
-                let (row, last) = (line.rows.lowerBound - viewport.top, line.rows.upperBound - viewport.top)
-                let frame = metalView.cellRect(row: row, column: 0)
-                    .union(metalView.cellRect(row: last, column: source.size.columns - 1))
+                let row = line.rows.lowerBound
+                let frame = metalView.cellRect(.init(row: row, column: 0))
+                    .union(metalView.cellRect(.init(row: line.rows.upperBound, column: source.size.columns - 1)))
                 // Before the view has metrics, its cells have no size.
                 element.accessibilityFrameInContainerSpace = frame.isEmpty ? .zero
                     : view.convert(frame, from: metalView)
@@ -67,10 +67,11 @@ final class PhoneAccessibleText {
             element.accessibilityValue = spoken
             element.accessibilityTraits = [.staticText, .selected]
             if let selection = metalView.selection {
-                let endpoint = max(0, min(metalView.viewport.shownCount - 1, selection.headRow))
+                let shown = metalView.viewport.rowsShown
+                let endpoint = max(shown.lowerBound, min(shown.upperBound - 1, selection.headRow))
                 // A selection that ends on a row's edge has its head just outside the grid.
                 let column = max(0, min((metalView.gridSize?.columns ?? 1) - 1, selection.headColumn))
-                element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(row: endpoint, column: column),
+                element.accessibilityFrameInContainerSpace = view.convert(metalView.cellRect(.init(row: endpoint, column: column)),
                                                                           from: metalView)
             }
             element.accessibilityCustomActions = [

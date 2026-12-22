@@ -22,17 +22,16 @@ package struct LocalAddresses {
     package mutating func read(_ terminal: Terminal) {
         guard terminal.generation != generation else { return }
         generation = terminal.generation
-        let top = terminal.rowCount - terminal.size.rows
-        let rows = terminal.rows
+        let rows = terminal.rows, top = terminal.rowCount - rows.count
         let read = newestRow
         newestRow = max(read, rows.lazy.map { $0.generation }.max() ?? 0)
         guard newestRow > read else { return }
 
         var printed: [(row: Int, column: Int, address: String)] = []
-        for url in finder.find(in: terminal, top: top, count: rows.count)
-        where url.runs.contains(where: { rows[$0.row].generation > read }) {
+        for url in finder.find(in: terminal, rows: top..<terminal.rowCount)
+        where url.runs.contains(where: { rows[$0.row - top].generation > read }) {
             guard let address = url.link.localAddress else { continue }
-            printed.append((url.runs[0].row, url.runs[0].columns.lowerBound, address))
+            printed.append((url.runs[0].row - top, url.runs[0].columns.lowerBound, address))
         }
         for (y, row) in rows.enumerated() where row.generation > read && row.styles.contains(where: { $0.link != 0 }) {
             var link: UInt32 = 0

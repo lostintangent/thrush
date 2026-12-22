@@ -138,7 +138,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
 
     private var selectedRect: CGRect? {
         guard let selection = metalView.viewport.selection,
-              let rect = metalView.rect(ofAbsolute: selection) else { return nil }
+              let rect = metalView.rect(of: selection) else { return nil }
         return scrollView.convert(rect, from: metalView).intersection(scrollView.bounds)
     }
 
@@ -158,7 +158,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             actions.append(UIAction(title: "Select Line", image: UIImage(systemName: "text.line.first.and.arrowtriangle.forward"),
                                     attributes: .keepsMenuPresented) { [weak self] _ in
                 self?.metalView.updateViewport { viewport in
-                    if let selection = viewport.selection { viewport.selectLine(throughAbsoluteRow: selection.headRow) }
+                    if let selection = viewport.selection { viewport.selectLine(through: selection.headRow) }
                 }
             })
         }
