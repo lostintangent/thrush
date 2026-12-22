@@ -238,7 +238,11 @@ export class Driver {
     #attachment = 0;
     /** The terminal's end of the PTY, which the program writes to. */
     #program: { columns: number; rows: number } | undefined;
-    /** The title, working directory and progress the app last heard, with the progress as its state × 256 + percent. */
+    /**
+     * The title, working directory and progress the app last heard, with the progress as its state × 256 + percent.
+     * They outlive the terminal, which a socket client lets go of while no view shows it, so a new one's replay tells
+     * the app only what changed.
+     */
     #heard: [string, string, number] = ["", "", 0];
 
     constructor(options: TerminalClientOptions) {

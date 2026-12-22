@@ -630,7 +630,8 @@ private final class View {
     var width = 0
     /// What the terminal's next copy replaces the content the view shows with, if anything.
     var replaces: Viewport.Replacement?
-    /// The progress, title and working directory `thrush_changes` last reported.
+    /// The progress, title and working directory `thrush_changes` last reported, so a write that changes none of them
+    /// costs the driver nothing to decode. A new view starts it over, and the driver keeps what the app heard.
     var report: [UInt8] = []
     /// Whether input since the cursor's blink last restarted took the view to the latest or let go of the selection,
     /// so the view draws again.
