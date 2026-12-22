@@ -452,16 +452,14 @@ extension Terminal {
         }
 
         /// Appends glyphs from `next`, at or past the cells in use, until a zero-width one or one that doesn't fit
-        /// before `limit`. Returns how many it wrote.
-        mutating func appendRun(_ glyphs: Span<UInt32>, from next: inout Int, at column: Int, limit: Int,
-                                style: Style) -> UInt64 {
+        /// before `limit`.
+        mutating func appendRun(_ glyphs: Span<UInt32>, from next: inout Int, at column: Int, limit: Int, style: Style) {
             clearWideGlyph(across: column, style: style)
             // The columns past the run aren't in use, so the run can claim them all for its style.
             let style = position(of: style, for: column..<limit)
             extend(to: column)
             store(upTo: limit)
             var target = cells.mutableSpan
-            let first = next
             var end = column
             while next < glyphs.count {
                 let glyph = glyphs[next]
@@ -475,7 +473,6 @@ extension Terminal {
                 next &+= 1
             }
             length = end
-            return UInt64(next - first)
         }
 
         /// Adds a scalar to the character before `column`. Over a blank it's dropped, since there's no character

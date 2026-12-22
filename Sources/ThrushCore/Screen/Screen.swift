@@ -438,40 +438,42 @@ extension Terminal {
             inactive.keyboard = KeyboardStack()
         }
 
+        /// Changes a row and gives it a revision of its own, so a renderer draws it again.
+        @inline(__always)
+        private mutating func change(_ row: Int, _ body: (inout Row) -> Void) {
+            revision &+= 1
+            let index = active.index(of: row)
+            body(&active.rows[index])
+            active.rows[index].generation = revision
+        }
+
         // MARK: Print
 
         /// Prints a run of ASCII with autowrap on and insert mode off.
         mutating func print(_ ascii: Span<UInt8>, pen: Style) {
             var offset = 0
             while offset < ascii.count {
-                revision &+= 1
                 if column >= size.columns { wrap(pen: pen) }
-                let count = min(ascii.count - offset, size.columns - column)
+                let column = column, count = min(ascii.count - offset, size.columns - column)
                 let segment = ascii.extracting(offset..<(offset + count))
-                let index = active.index(of: row)
-                active.rows[index].writeASCII(segment, at: column, style: pen)
-                active.rows[index].generation = revision
+                change(row) { $0.writeASCII(segment, at: column, style: pen) }
                 active.column += count
                 offset += count
             }
         }
 
-        /// Prints glyphs that carry their widths, with autowrap on and insert mode off. Returns how many it printed.
-        mutating func print(_ glyphs: Span<UInt32>, pen: Style, joinsPrevious: inout Bool) -> UInt64 {
+        /// Prints glyphs that carry their widths, with autowrap on and insert mode off.
+        mutating func print(_ glyphs: Span<UInt32>, pen: Style, joinsPrevious: inout Bool) {
             var next = 0
             while next < glyphs.count {
-                let index = active.index(of: row)
+                let column = column, columns = size.columns
                 let glyph = StoredCell(glyph: glyphs[next])
                 let width = glyph.width
-                if width > 0, column + width <= size.columns, column >= active.rows[index].length {
-                    let n = active.rows[index].appendRun(glyphs, from: &next, at: column, limit: size.columns,
-                                                         style: pen)
-                    active.column = active.rows[index].length
-                    revision &+= n
-                    active.rows[index].generation = revision
+                if width > 0, column + width <= columns, column >= self[row: row].length {
+                    change(row) { $0.appendRun(glyphs, from: &next, at: column, limit: columns, style: pen) }
+                    active.column = self[row: row].length
                     joinsPrevious = true
                 } else if width > 0 {
-                    revision &+= 1
                     place(Unicode.Scalar(glyph.scalar)!, width: width, pen: pen, wraparound: true, insert: false)
                     joinsPrevious = true
                     next += 1
@@ -480,9 +482,7 @@ extension Terminal {
                     let mayJoin = glyphs[next] & StoredCell.mayJoin != 0
                     if joinsPrevious, column > 0, !mayJoin, scalar != "\u{fe0f}" {
                         // A combining mark joins the character before the cursor and leaves its width.
-                        revision &+= 1
-                        active.rows[index].append(scalar, before: column)
-                        active.rows[index].generation = revision
+                        change(row) { $0.append(scalar, before: column) }
                     } else {
                         // Only a glyph the parser decodes as zero width may join the character before it. One that
                         // may join though it has a width of its own takes that width.
@@ -494,7 +494,6 @@ extension Terminal {
                     next += 1
                 }
             }
-            return UInt64(glyphs.count)
         }
 
         /// Prints one scalar. When `joinsPrevious`, a scalar that joins the character before the cursor adds to it.
@@ -502,10 +501,8 @@ extension Terminal {
         @inline(never)
         mutating func print(_ scalar: Unicode.Scalar, width: Int, pen: Style, wraparound: Bool, insert: Bool,
                             joinsPrevious: Bool = true) {
-            revision &+= 1
             if joinsPrevious, column > 0,
-               let joined = active.rows[active.index(of: row)].width(joining: scalar.value, width: width,
-                                                                     before: column) {
+               let joined = self[row: row].width(joining: scalar.value, width: width, before: column) {
                 return join(scalar, width: joined, pen: pen, wraparound: wraparound, insert: insert)
             }
             place(scalar, width: width, pen: pen, wraparound: wraparound, insert: insert)
@@ -516,17 +513,16 @@ extension Terminal {
         /// it doesn't fit, and it stays as it was without the scalar.
         private mutating func join(_ scalar: Unicode.Scalar, width: Int, pen: Style, wraparound: Bool,
                                    insert: Bool) {
-            let index = active.index(of: row)
-            let start = active.rows[index].start(before: column)
-            let character = active.rows[index].stored(at: start)
+            let column = column
+            let start = self[row: row].start(before: column)
+            let character = self[row: row].stored(at: start)
             let widens = width > character.width
             guard !widens || start + width <= size.columns || wraparound else { return }
-            active.rows[index].append(scalar, before: column)
-            active.rows[index].generation = revision
+            change(row) { $0.append(scalar, before: column) }
             guard widens else { return }
-            let cluster = active.rows[index].clusters[start]
+            let cluster = self[row: row].clusters[start]
             // In insert mode the narrow character leaves its cell first, so the row shifts one more column.
-            if insert { active.rows[index].shift(from: start, by: -1, style: pen) }
+            if insert { change(row) { $0.shift(from: start, by: -1, style: pen) } }
             active.column = start
             place(Unicode.Scalar(character.scalar)!, cluster: cluster, width: width, pen: pen, wraparound: wraparound,
                   insert: insert)
@@ -542,12 +538,7 @@ extension Terminal {
             let advance = max(1, width)
             if column + advance > size.columns {
                 if wraparound {
-                    if column < size.columns {
-                        let index = active.index(of: row)
-                        active.rows[index].erase(column..<size.columns, style: pen.eraseStyle)
-                        active.rows[index].generation = revision
-                        revision &+= 1
-                    }
+                    if column < size.columns { erase(column..<size.columns, inRow: row, style: pen.eraseStyle) }
                     wrap(pen: pen)
                 } else {
                     // Without autowrap, each character replaces the last column. A wide one doesn't fit there.
@@ -555,16 +546,18 @@ extension Terminal {
                     if width == 2 { return }
                 }
             }
-            let index = active.index(of: row)
-            if insert { active.rows[index].shift(from: column, by: width, style: pen) }
-            active.rows[index].write(scalar, cluster: cluster, at: column, width: width, style: pen)
-            active.rows[index].generation = revision
+            let column = column
+            change(row) {
+                if insert { $0.shift(from: column, by: width, style: pen) }
+                $0.write(scalar, cluster: cluster, at: column, width: width, style: pen)
+            }
             active.column += advance
         }
 
         /// Text that reaches the right margin continues at the start of the next row, which continues this
         /// row's line. At the bottom margin the region scrolls up, and below the region the last row stays.
         private mutating func wrap(pen: Style) {
+            revision &+= 1
             active.column = 0
             if row == scrollRegion.upperBound {
                 active.scroll(scrollRegion, up: 1, style: pen.eraseStyle, intoHistory: true, wrapped: true,
@@ -613,20 +606,15 @@ extension Terminal {
         /// Moves a row's cells from `column` on toward its end by `offset`, where those pushed past it go, or when it's
         /// negative, back over the cells at `column`. The cells that open up become blanks in `style`.
         mutating func shift(inRow row: Int, from column: Int, by offset: Int, style: Style) {
-            revision &+= 1
-            let index = active.index(of: row)
-            active.rows[index].shift(from: column, by: offset, style: style)
-            active.rows[index].generation = revision
+            change(row) { $0.shift(from: column, by: offset, style: style) }
         }
 
         // MARK: Erase
 
         /// Blanks cells in a row in `style`, clipped to the row.
         mutating func erase(_ columns: Range<Int>, inRow row: Int, style: Style) {
-            revision &+= 1
-            let index = active.index(of: row)
-            active.rows[index].erase(columns.clamped(to: 0..<size.columns), style: style)
-            active.rows[index].generation = revision
+            let columns = columns.clamped(to: 0..<size.columns)
+            change(row) { $0.erase(columns, style: style) }
         }
 
         /// Replaces whole rows with blanks in `style`, each starting a new line.
@@ -654,14 +642,12 @@ extension Terminal {
 
         /// Sets a row's command mark, counting rows from the oldest in history.
         mutating func mark(_ row: Int, as mark: CommandMark) {
-            revision &+= 1
             let history = active.history.count
             if row < history {
+                revision &+= 1
                 active.history.mark(row, as: mark, generation: revision)
             } else {
-                let index = active.index(of: row - history)
-                active.rows[index].mark = mark
-                active.rows[index].generation = revision
+                change(row - history) { $0.mark = mark }
             }
         }
 

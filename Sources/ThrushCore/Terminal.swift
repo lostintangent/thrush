@@ -351,10 +351,10 @@ public struct Terminal: Sendable {
         case .ascii(let run):
             screen.print(bytes.extracting(run), pen: pen)
             followsText = true
-            generation &+= 1
         case .glyphs(let count):
-            generation &+= screen.print(parser.glyphs.span.extracting(..<count), pen: pen, joinsPrevious: &followsText)
+            screen.print(parser.glyphs.span.extracting(..<count), pen: pen, joinsPrevious: &followsText)
         }
+        generation &+= 1
     }
 
     /// Prints one character at a time through the active character set, in insert mode or with autowrap off.
