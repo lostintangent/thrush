@@ -15,10 +15,20 @@ package struct ConformanceCase: Decodable, Sendable {
         case checkpoint(String, includesHistory: Bool)
     }
 
+    /// A palette in the reference theme's `#rrggbb` colors.
     struct Colors: Codable, Sendable {
         var foreground: String
         var background: String
         var ansi: [String]
+
+        var thrushPalette: Terminal.Palette {
+            func rgb(_ text: String) -> Terminal.RGB {
+                let value = UInt32(text.dropFirst(), radix: 16) ?? 0
+                return Terminal.RGB(red: UInt8(value >> 16), green: UInt8(truncatingIfNeeded: value >> 8),
+                                    blue: UInt8(truncatingIfNeeded: value))
+            }
+            return Terminal.Palette(foreground: rgb(foreground), background: rgb(background), ansi: ansi.map(rgb))
+        }
     }
 
     /// A readable identity such as `DCH 1 · at the last column`.
@@ -86,16 +96,7 @@ package struct ConformanceCase: Decodable, Sendable {
         }
     }
 
-    var thrushPalette: Terminal.Palette {
-        guard let palette else { return .default }
-        func rgb(_ text: String) -> Terminal.RGB {
-            let value = UInt32(text.dropFirst(), radix: 16) ?? 0
-            return Terminal.RGB(red: UInt8(value >> 16), green: UInt8(truncatingIfNeeded: value >> 8),
-                                blue: UInt8(truncatingIfNeeded: value))
-        }
-        return Terminal.Palette(foreground: rgb(palette.foreground), background: rgb(palette.background),
-                                ansi: palette.ansi.map(rgb))
-    }
+    var thrushPalette: Terminal.Palette { palette?.thrushPalette ?? .default }
 }
 
 extension Terminal {
