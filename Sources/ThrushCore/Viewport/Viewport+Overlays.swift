@@ -92,9 +92,9 @@ extension Viewport {
     /// Another terminal, screen or grid shows, so nothing drawn over the rows is about them anymore.
     mutating func clearOverlays() { (hoveredCommand, landedCommand, erased, beforeDelete) = (nil, nil, [], nil) }
 
-    /// When the picture next changes on its own after `time`: at once while an animation plays or blinking text fades,
-    /// otherwise when a landed command's bar starts to fade or a blink next switches. It's nil when nothing plays or
-    /// blinks.
+    /// When the picture next changes on its own after the frame drawn at `time`: at once while an animation plays or
+    /// blinking text fades, so every refresh draws, otherwise when a landed command's bar starts to fade or a blink
+    /// next switches. It's nil when nothing plays or blinks.
     package func nextFrame(after time: Double) -> Double? {
         if copyGlow.isPlaying || findPop.isPlaying || hoveredCommand?.fade.isPlaying == true || !erased.isEmpty {
             return time

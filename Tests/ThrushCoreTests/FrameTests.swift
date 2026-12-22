@@ -10,12 +10,10 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
                   cursorBlinks: Bool = false, cursorShape: Terminal.CursorShape = .block,
                   reducesMotion: Bool = false) -> Viewport.Frame {
     let canvas = metrics.canvas(for: terminal.size)
-    var frame = builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
-                              height: canvas.height, metrics: metrics, theme: theme, selection: selection,
-                              focused: focused, at: time, cursorBlinks: cursorBlinks, cursorShape: cursorShape,
-                              reducesMotion: reducesMotion)
-    frame.nextFrame = builder.nextFrame(after: time)
-    return frame
+    return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
+                         height: canvas.height, metrics: metrics, theme: theme, selection: selection,
+                         focused: focused, at: time, cursorBlinks: cursorBlinks, cursorShape: cursorShape,
+                         reducesMotion: reducesMotion)
 }
 
 /// A viewport of the terminal on the canvas its grid needs.
@@ -365,10 +363,11 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
             let frame = draw(&fresh, terminal, at: time)
             #expect(frame.blinks && frame.blinkOpacity == 0, "At \(time)")
             // It sleeps until the fade in.
-            #expect(abs(frame.nextFrame! - (start + hiddenUntil)) < 1e-6, "At \(time)")
+            #expect(abs(fresh.nextFrame(after: time)! - (start + hiddenUntil)) < 1e-6, "At \(time)")
             // A view that last drew mid-fade, and missed every frame since, still draws it hidden.
-            let fading = draw(&jumping, terminal, at: start + TextBlink.shown + TextBlink.fadeOut / 2)
-            #expect(fading.blinkOpacity > 0 && fading.blinkOpacity < 1 && fading.nextFrame == start + TextBlink.shown + TextBlink.fadeOut / 2)
+            let midFade = start + TextBlink.shown + TextBlink.fadeOut / 2
+            let fading = draw(&jumping, terminal, at: midFade)
+            #expect(fading.blinkOpacity > 0 && fading.blinkOpacity < 1 && jumping.nextFrame(after: midFade) == midFade)
             #expect(draw(&jumping, terminal, at: time).blinkOpacity == 0, "At \(time)")
         }
     }
@@ -391,13 +390,13 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     func frame(at time: Double) -> Viewport.Frame { draw(&builder, terminal, at: time, cursorBlinks: true) }
     let start = 1_000.25, interval = CursorBlink.interval
     let first = frame(at: start)
-    #expect(first.cursor != nil && first.nextFrame == start + interval)
+    #expect(first.cursor != nil && builder.nextFrame(after: start) == start + interval)
     // Between switches the frame holds.
     #expect(frame(at: start + 0.3).cursor != nil)
     for time in [start + interval, start + 0.9] {
         let hidden = frame(at: time)
         // The blink builds no row.
-        #expect(hidden.cursor == nil && hidden.rowsBuilt == 0 && hidden.nextFrame == start + 2 * interval)
+        #expect(hidden.cursor == nil && hidden.rowsBuilt == 0 && builder.nextFrame(after: time) == start + 2 * interval)
     }
     #expect(frame(at: start + 2 * interval).cursor != nil)
 
@@ -418,7 +417,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     #expect(frame(at: moved - 0.1).cursor == nil)
     _ = terminal.write("x".utf8)
     let after = frame(at: moved)
-    #expect(after.cursor != nil && after.nextFrame == moved + interval)
+    #expect(after.cursor != nil && builder.nextFrame(after: moved) == moved + interval)
 
     // A view that hides stops the blink, so it starts shown when it draws again.
     builder.stopBlinking()
@@ -440,9 +439,10 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     func blinks(focused: Bool = true, cursorBlinks: Bool = true) -> Bool {
         var builder = RowBuilder()
         let first = draw(&builder, terminal, focused: focused, at: 0, cursorBlinks: cursorBlinks)
+        let next = builder.nextFrame(after: 0)
         let later = draw(&builder, terminal, focused: focused, at: CursorBlink.interval, cursorBlinks: cursorBlinks)
         #expect(first.cursor != nil)
-        #expect((first.nextFrame != nil) == (later.cursor == nil))
+        #expect((next != nil) == (later.cursor == nil))
         return later.cursor == nil
     }
     #expect(blinks() && !blinks(cursorBlinks: false))
@@ -500,7 +500,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
         let opacities = (0...28).map { refresh in
             let time = 3 + Double(refresh) / 60
             let frame = draw(&viewport, at: time, reducesMotion: reducesMotion)
-            #expect(frame.nextFrame == (frame.overlays.isEmpty ? nil : time) && !frame.moves)
+            #expect(viewport.nextFrame(after: time) == (frame.overlays.isEmpty ? nil : time) && !frame.moves)
             return frame.overlays.first?.opacity
         }
         #expect(opacities[0] == 0.45 && opacities[12]! < 0.45 && opacities[26]! < 0.01 && opacities[28] == nil)
@@ -754,10 +754,10 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
     viewport.hoverCommand(at: beside(1))
     #expect(draw(&viewport, at: 1).overlays.isEmpty && viewport.nextFrame(after: 1) == 1)
     let rising = draw(&viewport, at: 1 + 3 / 60)
-    #expect(rising.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_FFFF)]] && rising.nextFrame == 1 + 3 / 60)
+    #expect(rising.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_FFFF)]] && viewport.nextFrame(after: 1 + 3 / 60) == 1 + 3 / 60)
     #expect(abs(rising.overlays[0].opacity - 0.11) < 0.001 && rising.overlays[0].clip == rising.clip)
     let shown = draw(&viewport, at: 2)
-    #expect(shown.overlays.map(\.opacity) == [0.22] && shown.nextFrame == nil)
+    #expect(shown.overlays.map(\.opacity) == [0.22] && viewport.nextFrame(after: 2) == nil)
 
     // A pointer that crosses the padding in a frame or two takes the bar only as far as it faded in, and it fades
     // out over 0.15 s, here at a frame every 1/64 s.
@@ -772,7 +772,7 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
         let time = 4 + Double(refresh) / 64
         let fading = draw(&viewport, at: time)
         guard let opacity = fading.overlays.first?.opacity else {
-            #expect(fading.nextFrame == nil && viewport.hoveredCommand == nil)
+            #expect(viewport.nextFrame(after: time) == nil && viewport.hoveredCommand == nil)
             break
         }
         opacities.append(opacity)
@@ -805,17 +805,18 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
     viewport.landedCommand = .init(prompt: 1)
     let landed = draw(&viewport, accent: pink, at: 5)
     #expect(landed.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_2D55)]])
-    #expect(landed.overlays.map(\.opacity) == [1] && landed.nextFrame == 6)
-    #expect(draw(&viewport, accent: pink, at: 5.5).nextFrame == 6)
+    #expect(landed.overlays.map(\.opacity) == [1] && viewport.nextFrame(after: 5) == 6)
+    _ = draw(&viewport, accent: pink, at: 5.5)
+    #expect(viewport.nextFrame(after: 5.5) == 6)
     var opacities: [Float] = []
     for refresh in 0... {
         let time = 6 + Double(refresh) / 64
         let fading = draw(&viewport, accent: pink, at: time)
         guard let opacity = fading.overlays.first?.opacity else {
-            #expect(fading.nextFrame == nil && viewport.landedCommand == nil)
+            #expect(viewport.nextFrame(after: time) == nil && viewport.landedCommand == nil)
             break
         }
-        #expect(fading.nextFrame == time)
+        #expect(viewport.nextFrame(after: time) == time)
         opacities.append(opacity)
     }
     #expect(opacities.first == 1 && opacities.count == 16)

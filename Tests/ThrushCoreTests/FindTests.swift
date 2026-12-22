@@ -223,7 +223,7 @@ private func fourErrors() -> Terminal {
                 let frame = viewport.frame(width: 200, height: 20, theme: .dark, at: time,
                                            reducesMotion: reducesMotion)!
                 #expect(frame.moves || frame.overlays.isEmpty)
-                #expect(frame.nextFrame == (frame.moves ? time : nil))
+                #expect(viewport.nextFrame(after: time) == (frame.moves ? time : nil))
                 return frame.moves ? frame.overlays.first?.scale ?? 1 : nil
             }
         }

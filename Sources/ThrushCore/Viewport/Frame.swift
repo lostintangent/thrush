@@ -77,10 +77,6 @@ extension Viewport {
         package var blinks = false
         /// The opacity blinking ink takes, from 1 while it shows to 0 while it's hidden.
         package var blinkOpacity: Float = 1
-        /// When the picture next changes on its own, at the next fade of blinking text or switch of the cursor's
-        /// blink, on the clock the frame's time came from. A time no later than the frame's own means it changes at
-        /// every refresh, as during a fade. It's nil when nothing blinks.
-        package var nextFrame: Double?
         /// How many rows this frame built rather than took from earlier ones.
         package var rowsBuilt = 0
         /// Whether something moves until the next frame, as find's pop does. Motion looks smooth only at the

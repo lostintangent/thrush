@@ -598,18 +598,20 @@ package final class TerminalMetalView: PlatformView {
     /// A client hands it the copy `Terminal.snapshot()` makes, so the view holds none of what only writing needs.
     func display(_ next: Terminal) { show(synchronizedOutput.submit(next, at: CACurrentMediaTime())) }
 
-    /// Shows what synchronized output released, and has the pacer wake at the deadline of what it holds.
+    /// Shows what synchronized output released, or has the pacer draw at the deadline of what it still holds.
     private func show(_ released: Terminal?) {
-        framePacer.deadline = synchronizedOutput.deadline
-        if let released { accept(released) }
+        if let released { accept(released) } else if synchronizedOutput.deadline != nil { scheduleNextFrame() }
     }
 
-    /// Shows the held synchronized output, once its deadline has passed at `time`.
-    func releaseSynchronizedOutput(at time: Double) { show(synchronizedOutput.release(at: time)) }
+    /// When the view next changes on its own after `time`: when its picture does, or when held output shows anyway.
+    private func nextFrame(after time: Double) -> Double? {
+        [viewport.nextFrame(after: time), synchronizedOutput.deadline].compactMap(\.self).min()
+    }
 
-    private func forgetSynchronizedOutput() {
-        synchronizedOutput.reset()
-        framePacer.deadline = nil
+    /// Tells the pacer when the view next changes, unless a frame that's already due will.
+    private func scheduleNextFrame() {
+        guard active, isInOpenWindow, !framePacer.changing else { return }
+        framePacer.nextFrame = nextFrame(after: framePacer.frameTime)
     }
 
     private func accept(_ next: Terminal, holdsForLift: Bool = true) {
@@ -626,7 +628,7 @@ package final class TerminalMetalView: PlatformView {
 
     /// Install a replay, retained screen, or new shell without disturbing its native responder.
     func replaceDisplayedTerminal(_ next: Terminal, keepingPreviousShell: Bool = false) {
-        forgetSynchronizedOutput()
+        synchronizedOutput.reset()
         replace(next, keepingPreviousShell: keepingPreviousShell)
     }
 
@@ -704,7 +706,7 @@ package final class TerminalMetalView: PlatformView {
     /// shows the final screen when it draws again.
     /// Simulator provides the GPU completion callback in place of a drawable presentation handler.
     func presentFinal(_ next: Terminal) async {
-        forgetSynchronizedOutput()
+        synchronizedOutput.reset()
         accept(next, holdsForLift: false)
         guard active, isInOpenWindow, MetalContext.device != nil else { return }
         finishFinalFrame()
@@ -723,7 +725,7 @@ package final class TerminalMetalView: PlatformView {
     /// Clears the displayed screen, selection, scroll position and pending input before displaying a different terminal.
     func reset() {
         finishFinalFrame()
-        forgetSynchronizedOutput()
+        synchronizedOutput.reset()
         #if os(macOS)
         macInput.invalidateAccessibleText()
         #else
@@ -988,7 +990,7 @@ package final class TerminalMetalView: PlatformView {
     /// view to take as it shows.
     func releaseTerminal() {
         guard !active else { return }
-        forgetSynchronizedOutput()
+        synchronizedOutput.reset()
         viewport.release()
     }
 
@@ -1159,12 +1161,11 @@ package final class TerminalMetalView: PlatformView {
     /// Shows a blinking cursor and starts its blink again, as a keystroke does.
     func restartCursorBlink() {
         guard active, isInOpenWindow else { return }
-        let now = framePacer.frameTime
-        if viewport.rows.restartCursorBlink(at: now) {
+        if viewport.rows.restartCursorBlink(at: framePacer.frameTime) {
             invalidateFrame()
-        } else if !framePacer.changing {
+        } else {
             // The next switch comes later, and a wake for the old one would draw an unchanged frame.
-            framePacer.nextFrame = viewport.nextFrame(after: now)
+            scheduleNextFrame()
         }
     }
 
@@ -1182,10 +1183,9 @@ package final class TerminalMetalView: PlatformView {
     package private(set) var currentDrawable: (any CAMetalDrawable)?
 
     /// Submits the pending terminal frame when the pacer, or the display pass on iPhone, asks the view to draw.
-    package func draw() {
+    /// The frame's cost runs from when it was `due` until its GPU work ends.
+    package func draw(due: Double = CACurrentMediaTime()) {
         guard active || drawsFirstFrame, dirty, inFlight < 3, isInOpenWindow else { return }
-        // A frame's cost runs from when the pacer scheduled it until its GPU work ends.
-        let due = framePacer.due ?? CACurrentMediaTime()
         if let clearPixel {
             // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
             clearPixel.waitUntilCompleted()
@@ -1196,6 +1196,7 @@ package final class TerminalMetalView: PlatformView {
         // output completes releases, and its layout presents with this frame.
         takingOutput = true
         beforeOutputDraw?()
+        if let released = synchronizedOutput.release(at: framePacer.frameTime) { accept(released) }
         takingOutput = false
         updateGeometry()
         #if os(macOS)
@@ -1228,7 +1229,7 @@ package final class TerminalMetalView: PlatformView {
         }
         currentDrawable = drawable
         defer { currentDrawable = nil }
-        let size = frameSize
+        let size = frameSize, time = framePacer.frameTime
         var viewportFrame: Viewport.Frame?
         func encode() throws -> any MTLCommandBuffer {
             // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
@@ -1237,7 +1238,7 @@ package final class TerminalMetalView: PlatformView {
                                            accent: viewport.landedCommand == nil ? nil : accent,
                                            marksLinks: Self.marksLinks,
                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
-                                           focused: drawsFocused, at: framePacer.frameTime,
+                                           focused: drawsFocused, at: time,
                                            cursorBlinks: cursorBlinks && !prefersNonBlinkingCursor,
                                            cursorShape: cursorShape, reducesMotion: reducesMotion)
             // A frame whose glyphs the atlas couldn't hold draws again on the page it started over.
@@ -1273,7 +1274,7 @@ package final class TerminalMetalView: PlatformView {
             showsFrame = true
             drawsFirstFrame = false
             // An inactive view's frame wakes nothing after it, such as a blink.
-            framePacer.drew(next: active ? viewportFrame?.nextFrame : nil, moves: active && viewportFrame?.moves == true)
+            framePacer.drew(next: active ? nextFrame(after: time) : nil, moves: active && viewportFrame?.moves == true)
             inFlight += 1
             submissionCount += 1
             #if os(iOS)

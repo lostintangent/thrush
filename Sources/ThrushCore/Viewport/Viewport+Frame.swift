@@ -129,7 +129,6 @@ extension Viewport {
                      height: height, links: links, theme: theme, accent: accent,
                      blockCursor: focused && (box.terminal.modes.cursorShape ?? cursorShape) == .block,
                      reducesMotion: reducesMotion, at: time)
-        frame.nextFrame = nextFrame(after: time)
         return frame
     }
 

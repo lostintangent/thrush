@@ -14,20 +14,12 @@ import UIKit
 @MainActor
 final class FramePacer {
     private var schedule = Schedule()
-    /// When the frame in progress was due, so its cost includes any wait past that.
-    private(set) var due: Double?
-    /// When the picture next changes on its own, from the latest frame. At or before the frame time, the picture
-    /// changes at every refresh, so each tick draws until a frame says otherwise.
+    /// When the view next changes on its own. Once that has come, every tick draws until a frame says otherwise.
     var nextFrame: Double? {
         didSet {
-            changing = nextFrame.map { $0 <= frameTime } ?? false
             armWake()
             updateLink()
         }
-    }
-    /// When synchronized output that hasn't ended shows anyway. The pacer has the view release it then.
-    var deadline: Double? {
-        didSet { if deadline != oldValue { armWake() } }
     }
     /// Whether the waiting frame would show a grid its program hasn't answered yet. The frame waits for the answer
     /// until its refresh's deadline, so the refresh that starts a resize shows the program's new grid rather than the
@@ -36,7 +28,7 @@ final class FramePacer {
         didSet { if awaitsAnswer != oldValue, let pending { arm(drawTime(for: pending)) } }
     }
     /// Whether the picture changes at every refresh, as during a fade, so every tick draws.
-    private(set) var changing = false
+    var changing: Bool { nextFrame.map { $0 <= frameTime } ?? false }
     /// Whether the latest frame moves something, which looks smooth only at the display's own rate.
     private var moves = false
     /// When a frame drawn now shows on the media clock: the refresh the link last ticked for, or now once that
@@ -45,10 +37,8 @@ final class FramePacer {
 
     private unowned let view: TerminalMetalView
     private(set) var link: CADisplayLink?
-    /// Whether the link ticks at the display's own rate for output or motion, rather than a fade's slower one.
-    private var linkAtDisplayRate: Bool?
     private var timer: DispatchSourceTimer?
-    /// Sleeps until the picture next changes or held output must show.
+    /// Sleeps until the view next changes on its own.
     private var wake: DispatchSourceTimer?
     /// The refresh the latest tick was for.
     private var target = 0.0
@@ -144,7 +134,6 @@ final class FramePacer {
         tickDraws = false
         awaitsAnswer = false
         nextFrame = nil
-        deadline = nil
         link?.invalidate()
         link = nil
     }
@@ -164,31 +153,18 @@ final class FramePacer {
         timer?.schedule(deadline: Self.uptime(time), leeway: .microseconds(50))
     }
 
-    /// Sleeps until the next blink or the synchronized output deadline. A blink's frame waits for a tick anyway,
-    /// so this timer needn't be strict.
+    /// Sleeps until the view next changes, unless it's changing already. Its frame waits for a tick anyway, so this
+    /// timer needn't be strict.
     private func armWake() {
-        var time = deadline
-        if !changing, let nextFrame { time = min(time ?? nextFrame, nextFrame) }
-        guard let time else {
+        guard let nextFrame, !changing else {
             wake?.schedule(deadline: .distantFuture)
             return
         }
-        wake = wake ?? Self.timer { [weak self] in self?.woke() }
-        wake?.schedule(deadline: Self.uptime(time), leeway: .milliseconds(4))
-    }
-
-    private func woke() {
-        let now = CACurrentMediaTime()
-        if let deadline, deadline <= now + 0.0001 {
-            // The view sets the gate's next deadline as it releases this one.
-            self.deadline = nil
-            view.releaseSynchronizedOutput(at: max(now, deadline))
+        wake = wake ?? Self.timer { [weak self] in
+            self?.updateLink()
+            self?.armWake()
         }
-        if !changing, let nextFrame, nextFrame <= now + 0.0001 {
-            changing = true
-            updateLink()
-        }
-        armWake()
+        wake?.schedule(deadline: Self.uptime(nextFrame), leeway: .milliseconds(4))
     }
 
     /// A timer on the main queue that calls `fire`, once it's scheduled.
@@ -210,9 +186,7 @@ final class FramePacer {
         let time = drawTime(for: pending)
         // Output arrived after the timer fired and before this ran, so wait for it to pause.
         if time > CACurrentMediaTime() + 0.0001 { return arm(time) }
-        due = time
-        view.draw()
-        due = nil
+        view.draw(due: time)
         // A frame that couldn't draw, such as with three already in flight, draws when one completes.
         self.pending = nil
     }
@@ -263,18 +237,13 @@ final class FramePacer {
             link = view.window?.windowScene?.displayLink(target: tick, selector: #selector(Tick.fire(_:)))
             #endif
             link?.add(to: .main, forMode: .common)
-            linkAtDisplayRate = nil
         }
         guard let link else { return }
-        let output = pending != nil || awaitingTick
-        let displayRate = output || changing && moves
-        if linkAtDisplayRate != displayRate {
-            linkAtDisplayRate = displayRate
-            // Output and motion follow the display's own rate. An opacity fade looks smooth at 60 Hz, and
-            // ProMotion would spend twice the frames.
-            link.preferredFrameRateRange = displayRate ? .default
-                : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-        }
+        // Output and motion follow the display's own rate. An opacity fade looks smooth at 60 Hz, and ProMotion
+        // would spend twice the frames.
+        let rate = pending != nil || awaitingTick || changing && moves ? CAFrameRateRange.default
+            : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        if link.preferredFrameRateRange != rate { link.preferredFrameRateRange = rate }
     }
 }
 

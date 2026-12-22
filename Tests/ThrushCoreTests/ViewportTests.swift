@@ -1774,7 +1774,10 @@ private func fadingText(_ steps: [(key: Terminal.Input?, echo: String)]) -> [Str
         for quad in frame?.overlays.flatMap(\.quads) ?? [] where quad.material == Material.glyph {
             if case .text(let text, _, _, _, _) = viewport.rows.key(quad.glyph) { cells[Int(quad.x) / 10] = text }
         }
-        while viewport.frame(width: 400, height: 80, theme: .dark, at: time)?.nextFrame != nil { time += 1.0 / 60 }
+        while viewport.nextFrame(after: time) != nil {
+            time += 1.0 / 60
+            _ = viewport.frame(width: 400, height: 80, theme: .dark, at: time)
+        }
         guard let first = cells.keys.min(), let last = cells.keys.max() else { return "" }
         return (first...last).map { cells[$0] ?? " " }.joined()
     }
@@ -1905,7 +1908,7 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
         let opacities = (0...8).map { refresh in
             let time = 3 + Double(refresh) / 60
             let frame = viewport.frame(width: 400, height: 80, theme: .dark, at: time, reducesMotion: reducesMotion)!
-            #expect(frame.nextFrame == (frame.overlays.isEmpty ? nil : time) && !frame.moves)
+            #expect(viewport.nextFrame(after: time) == (frame.overlays.isEmpty ? nil : time) && !frame.moves)
             return frame.overlays.last?.opacity
         }
         #expect(opacities[0] == 1 && opacities[4]! < 0.5 && opacities[7]! < 0.05 && opacities[8] == nil)
@@ -1960,7 +1963,10 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
     let unfocused = viewport.frame(width: 400, height: 80, theme: .dark, focused: false, at: 4 / 60.0)!
     #expect(unfocused.cursor != nil && unfocused.overlays.count == 1)
     var time = 5 / 60.0
-    while viewport.frame(width: 400, height: 80, theme: .dark, at: time)!.nextFrame != nil { time += 1 / 60 }
+    while viewport.nextFrame(after: time) != nil {
+        time += 1 / 60
+        _ = viewport.frame(width: 400, height: 80, theme: .dark, at: time)
+    }
     let after = viewport.frame(width: 400, height: 80, theme: .dark, at: time)!
     #expect(after.cursor != nil && after.overlays.isEmpty)
 }
