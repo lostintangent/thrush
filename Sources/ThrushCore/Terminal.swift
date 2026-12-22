@@ -471,8 +471,7 @@ public struct Terminal: Sendable {
         switch function {
         case .insertCharacters:
             endPendingWrap()
-            screen.shift(.insert, inRow: screen.row, at: screen.column, count: parameter(0, default: 1),
-                         style: pen.eraseStyle)
+            screen.shift(inRow: screen.row, from: screen.column, by: parameter(0, default: 1), style: pen.eraseStyle)
         case .cursorUp: screen.move(toRow: row(above: parameter(0, default: 1)), column: screen.column)
         case .cursorDown: screen.move(toRow: row(below: parameter(0, default: 1)), column: screen.column)
         case .cursorForward, .columnRelative:
@@ -530,8 +529,7 @@ public struct Terminal: Sendable {
             }
         case .deleteCharacters:
             endPendingWrap()
-            screen.shift(.delete, inRow: screen.row, at: screen.column, count: parameter(0, default: 1),
-                         style: pen.eraseStyle)
+            screen.shift(inRow: screen.row, from: screen.column, by: -parameter(0, default: 1), style: pen.eraseStyle)
         case .scrollUp:
             // SU never moves rows into history. A scroll can bring text beside a blank last cell under a
             // pending wrap. A replay reaches that pending wrap from the alternate screen, so on the alternate

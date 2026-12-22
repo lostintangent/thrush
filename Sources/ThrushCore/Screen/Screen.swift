@@ -526,7 +526,7 @@ extension Terminal {
             guard widens else { return }
             let cluster = active.rows[index].clusters[start]
             // In insert mode the narrow character leaves its cell first, so the row shifts one more column.
-            if insert { active.rows[index].editCharacters(.delete, at: start, count: 1, style: pen) }
+            if insert { active.rows[index].shift(from: start, by: -1, style: pen) }
             active.column = start
             place(Unicode.Scalar(character.scalar)!, cluster: cluster, width: width, pen: pen, wraparound: wraparound,
                   insert: insert)
@@ -556,7 +556,7 @@ extension Terminal {
                 }
             }
             let index = active.index(of: row)
-            if insert { active.rows[index].editCharacters(.insert, at: column, count: width, style: pen) }
+            if insert { active.rows[index].shift(from: column, by: width, style: pen) }
             active.rows[index].write(scalar, cluster: cluster, at: column, width: width, style: pen)
             active.rows[index].generation = revision
             active.column += advance
@@ -610,13 +610,12 @@ extension Terminal {
 
         // MARK: Shift
 
-        /// Inserts `count` blanks in `style` at `column`, pushing the cells after them toward the row's end,
-        /// where cells pushed past it go. Or deletes `count` cells there, pulling the rest back and blanking
-        /// the cells that arrive at the end in `style`.
-        mutating func shift(_ edit: CharacterEdit, inRow row: Int, at column: Int, count: Int, style: Style) {
+        /// Moves a row's cells from `column` on toward its end by `offset`, where those pushed past it go, or when it's
+        /// negative, back over the cells at `column`. The cells that open up become blanks in `style`.
+        mutating func shift(inRow row: Int, from column: Int, by offset: Int, style: Style) {
             revision &+= 1
             let index = active.index(of: row)
-            active.rows[index].editCharacters(edit, at: column, count: count, style: style)
+            active.rows[index].shift(from: column, by: offset, style: style)
             active.rows[index].generation = revision
         }
 

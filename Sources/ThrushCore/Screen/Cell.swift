@@ -2,8 +2,6 @@
 // short list the row keeps. Only glyphs with combining marks need a separate string.
 
 extension Terminal {
-    enum CharacterEdit { case insert, delete }
-
     package enum Color: Equatable, Sendable {
         case `default`, indexed(UInt8), rgb(UInt8, UInt8, UInt8)
 
@@ -554,24 +552,16 @@ extension Terminal {
             set(range, to: StoredCell(stylePosition: style))
         }
 
-        mutating func editCharacters(_ edit: CharacterEdit, at start: Int, count requested: Int, style: Style) {
-            let count = min(requested, columns - start)
-            // The edit cuts the row at its start, and where the cells it pushes past the row's end or
-            // deletes end.
+        /// Moves the cells from `start` on toward the row's end by `offset`, or back toward `start` when it's negative.
+        /// The cells that leave come around to where the row opens up, and become blanks in `style` there.
+        mutating func shift(from start: Int, by offset: Int, style: Style) {
+            let count = min(abs(offset), columns - start)
+            // The shift cuts the row at its start and where the cells that leave begin or end.
             clearWideGlyph(across: start, style: style)
-            clearWideGlyph(across: edit == .insert ? columns - count : start + count, style: style)
-            switch edit {
-            case .insert:
-                // The cells pushed past the row's end come around to the start of the edit and are blanked there.
-                rotate(start..<columns, by: count)
-                let blanks = start..<(start + count)
-                fillWithBlanks(blanks, style: position(of: style, for: blanks))
-            case .delete:
-                // The deleted cells come around to the row's end and are blanked there.
-                rotate(start..<columns, by: -count)
-                let blanks = (columns - count)..<columns
-                fillWithBlanks(blanks, style: position(of: style, for: blanks))
-            }
+            clearWideGlyph(across: offset > 0 ? columns - count : start + count, style: style)
+            rotate(start..<columns, by: offset > 0 ? count : -count)
+            let blanks = offset > 0 ? start..<(start + count) : (columns - count)..<columns
+            fillWithBlanks(blanks, style: position(of: style, for: blanks))
         }
 
         /// Rotates the cells in `range`, with their clusters and overflow, toward the row's end by
