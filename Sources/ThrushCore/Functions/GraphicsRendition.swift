@@ -16,59 +16,6 @@ extension Terminal.Style {
         }
     }
 
-    /// The color after 38, 48 or 58. It comes from a colon group or from the semicolon operands that
-    /// follow, which it takes one at a time.
-    private struct ExtendedColor {
-        private var mode: Int?
-        private var values = InlineArray<3, Int>(repeating: 0)
-        private var fields = 0
-        private var isComplete = false
-
-        init(_ selector: Operand) {
-            // A colon group contains the whole color, including any omitted components.
-            if selector.components != nil { take(group: selector, mode: selector[0] ?? 0, first: 1) }
-        }
-
-        /// 38;5;n takes one field and 38;2;r;g;b three. Unrecognized modes consume four fields, and
-        /// mode zero also a color-space field.
-        var needsField: Bool {
-            guard !isComplete else { return false }
-            guard let mode else { return true }
-            return fields < (mode == 5 ? 1 : mode == 2 ? 3 : mode == 0 ? 5 : 4)
-        }
-
-        mutating func take(_ field: Operand) {
-            guard mode != nil else {
-                // 38;2::r:g:b puts the colon group on the mode instead of the selector.
-                if field.components != nil { take(group: field, mode: field.value, first: 0) } else { mode = field.value }
-                return
-            }
-            if fields < values.count { values[fields] = field.value }
-            fields += 1
-            // A colon group ends the fields. In 38;2;r:g:b and 38;2;r;g:b it supplies the rest of the triple.
-            guard field.components != nil else { return }
-            for ordinal in 0..<max(0, values.count - fields) { values[fields + ordinal] = field[ordinal] ?? 0 }
-            isComplete = true
-        }
-
-        private mutating func take(group: Operand, mode: Int, first: Int) {
-            self.mode = mode
-            // 38:2:cs:r:g:b includes a color-space identifier, which can be empty.
-            let start = mode == 2 ? first + 1 : first
-            for ordinal in 0..<values.count { values[ordinal] = group[start + ordinal] ?? 0 }
-            isComplete = true
-        }
-
-        var color: Terminal.Color? {
-            let byte = { UInt8(truncatingIfNeeded: values[$0]) }
-            return switch mode {
-            case 5: .indexed(byte(0))
-            case 2: .rgb(byte(0), byte(1), byte(2))
-            default: nil
-            }
-        }
-    }
-
     /// Reads one semicolon operand at a time, including the colon components belonging to it, and
     /// applies each as it's read. The final byte is already known, so an interrupted control can never
     /// change the style.
@@ -137,14 +84,28 @@ extension Terminal.Style {
             case 39: foreground = .default
             case 49: background = .default
             case 38, 48, 58:
-                var fields = ExtendedColor(operand)
-                while fields.needsField, let field = next() { fields.take(field) }
-                if let color = fields.color {
-                    switch parameter {
-                    case 38: foreground = color
-                    case 48: background = color
-                    default: underlineColor = color
+                // 38:5:n and 38:2:cs:r:g:b hold the whole color in colon components, where cs names a color space and can
+                // be empty. 38;5;n and 38;2;r;g;b hold it in the operands that follow. Another mode takes four operands,
+                // and mode 0 five, and sets no color.
+                var mode = operand[0] ?? 0
+                var values = InlineArray<3, Int>(repeating: 0)
+                if operand.components != nil {
+                    for index in 0..<3 { values[index] = operand[(mode == 2 ? 2 : 1) + index] ?? 0 }
+                } else {
+                    guard let selected = next()?.value else { return }
+                    mode = selected
+                    for index in 0..<(mode == 5 ? 1 : mode == 2 ? 3 : mode == 0 ? 5 : 4) {
+                        guard let value = next()?.value else { break }
+                        if index < 3 { values[index] = value }
                     }
+                }
+                let byte = { UInt8(truncatingIfNeeded: values[$0]) }
+                guard mode == 5 || mode == 2 else { continue }
+                let color: Terminal.Color = mode == 5 ? .indexed(byte(0)) : .rgb(byte(0), byte(1), byte(2))
+                switch parameter {
+                case 38: foreground = color
+                case 48: background = color
+                default: underlineColor = color
                 }
             case 53: overline = true
             case 55: overline = false
