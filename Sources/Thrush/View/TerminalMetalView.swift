@@ -331,7 +331,7 @@ package final class TerminalMetalView: PlatformView {
                 ?? GridMetrics(scale: scale, fontFamily: fontFamily, pointSize: nextSize)
             metrics = measured
             measuredFamily = fontFamily
-            renderer?.discardGeometry()
+            renderer?.startOver()
             needsGeometry = true
             onMetricsChange?(measured)
         }
@@ -341,7 +341,6 @@ package final class TerminalMetalView: PlatformView {
         if lastViewport != pixelSize {
             lastViewport = pixelSize
             sizeDrawable()
-            renderer?.discardGeometry()
             needsGeometry = true
         }
         guard let metrics else { return }
@@ -1247,19 +1246,24 @@ package final class TerminalMetalView: PlatformView {
         }
         currentDrawable = drawable
         defer { currentDrawable = nil }
-        // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
-        if renderer.startedOver { viewport.rows.reset() }
         let size = frameSize
-        let viewportFrame = viewport.frame(width: Int(size.width), height: Int(size.height), theme: resolvedTheme,
+        var viewportFrame: Viewport.Frame?
+        func encode() throws -> any MTLCommandBuffer {
+            // The viewport lists rows and glyphs by what the renderer kept, so it starts over when the renderer did.
+            if renderer.startedOver { viewport.rows.reset() }
+            viewportFrame = viewport.frame(width: Int(size.width), height: Int(size.height), theme: resolvedTheme,
                                            accent: viewport.landedCommand == nil ? nil : accent,
                                            marksLinks: Self.marksLinks,
                                            showsCursor: acceptsTerminalInput && cursorSpinner == nil,
                                            focused: drawsFocused, at: framePacer.frameTime,
                                            cursorBlinks: cursorBlinks && !prefersNonBlinkingCursor,
                                            cursorShape: cursorShape, reducesMotion: reducesMotion)
+            // A frame whose glyphs the atlas couldn't hold draws again on the page it started over.
+            return try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics,
+                                       fontFamily: measuredFamily, pass: pass(into: drawable))?.buffer ?? encode()
+        }
         do {
-            let buffer = try renderer.encode(viewportFrame, keys: viewport.rows.key, metrics: metrics,
-                                             fontFamily: measuredFamily, pass: pass(into: drawable)).buffer
+            let buffer = try encode()
             let submitted = CACurrentMediaTime()
             let finalRevision = finalFrameWaiter == nil ? nil : finalFrameRevision
             let report = onFrame

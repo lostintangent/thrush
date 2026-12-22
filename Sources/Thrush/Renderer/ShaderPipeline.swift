@@ -5,11 +5,15 @@ private let gridShader = #"""
 #include <metal_stdlib>
 using namespace metal;
 
-// Each rectangle is local to its row. Moving a row only changes the vertex uniform.
+// The core's quad, local to its row. Moving a row only changes the vertex uniform.
 struct Quad {
-    float4 rect;
-    float2 uv;
-    uint4 paint;  // color token, material (solid / mask / curl / dots / RGBA / capsule / image), effects (1 dim, 2 blink, 4 link mark, 8 press), unused
+    packed_float4 rect;
+    packed_uint4 paint;  // color token, material (solid, glyph, curl, dots, capsule, image), effects, glyph
+};
+
+struct Tile {
+    ushort2 origin;
+    ushort kind;  // 1 for text, 2 for a glyph that keeps its own colors
 };
 
 struct Raster {
@@ -28,35 +32,51 @@ vertex Raster terminalVertex(uint corner [[vertex_id]], uint instance [[instance
                              constant float4 &viewport [[buffer(1)]],  // drawable size, row top, blink opacity
                              constant float4 *palette [[buffer(2)]],
                              constant float *smoothing [[buffer(3)]],
-                             constant float4 &overlay [[buffer(4)]]) {  // scale, the point it grows from, opacity
+                             constant float4 &overlay [[buffer(4)]],  // scale, the point it grows from, opacity
+                             const device Tile *tiles [[buffer(5)]],
+                             constant float4 &line [[buffer(6)]],  // stroke, curl, advance, the grid's left edge
+                             constant uint &image [[buffer(7)]]) {  // the image whose quads draw, or 0 for the others
     float2 unit = float2(corner & 1, corner >> 1);
-    Quad q = quads[instance];
-    float2 pixel = q.rect.xy + q.rect.zw * unit + float2(0, viewport.z);
+    float4 rect = quads[instance].rect;
+    uint4 paint = quads[instance].paint;
+    float2 pixel = rect.xy + rect.zw * unit + float2(0, viewport.z);
     pixel = overlay.yz + (pixel - overlay.yz) * overlay.x;
     Raster out;
     out.position = float4(pixel / viewport.xy * float2(2, -2) + float2(-1, 1), 0, 1);
-    out.uv = q.uv + q.rect.zw * unit;
-    out.tile = float4(q.uv + 0.5, q.uv + q.rect.zw - 0.5);
-    // A capsule reads each pixel's offset from its middle.
-    if (q.paint.y == 5) {
-        out.uv = q.rect.zw * (unit - 0.5);
-        out.tile = float4(q.rect.zw / 2, 0, 0);
-    }
+    if ((paint.y == 6 ? paint.w : 0) != image) out.position = float4(2, 2, 2, 1);
     out.scaled = overlay.x != 1;
-    uint c = q.paint.x;
+    uint c = paint.x;
     // An image's paint is its place in its box, so its ink is white, which keeps only the effects' opacity.
-    if (q.paint.y == 6) out.ink = float4(1);
+    if (paint.y == 6) out.ink = float4(1);
     else out.ink = (c & 0x80000000) ? float4((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) / 255.0 : palette[c];
     out.ink.a *= overlay.w;
-    if (q.paint.z & 1) out.ink.a *= 0.70;
-    if (q.paint.z & 2) out.ink.a *= viewport.w;
-    if (q.paint.z & 4) out.ink.a *= 0.5;
-    if (q.paint.z & 8) out.ink.a *= 0.16;
+    if (paint.z & 1) out.ink.a *= 0.70;
+    if (paint.z & 2) out.ink.a *= viewport.w;
+    if (paint.z & 4) out.ink.a *= 0.5;
+    if (paint.z & 8) out.ink.a *= 0.16;
     // How far text in this ink thickens toward light ink. Core Text smooths in steps, at the ink's luminance rounded
     // to a quarter, so the ink takes the atlas's smoothing at its step.
     float luminance = dot(pow(out.ink.rgb, 2.2), float3(0.2126, 0.7152, 0.0722));
     out.light = smoothing[int(round(luminance * 4))];
-    out.material = q.paint.y;
+    out.material = paint.y;
+    if (paint.y == 1) {
+        // A glyph samples its tile one texel for each pixel, and a color tile draws as the atlas holds it.
+        Tile tile = tiles[paint.w];
+        float2 origin = float2(tile.origin);
+        out.uv = origin + rect.zw * unit;
+        out.tile = float4(origin + 0.5, origin + rect.zw - 0.5);
+        if (tile.kind == 2) out.material = 4;
+    } else if (paint.y == 6) {
+        // An image reads its box from where the quad sits in it.
+        out.uv = float2(c & 65535, c >> 16) + rect.zw * unit;
+    } else if (paint.y == 5) {
+        // A capsule reads each pixel's offset from its middle.
+        out.uv = rect.zw * (unit - 0.5);
+        out.tile = float4(rect.zw / 2, 0, 0);
+    } else {
+        // A curl or dots reads each pixel's offset from the grid's left edge and from its band's center.
+        out.uv = float2(rect.x - line.w, -rect.w / 2) + rect.zw * unit;
+    }
     return out;
 }
 
@@ -77,7 +97,7 @@ float decoration(uint material, float2 p, constant float4 &line) {
 }
 
 fragment float4 terminalFragment(Raster in [[stage_in]], texture2d<float> atlas [[texture(0)]],
-                                 constant float4 &line [[buffer(0)]],  // stroke, curl, advance, unused
+                                 constant float4 &line [[buffer(0)]],
                                  constant int4 &image [[buffer(1)]]) {  // the image's rectangle in its box
     // A scaled glyph or image blends its nearest texels, and never its neighbor's.
     constexpr sampler between(coord::pixel, filter::linear);

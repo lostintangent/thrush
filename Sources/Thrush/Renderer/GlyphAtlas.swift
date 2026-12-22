@@ -4,20 +4,19 @@ import Foundation
 import Metal
 import ThrushCore
 
+/// A glyph's place on the atlas's page, in the layout of `Tile` in the shader source in ShaderPipeline.swift.
 struct GlyphTile {
-    let texture: any MTLTexture
-    /// The tile's top left on its page, in pixels.
-    let origin: SIMD2<Float>
-    let isColor: Bool
+    /// The tile's top left, in pixels.
+    let origin: SIMD2<UInt16>
+    /// 1 for text, and 2 for a glyph that keeps its own colors.
+    let kind: UInt16
 }
 
-/// One append-only 4 MiB page under the default configuration. A rollover starts an
-/// empty page. Previously issued tiles stay valid for the passes referencing them.
-/// The renderer uses pageGeneration to trim row caches that reference retired pages.
-/// Every view on a device that draws with the same font and scale shares one atlas.
+/// One page of glyph tiles, 4 MiB at first, that every view on a device draws from in the same font and scale. When it
+/// fills, the atlas starts over on an empty page, and each view builds its rows again before it next draws. A frame
+/// the GPU hasn't finished keeps the page it reads.
 final class GlyphAtlas {
     private struct Upload {
-        let texture: any MTLTexture
         let origin: MTLOrigin
         let width: Int
         let pixels: [UInt8]
@@ -30,14 +29,17 @@ final class GlyphAtlas {
     private let fonts: [CTFont]
     /// The font for a private-use character the family lacks, where Nerd Fonts keeps its icons.
     private let symbols: CTFont?
-    private let dimension: Int
+    /// The page's width and height in pixels, and the ones it starts at.
+    private(set) var dimension: Int
+    private let smallest: Int
     private(set) var page: any MTLTexture
     private var nextX = 0
     private var nextY = 0
     private var entries: [GlyphKey: GlyphTile] = [:]
     private let boxDrawing: BoxDrawing
     private var uploads: [Upload] = []
-    private(set) var pageGeneration: UInt64 = 0
+    /// How many times the atlas has started over, which tells a renderer its tiles are gone.
+    private(set) var generation = 0
     private(set) var uploadCount = 0
     /// How much smoothing thickens text at each of the five steps Core Text smooths in, as a share of how much it
     /// thickens white. The shader looks up its ink's step here to mix a text tile's coverages.
@@ -45,7 +47,7 @@ final class GlyphAtlas {
 
     init(device: any MTLDevice, metrics: GridMetrics, fontFamily: String? = nil, dimension: Int = 1024) throws {
         guard dimension > 0, dimension <= 16384 else { throw RendererFailure.invalidDimensions }
-        self.dimension = dimension
+        (self.dimension, smallest) = (dimension, dimension)
         self.device = device
         self.metrics = metrics
         self.fontFamily = fontFamily
@@ -120,56 +122,61 @@ final class GlyphAtlas {
         return texture
     }
 
-    /// A key's tile, its width as the key gives it and a row tall. A box-drawing character fills its cell exactly.
-    func glyph(for key: GlyphKey) throws -> GlyphTile {
-        if let tile = entries[key] { return tile }
-        let width = key.width(in: metrics)
-        let height = metrics.rowHeightPixels
-        let tile: GlyphTile
-        switch key {
-        case .text(let text, let columns, _, let bold, let italic):
-            guard (1...2).contains(columns) else { throw RendererFailure.invalidDimensions }
-            guard width <= dimension, height <= dimension else { throw RendererFailure.invalidDimensions }
-            let bitmap = try rasterize(text, bold: bold, italic: italic, width: GlyphKey.width(of: columns, in: metrics),
-                                       room: width)
-            tile = try place(bitmap.pixels, width: width, isColor: bitmap.isColor)
-        case .box(let character, _):
-            guard (1...dimension).contains(width), height <= dimension else { throw RendererFailure.invalidDimensions }
-            let steps = boxDrawing.steps(character, width: width, height: height)
-            let pixels = try Self.bitmap(width: width, height: height) { context in
-                draw(steps, in: context)
-            }
-            tile = try place(pixels, width: width, isColor: false)
-        }
-        entries[key] = tile
-        return tile
+    /// Whether the page holds no glyphs, as when it has just started over.
+    var isEmpty: Bool { entries.isEmpty }
+
+    /// Starts over on an empty page, twice the size when `growing` and otherwise the size it first had. A frame's
+    /// glyphs take little more room than its cells do, so a page grows no further than the screen's own pixels need.
+    func startOver(growing: Bool) throws {
+        let size = growing ? dimension * 2 : smallest
+        guard size <= 16384 else { throw RendererFailure.invalidDimensions }
+        page = try Self.makePage(device: device, dimension: size)
+        dimension = size
+        entries.removeAll(keepingCapacity: true)
+        uploads.removeAll()
+        nextX = 0
+        nextY = 0
+        generation += 1
     }
 
-    /// Shelve a tile on the current page, or on a new page when this one is full, and queue its upload.
-    private func place(_ pixels: [UInt8], width: Int, isColor: Bool) throws -> GlyphTile {
-        if nextX + width > dimension {
-            nextX = 0
-            nextY += metrics.rowHeightPixels
+    /// The tiles for `keys`, or nil, having drawn none, when the page can't hold them all and must start over.
+    func tiles(for keys: [GlyphKey]) throws -> [GlyphTile]? {
+        // Every new glyph finds its place before any draws, so a frame the page can't hold costs no drawing.
+        var placed: [(key: GlyphKey, origin: MTLOrigin)] = []
+        for key in keys where entries[key] == nil {
+            let width = key.width(in: metrics)
+            if nextX + width > dimension {
+                nextX = 0
+                nextY += metrics.rowHeightPixels
+            }
+            guard nextX + width <= dimension, nextY + metrics.rowHeightPixels <= dimension else { return nil }
+            placed.append((key, MTLOrigin(x: nextX, y: nextY, z: 0)))
+            nextX += width
         }
-        if nextY + metrics.rowHeightPixels > dimension {
-            page = try Self.makePage(device: device, dimension: dimension)
-            pageGeneration &+= 1
-            entries.removeAll(keepingCapacity: true)
-            nextX = 0
-            nextY = 0
-        }
+        for (key, origin) in placed { try draw(key, at: origin) }
+        return keys.map { entries[$0]! }
+    }
 
-        let origin = MTLOrigin(x: nextX, y: nextY, z: 0)
-        uploads.append(Upload(texture: page, origin: origin, width: width, pixels: pixels))
-        let tile = GlyphTile(texture: page, origin: SIMD2(Float(nextX), Float(nextY)), isColor: isColor)
-        nextX += width
+    /// Draws a key's tile, its width as the key gives it and a row tall, and queues its upload. A box-drawing character
+    /// fills its cell exactly.
+    private func draw(_ key: GlyphKey, at origin: MTLOrigin) throws {
+        let width = key.width(in: metrics), pixels: [UInt8], isColor: Bool
+        switch key {
+        case .text(let text, let columns, _, let bold, let italic):
+            (pixels, isColor) = try rasterize(text, bold: bold, italic: italic,
+                                              width: GlyphKey.width(of: columns, in: metrics), room: width)
+        case .box(let character, _):
+            let steps = boxDrawing.steps(character, width: width, height: metrics.rowHeightPixels)
+            pixels = try Self.bitmap(width: width, height: metrics.rowHeightPixels) { draw(steps, in: $0) }
+            isColor = false
+        }
+        entries[key] = GlyphTile(origin: SIMD2(UInt16(origin.x), UInt16(origin.y)), kind: isColor ? 2 : 1)
+        uploads.append(Upload(origin: origin, width: width, pixels: pixels))
         uploadCount += 1
-        return tile
     }
 
     /// Encode before the render encoder, on the queue every view on the device draws through, so a tile one view
-    /// uploads is on its page before another view's frame reads it. The blit and draw share one command buffer,
-    /// including uploads to overflow pages.
+    /// uploads is on the page before another view's frame reads it.
     func encodeUploads(into commandBuffer: any MTLCommandBuffer) throws {
         guard !uploads.isEmpty else { return }
         // A 256-byte pitch supports both discrete Mac GPUs and Apple GPUs.
@@ -192,7 +199,7 @@ final class GlyphAtlas {
             blit.copy(from: staging, sourceOffset: offset,
                       sourceBytesPerRow: pitch, sourceBytesPerImage: length,
                       sourceSize: MTLSize(width: upload.width, height: height, depth: 1),
-                      to: upload.texture, destinationSlice: 0, destinationLevel: 0,
+                      to: page, destinationSlice: 0, destinationLevel: 0,
                       destinationOrigin: upload.origin)
             offset += length
         }

@@ -24,11 +24,23 @@ private enum Probe {
     static let canvasHeight = 160
 }
 
-private struct Pixels {
+/// A frame the GPU is drawing, whose pixels wait for it to finish.
+private final class Pixels {
     let width: Int
-    let bytes: [UInt8]
     let rowsPrepared: Int
     let uploads: Int
+    private let commands: any MTLCommandBuffer
+    private let memory: any MTLBuffer
+    lazy var bytes: [UInt8] = {
+        commands.waitUntilCompleted()
+        #expect(commands.status == .completed)
+        return Array(UnsafeRawBufferPointer(start: memory.contents(), count: memory.length))
+    }()
+
+    init(width: Int, rowsPrepared: Int, uploads: Int, commands: any MTLCommandBuffer, memory: any MTLBuffer) {
+        (self.width, self.rowsPrepared, self.uploads) = (width, rowsPrepared, uploads)
+        (self.commands, self.memory) = (commands, memory)
+    }
 
     subscript(x: Int, y: Int) -> UInt32 {
         // The drawable's .bgra8Unorm layout.
@@ -82,17 +94,21 @@ private final class OffscreenTerminal {
             self.fontFamily = fontFamily
             renderer.discardResources()
         }
-        if renderer.startedOver { rows.reset() }
-        // Like the viewport, a frame with nothing to show stops the blinks.
-        if terminal == nil { rows.stopBlinking() }
-        let frame = terminal.map {
-            rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
-                      selection: selection, links: links, matches: matches, currentMatch: currentMatch,
-                      showsCursor: showsCursor, focused: focused, at: time,
-                      cursorBlinks: cursorBlinks, reducesMotion: reducesMotion)
+        let target = drawable ?? (width, height)
+        // A frame whose glyphs the atlas couldn't hold draws again on the page it started over, as in the view.
+        while true {
+            if renderer.startedOver { rows.reset() }
+            // Like the viewport, a frame with nothing to show stops the blinks.
+            if terminal == nil { rows.stopBlinking() }
+            let frame = terminal.map {
+                rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
+                          selection: selection, links: links, matches: matches, currentMatch: currentMatch,
+                          showsCursor: showsCursor, focused: focused, at: time,
+                          cursorBlinks: cursorBlinks, reducesMotion: reducesMotion)
+            }
+            if let pixels = try encode(frame, keys: rows.key, metrics: metrics, width: target.width,
+                                       height: target.height, background: background) { return pixels }
         }
-        let (width, height) = drawable ?? (width, height)
-        return try render(frame, metrics: metrics, width: width, height: height, background: background)
     }
 
     /// Draws what `viewport` shows on a canvas `width` × `height` pixels, with what plays over its rows.
@@ -101,12 +117,19 @@ private final class OffscreenTerminal {
         view.theme = theme
         if renderer.startedOver { viewport.rows.reset() }
         let frame = viewport.frame(width: width, height: height, theme: view.resolvedTheme, accent: accent, at: time)
-        return try render(frame, keys: viewport.rows.key, metrics: viewport.metrics!, width: width, height: height)
+        return try #require(try encode(frame, keys: viewport.rows.key, metrics: viewport.metrics!, width: width, height: height))
     }
 
-    /// Draws `frame` on a drawable `width` × `height` pixels cleared to `background`, or to the view's own color.
-    func render(_ frame: Viewport.Frame?, keys: ((UInt32) -> GlyphKey)? = nil, metrics: GridMetrics = .init(scale: 2), width: Int = Probe.canvasWidth,
-                height: Int = Probe.canvasHeight, background: Terminal.RGB? = nil) throws -> Pixels {
+    /// Draws `frame`, whose glyphs the atlas holds.
+    func render(_ frame: Viewport.Frame?, background: Terminal.RGB? = nil) throws -> Pixels {
+        try #require(try encode(frame, keys: rows.key, metrics: .init(scale: 2), width: Probe.canvasWidth,
+                                height: Probe.canvasHeight, background: background))
+    }
+
+    /// Draws `frame` on a drawable `width` × `height` pixels cleared to `background`, or to the view's own color. It
+    /// returns nil when the atlas started over instead.
+    private func encode(_ frame: Viewport.Frame?, keys: (UInt32) -> GlyphKey, metrics: GridMetrics, width: Int,
+                        height: Int, background: Terminal.RGB? = nil) throws -> Pixels? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                  height: height, mipmapped: false)
         descriptor.storageMode = .private
@@ -120,8 +143,8 @@ private final class OffscreenTerminal {
         attachment.clearColor = background.map {
             MTLClearColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, alpha: 1)
         } ?? view.clearColor
-        let (buffer, uploads) = try renderer.encode(frame, keys: keys ?? rows.key, metrics: metrics, fontFamily: fontFamily,
-                                                     pass: pass)
+        guard let (buffer, uploads) = try renderer.encode(frame, keys: keys, metrics: metrics,
+                                                          fontFamily: fontFamily, pass: pass) else { return nil }
 
         let size = width * height * 4
         let memory = try #require(device.makeBuffer(length: size, options: .storageModeShared))
@@ -132,10 +155,7 @@ private final class OffscreenTerminal {
                   destinationBytesPerImage: size)
         blit.endEncoding()
         buffer.commit()
-        buffer.waitUntilCompleted()
-        try #require(buffer.status == .completed)
-        return Pixels(width: width, bytes: Array(UnsafeBufferPointer(start: memory.contents().assumingMemoryBound(to: UInt8.self),
-                                                      count: size)), rowsPrepared: frame?.rowsBuilt ?? 0, uploads: uploads)
+        return Pixels(width: width, rowsPrepared: frame?.rowsBuilt ?? 0, uploads: uploads, commands: buffer, memory: memory)
     }
 
     /// Waits until the texture of an image the renderer is decoding is ready.
@@ -1256,11 +1276,17 @@ func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOve
         #expect(GlyphAtlas.metrics(scale: 2, fontFamily: "Menlo", pointSize: 96) == nil)
 
         atlas = try GlyphAtlas.shared(on: host.device, for: metrics)
+        // Three of the first view's frames are still drawing as the second view's starts the atlas over.
+        let inFlight = try (0..<3).map { _ in
+            try host.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
+        }
         _ = try other.draw(letters, theme: .dark, metrics: metrics, width: width, height: height)
-        #expect((atlas?.pageGeneration ?? 0) > 0)
-        // The first view's next frame still draws from the page it built on, and the frame after builds again.
-        let kept = try host.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
-        #expect(kept.rowsPrepared == 0 && kept.bytes == first.bytes)
+        // An empty page couldn't hold the letters, so it's twice as wide and tall until it next starts over.
+        #expect(atlas?.generation == 2 && atlas?.dimension == 2048)
+        try atlas?.startOver(growing: false)
+        #expect(atlas?.dimension == 1024)
+        #expect(inFlight.allSatisfy { $0.bytes == first.bytes })
+        // The first view's next frame builds its rows again on the page that started over.
         let rebuilt = try host.draw(screen, theme: .dark, metrics: metrics, width: width, height: height)
         #expect(rebuilt.rowsPrepared == first.rowsPrepared && rebuilt.bytes == first.bytes)
     }
@@ -1453,7 +1479,7 @@ func anImageKeepsItsTextureThroughAStartOverAndItsBuffersNewPictureUntilItDecode
     _ = try host.render(imageFrame([image]), background: black)
     await host.imageReady()
     // A resize starts the rows over, and the frame after it carries the PNG again, which draws at once.
-    host.renderer.discardGeometry()
+    host.renderer.startOver()
     #expect(try host.render(imageFrame([image]), background: black)[x, y] == pack(texel(0, 0)))
 
     // A new picture for the image draws the old one until it decodes. Its texture is half the size of its rectangle,
