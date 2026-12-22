@@ -119,7 +119,7 @@ extension Integration {
             try await expectEqual(fresh.nextChange(), .ready(resumed: false), "The first change for the exited shell's ID")
             await fresh.closeShell()
         } else {
-            await live.hide()
+            await live.detach()
             // A fresh observer of the same shell restores the server's serialized grid. Its replay
             // and subsequent frames belong to a separate attachment and never enter the live totals.
             let restored = await ClientActor(size: size, makeSocket: socket)
@@ -147,10 +147,10 @@ extension Integration {
     /// trying, and connects once the first tab closes its shell.
     private static func runFull(at endpoint: URL) async throws {
         let first = await TerminalClient(url: endpoint, id: UUID().uuidString)
-        guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
+        guard await first.actor.attach() else { throw Failure("The first tab did not open its shell") }
         try await expectEqual(first.actor.nextChange(), .ready(resumed: false), "The first tab's first change")
         let second = await TerminalClient(url: endpoint, id: UUID().uuidString)
-        guard await second.actor.show() else { throw Failure("The second tab did not try to open its shell") }
+        guard await second.actor.attach() else { throw Failure("The second tab did not try to open its shell") }
         try await expectEqual(second.actor.nextChange(), .reconnecting, "The second tab's first change")
         // The app hears each status from the main actor, a moment after the client changes it.
         let deadline = ContinuousClock.now + .seconds(5)
@@ -172,7 +172,7 @@ extension Integration {
             var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: folder)]
             let client = await TerminalClient(url: url.url!, id: UUID().uuidString)
-            guard await client.actor.show() else { throw Failure("The client for \(folder) did not open its shell") }
+            guard await client.actor.attach() else { throw Failure("The client for \(folder) did not open its shell") }
             try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change for \(folder)")
             // The shell echoes the command as typed, so only its output reads 42.
             try await client.actor.send(.text("printf %s \"$PWD\" > \(file) && echo wrote-$((6*7))\r"))
@@ -192,7 +192,7 @@ extension Integration {
             url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "shell", value: shell),
                                                        URLQueryItem(name: "directory", value: directory.path)]
             let client = await TerminalClient(url: url.url!, id: UUID().uuidString)
-            guard await client.actor.show() else { throw Failure("The client for \(shell) did not open its shell") }
+            guard await client.actor.attach() else { throw Failure("The client for \(shell) did not open its shell") }
             try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change for \(shell)")
             try await client.actor.send(.text("echo started-$0\r"))
             while true {
@@ -212,7 +212,7 @@ extension Integration {
         var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
         url.queryItems = (url.queryItems ?? []) + [URLQueryItem(name: "directory", value: directory.path)]
         let client = await TerminalClient(url: url.url!, id: UUID().uuidString)
-        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
+        guard await client.actor.attach() else { throw Failure("The client did not open its shell") }
         try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change")
         let next = directory.appending(path: "a b%é#?")
         for folder in [directory, next] {
@@ -246,7 +246,7 @@ extension Integration {
         guard chmod(script.path, 0o755) == 0 else { throw Failure("The script could not be made to run") }
         let id = UUID().uuidString
         let first = await TerminalClient(url: endpoint, id: id)
-        guard await first.actor.show() else { throw Failure("The first tab did not open its shell") }
+        guard await first.actor.attach() else { throw Failure("The first tab did not open its shell") }
         try await expectEqual(first.actor.nextChange(), .ready(resumed: false), "The first tab's first change")
         // Short commands from the script's folder keep the echo, which arrives a character at a time, brief.
         try await first.actor.send(.text("cd '\(directory.path)'\r"))
@@ -256,16 +256,16 @@ extension Integration {
         try await first.actor.send(.text("./nap\r"))
         try await expectProgram(first, "nap", "once a script runs")
 
-        await first.actor.hide()
+        await first.actor.detach()
         // Let the server hear the first tab leave, so the shell is detached when the next tab asks for room.
         try await Task.sleep(for: .milliseconds(300))
         let other = await TerminalClient(url: endpoint, id: UUID().uuidString)
-        guard await other.actor.show() else { throw Failure("The other tab did not try to open its shell") }
+        guard await other.actor.attach() else { throw Failure("The other tab did not try to open its shell") }
         try await expectEqual(other.actor.nextChange(), .reconnecting, "The other tab's first change")
         var deadline = ContinuousClock.now + .seconds(5)
         while await other.status != .full, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try await expectEqual(other.status, .full, "The other tab's status while the script runs in the only shell")
-        await other.actor.hide()
+        await other.actor.detach()
 
         // With no client showing the shell, the script quietly runs tail in its place.
         guard FileManager.default.createFile(atPath: awake.path, contents: nil) else { throw Failure("No awake file") }
@@ -275,7 +275,7 @@ extension Integration {
         }
         try await Task.sleep(for: .milliseconds(300))
         let second = await TerminalClient(url: endpoint, id: id)
-        guard await second.actor.show() else { throw Failure("The second client did not take the shell") }
+        guard await second.actor.attach() else { throw Failure("The second client did not take the shell") }
         try await expectEqual(second.actor.nextChange(), .ready(resumed: true), "The second client's first change")
         try await expectEqual(second.actor.nextChange(), .replay, "The second client's change after ready")
         // The answer to a resize brings in the program control after the replay, with no input to make the server look.
@@ -338,7 +338,7 @@ extension Integration {
             client.onCommandStart = { heard.withLock { $0.append("start") } }
             client.onCommandEnd = { status in heard.withLock { $0.append("end \(status.map { String($0) } ?? "none")") } }
         }
-        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
+        guard await client.actor.attach() else { throw Failure("The client did not open its shell") }
         try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change")
         // Each command goes once the line editor has drawn the prompt after the last, so the terminal won't echo it.
         func type(_ command: String, until prompts: Int) async throws -> [Terminal.Row] {
@@ -405,7 +405,7 @@ extension Integration {
         try await client.sendResize(to: narrow)
         let rows = try await shows(narrowed, at: narrow)
 
-        await client.hide()
+        await client.detach()
         client = await ClientActor(size: narrow, makeSocket: socket)
         try await expectEqual(client.nextChange(), .ready(resumed: true), "The first change for a fresh client")
         try await expectEqual(client.nextChange(), .replay, "The change after a fresh client's ready")
@@ -537,7 +537,7 @@ extension Integration {
     private static func runExit(at endpoint: URL) async throws {
         for command in ["exit 3", "kill -9 $$"] {
             let client = await TerminalClient(url: endpoint, id: UUID().uuidString)
-            guard await client.actor.show() else { throw Failure("The client for \(command) did not open its shell") }
+            guard await client.actor.attach() else { throw Failure("The client for \(command) did not open its shell") }
             try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change for \(command)")
             try await client.actor.send(.text("\(command)\r"))
             while try await client.actor.nextChange() != .closed {}
@@ -552,7 +552,7 @@ extension Integration {
     /// screen it had, then types into it.
     private static func runHandoff(at endpoint: URL, directory: URL) async throws {
         let client = await TerminalClient(url: endpoint, id: UUID().uuidString)
-        guard await client.actor.show() else { throw Failure("The client did not open its shell") }
+        guard await client.actor.attach() else { throw Failure("The client did not open its shell") }
         try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change")
         let seen: @Sendable () async -> String = { await client.actor.snapshot().rows.map(\.text).joined(separator: "\n") }
         // Each line names the shell, its supervisor's parent, which is the server, and a mark only the output shows.
@@ -590,7 +590,7 @@ extension Integration {
     /// and closing the client afterwards opens nothing.
     private static func runWithNoID(at endpoint: URL, token: String, directory: URL) async throws {
         let client = await TerminalClient(url: endpoint)
-        guard await client.actor.show() else { throw Failure("The client with no ID did not open its shell") }
+        guard await client.actor.attach() else { throw Failure("The client with no ID did not open its shell") }
         try await expectEqual(client.actor.nextChange(), .ready(resumed: false), "The first change")
         while !(await client.actor.snapshot().rows.contains { $0.text == "THRUSH-\(token)" }) {
             try await expectEqual(client.actor.nextChange(), .output, "A change before the shell's identity")
@@ -605,7 +605,7 @@ extension Integration {
         }
         guard let pid, kill(pid, 0) == 0 else { throw Failure("The shell with no ID did not report a running process") }
 
-        await client.actor.hide()
+        await client.actor.detach()
         let ended = ContinuousClock.now + .seconds(5)
         while kill(pid, 0) == 0, ContinuousClock.now < ended { try await Task.sleep(for: .milliseconds(10)) }
         guard kill(pid, 0) != 0 else { throw Failure("The shell with no ID outlived its socket") }
@@ -661,7 +661,7 @@ extension Integration {
             }
             rows = await live.snapshot().rows.map(\.text)
 
-            await live.hide()
+            await live.detach()
             live = await ClientActor(size: grids.last!, makeSocket: socket)
             try await expectEqual(live.nextChange(), .ready(resumed: true), "The first change after resize step \(index + 1)")
             try await expectEqual(live.nextChange(), .replay, "The change after ready at resize step \(index + 1)")

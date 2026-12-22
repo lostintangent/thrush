@@ -58,11 +58,11 @@ import UIKit
     // Control Center briefly deactivates the scene and then dismisses, without
     // entering background. The mounted view pauses Metal and retains its live PTY.
     deliver(UIScene.willDeactivateNotification)
-    #expect(canvas.isShellPresented)
-    #expect(!canvas.isDrawingVisible)
+    #expect(canvas.isShown)
+    #expect(!canvas.isVisible)
     await Task.yield()
     deliver(UIScene.didActivateNotification)
-    #expect(canvas.isDrawingVisible)
+    #expect(canvas.isVisible)
     try await Task.sleep(for: .milliseconds(300))
     #expect(await client.actor.status == .connected)
     #expect(peer.opens == 1)
@@ -78,8 +78,8 @@ import UIKit
     deliver(UIScene.didEnterBackgroundNotification)
     host.view.layoutIfNeeded()
     try await waitFor("the background close frame") { await client.actor.status == .idle && peer.closes == 1 }
-    #expect(!canvas.isDrawingVisible)
-    #expect(!canvas.isShellPresented)
+    #expect(!canvas.isVisible)
+    #expect(!canvas.isShown)
     #expect(peer.opens == 1)
 
     peer.resumeNextAttachment = true

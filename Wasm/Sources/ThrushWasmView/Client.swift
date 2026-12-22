@@ -23,8 +23,8 @@ func hasCommand(handle: UnsafeMutablePointer<ClientState>) -> Bool { handle.poin
 ///
 /// | Event | x | y | z |
 /// | --- | --- | --- | --- |
-/// | 0 show | reclaim | | |
-/// | 1 hide | | | |
+/// | 0 attach | reclaim | | |
+/// | 1 detach | | | |
 /// | 2 opened | attachment | | |
 /// | 3 ready | attachment | resumed | |
 /// | 4 binary | attachment | | |
@@ -40,8 +40,8 @@ func hasCommand(handle: UnsafeMutablePointer<ClientState>) -> Bool { handle.poin
 @_expose(wasm, "client_handle")
 func handle(client: UnsafeMutablePointer<ClientState>, event: Int, x: Int, y: Int, z: Int) {
     let event: ClientState.Event = switch event {
-    case 0: .show(reclaim: x != 0)
-    case 1: .hide
+    case 0: .attach(reclaim: x != 0)
+    case 1: .detach
     case 2: .opened(attachment: x)
     case 3: .ready(attachment: x, resumed: y != 0)
     case 4: .binary(attachment: x)

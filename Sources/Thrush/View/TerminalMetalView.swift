@@ -937,7 +937,7 @@ package final class TerminalMetalView: PlatformView {
 
     /// A covered Mac window keeps its shell and composition. Only the latest generation
     /// reaches Metal when the surface becomes visible again.
-    func setDrawingVisible(_ visible: Bool) {
+    func setVisible(_ visible: Bool) {
         guard active != visible else { return }
         drawing = visible ? .everyFrame : .nothing
         updateCursorSpinner()

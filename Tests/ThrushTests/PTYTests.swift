@@ -110,7 +110,7 @@ private actor RecordingPTY: PTY {
         return pty
     })
     try await client.actor.sendResize(to: size)
-    #expect(await client.actor.show())
+    #expect(await client.actor.attach())
     #expect(try await client.actor.nextChange() == .ready(resumed: false))
     // Presentation may coalesce output while the client reads from the PTY.
     var change: ClientActor.Change
@@ -130,7 +130,7 @@ private actor RecordingPTY: PTY {
     let actor = client.actor
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
     let opening = Task {
-        if await actor.show() { _ = try? await actor.nextChange() }
+        if await actor.attach() { _ = try? await actor.nextChange() }
     }
     try await open.started.wait()
 
@@ -150,7 +150,7 @@ private actor RecordingPTY: PTY {
     await opening.value
     #expect(await pty.closes == 1)
     #expect(await actor.status == .closed)
-    #expect(await actor.show(reclaim: true) == false)
+    #expect(await actor.attach(reclaim: true) == false)
 }
 
 @MainActor @Test func releasingClientClosesItsPendingRead() async throws {
@@ -159,7 +159,7 @@ private actor RecordingPTY: PTY {
     weak let observedClient = client
     let actor = try #require(client?.actor)
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
-    try #require(await actor.show())
+    try #require(await actor.attach())
     try #require(try await actor.nextChange() == .ready(resumed: false))
     try await pty.reading.wait()
     client = nil
@@ -174,7 +174,7 @@ func failedPTYOperationKeepsFinalOutput(_ operation: FailingPTYOperation) async 
     let client = TerminalClient(pty: { _ in first })
     let actor = client.actor
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
-    try #require(await actor.show())
+    try #require(await actor.attach())
     try #require(try await actor.nextChange() == .ready(resumed: false))
     // Full-screen programs cannot redraw an alternate screen after the PTY fails.
     let finalOutput = "\u{1b}[?1049hlast output"

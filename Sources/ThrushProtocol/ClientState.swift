@@ -9,7 +9,7 @@ import ThrushCore
 package struct ClientState: Sendable {
     /// Where the client is. The browser's client numbers each status by its raw value, in this order.
     package enum Status: Int, Sendable {
-        /// No view shows the client, so it holds no socket.
+        /// No view holds the client, so it holds no socket.
         case idle
         /// A socket is open or opening, and the server hasn't said which shell it is.
         case connecting
@@ -28,10 +28,11 @@ package struct ClientState: Sendable {
     }
 
     package enum Event: Sendable {
-        /// A view shows the client. `reclaim` is a person's deliberate act, which takes a displaced shell back.
-        case show(reclaim: Bool)
-        /// No view shows the client any longer.
-        case hide
+        /// A view attaches the client, or attaches it again as a person comes back to it. `reclaim` is a person's
+        /// deliberate act, which takes a displaced shell back.
+        case attach(reclaim: Bool)
+        /// No view holds the client any longer.
+        case detach
         /// The socket opened, which a driver reports before anything the server sends on it.
         case opened(attachment: Int)
         case ready(attachment: Int, resumed: Bool)
@@ -139,10 +140,10 @@ package struct ClientState: Sendable {
     package mutating func handle(_ event: Event, _ perform: (Action) -> Void) {
         clock &+= 1
         switch event {
-        case .show(let reclaim):
+        case .attach(let reclaim):
             // A person who comes back to a client that waits to try again doesn't wait out the delay.
             if status == .idle || status == .waiting || (status == .displaced && reclaim) { connect(perform) }
-        case .hide:
+        case .detach:
             if status != .displaced && status != .closing && status != .closed { park(.idle, perform) }
         case .opened(let a):
             guard a == attachment else { return }
@@ -216,7 +217,7 @@ package struct ClientState: Sendable {
             if a == attachment { park(.idle, perform) }
         case .input(let count, let typed):
             if status == .connected && !(typed && command) { return perform(.send) }
-            // A view takes keys as it shows, which can be before it asks for a shell, so they wait while idle too.
+            // A view takes keys as it shows, which can be before it attaches its client, so they wait while idle too.
             guard typed, status != .closing, status != .closed,
                   held.count < 256, count <= 65_536 - held.bytes else { return perform(.drop) }
             held = (held.count + 1, held.bytes + count)

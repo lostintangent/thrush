@@ -656,7 +656,7 @@ export class TerminalView {
         this.#renderer.dispose();
         core.thrush_forget_view(this.#handle);
         this.#handle = -1;
-        this.#driver.hide();
+        this.#driver.detach();
     }
 
     #live() {
@@ -787,7 +787,7 @@ export class TerminalView {
             // A client opens at the first grid that fits.
             const first = !this.#fits.columns;
             this.#fits = { columns, rows };
-            this.#driver[first ? "show" : "fit"](columns, rows);
+            this.#driver[first ? "open" : "fit"](columns, rows);
         }
         this.#draw();
     }

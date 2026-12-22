@@ -50,7 +50,7 @@ import UIKit
     }
     /// Whether the program has turned bracketed paste on, as of the output the app last heard about.
     @ObservationIgnored var bracketsPaste = false
-    /// The mailbox of the view that last showed the client, until that view's hide. A view that takes the client from
+    /// The mailbox of the view that last attached the client, until it detaches it. A view that takes the client from
     /// it, as a tab moved to another window does, draws its newest screen as it shows.
     @ObservationIgnored var output: OutputMailbox?
     /// Called once for each read of output in which the program rang the bell, however many times it rang, so an app
@@ -259,7 +259,7 @@ extension TerminalClient {
         let shellRevision: UInt64
     }
 
-    /// What the client is when a view shows it, from one turn of the client actor.
+    /// What the client is when a view attaches it, from one turn of the client actor.
     struct Showing: Sendable {
         let status: ClientActor.Status
         /// The screen the client kept, nil until a shell has drawn. A closed client always has its final screen.
@@ -299,13 +299,13 @@ extension ClientActor {
         }
     }
 
-    /// Shows the client to the view whose `lifetime` this is, or returns nil once another view attached it since.
-    func show(lifetime: UInt64, reclaim: Bool, palette: Terminal.Palette, cursor: Terminal.RGB,
+    /// Attaches the client to the view whose `lifetime` this is, or returns nil once another view attached it since.
+    func attach(lifetime: UInt64, reclaim: Bool, palette: Terminal.Palette, cursor: Terminal.RGB,
               cellPixels: (width: Int, height: Int)?) async -> TerminalClient.Showing? {
         guard isNewest(lifetime) else { return nil }
         let report = terminal.setPalette(palette, cursor: cursor)
         terminal.cellPixels = cellPixels
-        show(reclaim: reclaim)
+        attach(reclaim: reclaim)
         let screen = hasScreen || status == .closing || status == .closed ? snapshot() : nil
         let showing = TerminalClient.Showing(status: status, screen: screen, shellRevision: shellRevision)
         // An app's PTY kept its shell while the view was hidden, so that shell hears a new appearance now.

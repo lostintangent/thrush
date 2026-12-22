@@ -138,7 +138,7 @@ import ThrushCore
         package var isInForeground: Bool?
         /// Called on the main actor for each change.
         package var observe: ((Change) -> Void)?
-        /// Runs before the view first shows each client, so a check can trace its first attachment.
+        /// Runs before the view first attaches each client, so a check can trace its first attachment.
         package var prepare: (@MainActor (TerminalClient) async -> Void)?
 
         package init(metalView: TerminalMetalView? = nil, isVisible: Bool? = nil, isInForeground: Bool? = nil,
@@ -161,8 +161,8 @@ import ThrushCore
         Representable(view: self, coordinator: coordinator)
             // The canvas insets the grid itself, from the native safe area.
             .ignoresSafeArea()
-            .onAppear { coordinator.setPresented(true) }
-            .onDisappear { coordinator.setPresented(false) }
+            .onAppear { coordinator.setAppeared(true) }
+            .onDisappear { coordinator.setAppeared(false) }
             #if os(iOS)
             .toolbarColorScheme(coordinator.barScheme, for: .navigationBar)
             .toolbarColorScheme(coordinator.statusBarScheme, for: .statusBar)
@@ -199,11 +199,12 @@ import ThrushCore
         /// Whether a person sees the view. A hidden view takes no input and reports no focus.
         private var shown = false
         private var reportedFocus = false
-        private var isPresented = false
-        private var drawingVisible = false
+        private var appeared = false
+        /// Whether the view draws. A window that's covered still shows its view, but nobody sees it draw.
+        private var visible = false
         /// Each attachment is one lifetime. Work stamped with an earlier one stops, as it does on the client actor.
         private var lifetime: UInt64 = 0
-        /// The lifetime the view began on its client as it attached, which its show and hide name.
+        /// The lifetime the view began on its client as it attached, which its attach and detach name.
         private var clientLifetime: UInt64 = 0
         private var shellRevision: UInt64 = 0
         private var output: OutputMailbox?
@@ -228,7 +229,7 @@ import ThrushCore
         fileprivate func bind(_ canvas: CanvasView) {
             self.canvas = canvas
             // The view draws once it shows.
-            canvas.metalView.setDrawingVisible(false)
+            canvas.metalView.setVisible(false)
             canvas.onVisibility = { [weak self] in self?.updateActivity() }
             #if os(iOS)
             canvas.onBarSchemeChange = { [weak self] in
@@ -285,8 +286,8 @@ import ThrushCore
             updateActivity()
         }
 
-        fileprivate func setPresented(_ value: Bool) {
-            isPresented = value
+        fileprivate func setAppeared(_ value: Bool) {
+            appeared = value
             updateActivity()
         }
 
@@ -312,13 +313,13 @@ import ThrushCore
                 if hasScreen, phase == .idle || phase == .connected { phase = .connecting }
             }
             let wasShown = shown
-            shown = isPresented && view.isActive && (probe.isVisible ?? canvas.isShellPresented)
+            shown = appeared && view.isActive && (probe.isVisible ?? canvas.isShown)
             #if os(macOS)
             // Ends before the view draws as it shows, so it draws at the canvas's size.
             canvas.holdsTerminalSize = !shown
             #endif
-            let visible = shown && (probe.isVisible ?? canvas.isDrawingVisible)
-            if drawingVisible != visible { setDrawingVisible(visible) }
+            let visible = shown && (probe.isVisible ?? canvas.isVisible)
+            if self.visible != visible { setVisible(visible) }
             if shown != wasShown {
                 if !shown {
                     metalView?.cancelPendingInput()
@@ -340,14 +341,14 @@ import ThrushCore
             #endif
         }
 
-        private func setDrawingVisible(_ visible: Bool) {
-            drawingVisible = visible
+        private func setVisible(_ visible: Bool) {
+            self.visible = visible
             if visible {
                 // The first frame shows the newest screen, with any output the view held while hidden.
                 presentOutput(notification: true)
                 if view?.client.hasUnseenOutput == true { view?.client.hasUnseenOutput = false }
             }
-            metalView?.setDrawingVisible(visible)
+            metalView?.setVisible(visible)
             updateSpinner()
         }
 
@@ -384,19 +385,19 @@ import ThrushCore
             attached = false
             shown = false
             updateFocus()
-            drawingVisible = false
+            visible = false
             updateSpinner()
             updateInput()
             metalView?.cancelPendingInput()
             metalView?.finishFinalFrame()
-            metalView?.setDrawingVisible(false)
+            metalView?.setVisible(false)
             guard wasAttached, let client = view?.client else { return }
-            // The hide follows any show still on its way, even after SwiftUI removes the view, and a view that
+            // The detach follows any attach still on its way, even after SwiftUI removes the view, and a view that
             // attached the client since keeps it.
             let lifetime = clientLifetime
             enqueue {
                 if client.output === mailbox { client.output = nil }
-                await client.actor.hide(lifetime: lifetime)
+                await client.actor.detach(lifetime: lifetime)
             }
         }
 
@@ -465,9 +466,9 @@ import ThrushCore
         private func start(_ client: TerminalClient, reclaim: Bool, stamp: UInt64) async {
             guard lifetime == stamp, reader == nil, let metalView else { return }
             let theme = metalView.resolvedTheme
-            guard let showing = await client.actor.show(lifetime: clientLifetime, reclaim: reclaim,
-                                                        palette: theme.palette, cursor: theme.cursor,
-                                                        cellPixels: metalView.metrics?.cellPixels),
+            guard let showing = await client.actor.attach(lifetime: clientLifetime, reclaim: reclaim,
+                                                          palette: theme.palette, cursor: theme.cursor,
+                                                          cellPixels: metalView.metrics?.cellPixels),
                   lifetime == stamp else { return }
             shellRevision = showing.shellRevision
             switch showing.status {
@@ -495,14 +496,14 @@ import ThrushCore
             client.output = mailbox
             // The producer keeps only the client actor and this attachment's mailbox while waiting.
             reader = Task { [weak self, actor = client.actor] in
-                // The read ends once the client rests, or another view shows it.
+                // The read ends once the client rests, or another view attaches it.
                 try? await actor.readUpdates(into: mailbox) { [weak self] in
                     guard let self, lifetime == stamp, output === mailbox else { return }
-                    if drawingVisible || !mailbox.carriesBytes { presentOutput(notification: true) } else { holdOutput() }
+                    if visible || !mailbox.carriesBytes { presentOutput(notification: true) } else { holdOutput() }
                 } deliver: { [weak self] update in
                     guard let self, lifetime == stamp, output === mailbox else { return false }
                     // Taking output a hidden view held lets the next output wake it again.
-                    presentOutput(notification: !drawingVisible)
+                    presentOutput(notification: !visible)
                     return await apply(update, stamp: stamp)
                 }
                 if self?.lifetime == stamp { self?.reader = nil }
@@ -530,7 +531,7 @@ import ThrushCore
         /// The program wrote, which a hidden view marks unseen.
         private func noteOutput() {
             probe.observe?(.output)
-            if !drawingVisible, let client = view?.client, !client.hasUnseenOutput { client.hasUnseenOutput = true }
+            if !visible, let client = view?.client, !client.hasUnseenOutput { client.hasUnseenOutput = true }
         }
 
         private func apply(_ update: TerminalClient.Update, stamp: UInt64) async -> Bool {
@@ -608,7 +609,7 @@ import ThrushCore
         private func updateSpinner() {
             spinnerDelay?.cancel()
             spinnerDelay = nil
-            guard drawingVisible, phase == .connecting else {
+            guard visible, phase == .connecting else {
                 metalView?.setWaiting(nil)
                 return
             }

@@ -18,7 +18,7 @@ struct Lifecycle {
         let first = await tab.actor
         await first.setPalette(palette, cursor: .white)
         try await first.sendResize(to: size)
-        guard await first.show() else { throw Failure("The new tab did not open its shell") }
+        guard await first.attach() else { throw Failure("The new tab did not open its shell") }
         try await expectReady(first, resumed: false)
         try await expectOutput(first, rows: ["old-only", "old", ""])
         try await expectOutput(first, rows: ["old-only", "old", ""])
@@ -49,7 +49,7 @@ struct Lifecycle {
         try await checkpoint("owner-b")
 
         let beforeReclaim = await first.snapshot()
-        guard await first.show(reclaim: true) else { throw Failure("Could not reclaim the shell") }
+        guard await first.attach(reclaim: true) else { throw Failure("Could not reclaim the shell") }
         try await first.send(.text("r")) // Delivered only after the same shell replays.
         try await first.sendResize(to: .init(columns: 20, rows: 3))
         try await expectReady(first, resumed: true, retaining: beforeReclaim)
@@ -67,10 +67,10 @@ struct Lifecycle {
         try expectEqual(restored.history.map(\.text), ["history"], "Shell history after leaving the editor")
         try expectEqual([restored.cursorRow, restored.cursorColumn], [2, 6], "The cursor after leaving the editor")
 
-        await first.hide()
+        await first.detach()
         try await first.sendResize(to: size)
         try await checkpoint("expire")
-        guard await first.show() else { throw Failure("Could not attach after the idle timeout") }
+        guard await first.attach() else { throw Failure("Could not attach after the idle timeout") }
         // The peer withholds ready. The old client may hold this input only for its original shell.
         try await first.send(.text("stale"))
         try await checkpoint("ready")
@@ -172,12 +172,12 @@ struct Lifecycle {
 
     private func expectDisplacement(_ client: ClientActor, fileID: String = #fileID, line: Int = #line) async throws {
         try await expectEqual(client.nextChange(), .displaced, "The old socket's change after close code 4000", fileID: fileID, line: line)
-        await client.hide()
+        await client.detach()
         let attempts = await client.socketAttempts
         await client.setFocused(true)
         await client.setFocused(false)
         try await expectEqual(client.status, .displaced, "A displaced client's state", fileID: fileID, line: line)
-        guard await !client.show() else {
+        guard await !client.attach() else {
             throw Failure("Foreground reclaimed a displaced shell without user input", fileID: fileID, line: line)
         }
         try await expectEqual(client.socketAttempts, attempts, "Socket attempts after focus and foreground", fileID: fileID, line: line)
@@ -187,8 +187,8 @@ struct Lifecycle {
 
     private func expectClosed(_ client: ClientActor, fileID: String = #fileID, line: Int = #line) async throws {
         try await expectEqual(client.status, .closed, "A closed or exited shell's state", fileID: fileID, line: line)
-        guard await !client.show() else { throw Failure("Foreground restarted a closed shell", fileID: fileID, line: line) }
-        if await client.show(reclaim: true) {
+        guard await !client.attach() else { throw Failure("Foreground restarted a closed shell", fileID: fileID, line: line) }
+        if await client.attach(reclaim: true) {
             throw Failure("Showing a closed client restarted its shell", fileID: fileID, line: line)
         }
         try await rejectInput(.text("stale"), to: client, fileID: fileID, line: line)
@@ -205,9 +205,9 @@ struct Lifecycle {
         // already queued for this socket when we detach, before its writer gets the actor again.
         let pendingRead = Task.immediate { try await client.nextChange() }
         let pendingInput = Task.immediate { try await client.send(.text("stale")) }
-        client.hide()
+        client.detach()
         try await client.sendResize(to: size)
-        guard client.show() else { throw Failure("Could not resume on foreground return") }
+        guard client.attach() else { throw Failure("Could not resume on foreground return") }
         try await checkpoint("detached")
         guard case .failure = await pendingRead.result else { throw Failure("A receive survived detachment") }
         let input = await pendingInput.result

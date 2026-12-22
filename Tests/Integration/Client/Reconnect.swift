@@ -107,12 +107,12 @@ struct Reconnect {
         let waiting = Task { try await client.nextChange() }
         await clock.waitForSleepers(1)
         let attemptsBeforeDetach = attempts.withLock { $0 }
-        await client.hide()
+        await client.detach()
         await clock.advance()
         guard case .failure = await waiting.result else { throw Failure("A receive survived backgrounding a suspended retry") }
         try await expectEqual(client.status, .idle, "The state after backgrounding a suspended retry")
         try expectEqual(attempts.withLock { $0 }, attemptsBeforeDetach, "Socket attempts after backgrounding a suspended retry")
-        guard await client.show() else { throw Failure("Foreground did not reattach") }
+        guard await client.attach() else { throw Failure("Foreground did not reattach") }
         try await expect(.ready(resumed: true), from: client)
         try await expect(.replay, from: client)
         try await client.send(.text("back"))

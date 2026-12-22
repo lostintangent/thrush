@@ -13,7 +13,7 @@ private struct Client {
     /// A client whose first socket, attachment 1, reached a fresh shell at 80 by 24.
     static func connected() -> Client {
         var client = Client()
-        for event in [.show(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
+        for event in [.attach(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
             _ = client(event)
         }
         return client
@@ -35,9 +35,9 @@ private struct Client {
 struct ClientStateTests {
     @Test func holdsTypeAheadForTheFirstShell() {
         var client = Client()
-        // A view takes keys as it shows, before it asks for a shell.
+        // A view takes keys as it shows, which can be before it attaches its client.
         #expect(client(.input(count: 1, typed: true)) == [.hold])
-        #expect(client(.show(reclaim: false)) == [.connect(attachment: 1, size(80, 24)), .status(.connecting)])
+        #expect(client(.attach(reclaim: false)) == [.connect(attachment: 1, size(80, 24)), .status(.connecting)])
         #expect(client(.input(count: 1, typed: true)) == [.hold])
         #expect(client(.input(count: 3, typed: false)) == [.drop])
         #expect(client(.opened(attachment: 1)) == [])
@@ -47,7 +47,7 @@ struct ClientStateTests {
 
     @Test func resizesTheTerminalAtTheServersAnswer() {
         var client = Client()
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         #expect(client(.fit(size(100, 30))) == [])
         #expect(client(.ready(attachment: 1, resumed: false))
             == [.reset(size(80, 24)), .sendResize(size(100, 30)), .report, .status(.connected)])
@@ -62,7 +62,7 @@ struct ClientStateTests {
     /// newest that waited.
     @Test func restsAfterEachGridItsPTYTakes() {
         var client = Client(state: ClientState(paces: true))
-        for event in [.show(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
+        for event in [.attach(reclaim: false), .opened(attachment: 1), .ready(attachment: 1, resumed: false)] as [ClientState.Event] {
             _ = client(event)
         }
         #expect(client(.fit(size(90, 24))) == client.resize(size(90, 24)))
@@ -126,8 +126,8 @@ struct ClientStateTests {
         #expect(waits == [250, 500, 1_000, 2_000, 4_000, 4_000])
         // A person who comes back doesn't wait out the delay from before they left.
         #expect(client(.dropped(attachment: 13, code: 1006)) == [.schedule(timer: client.timer, milliseconds: 4_000), .status(.waiting)])
-        #expect(client(.hide) == [.status(.idle)])
-        #expect(client(.show(reclaim: false)) == [.connect(attachment: 16, size(80, 24)), .status(.connecting)])
+        #expect(client(.detach) == [.status(.idle)])
+        #expect(client(.attach(reclaim: false)) == [.connect(attachment: 16, size(80, 24)), .status(.connecting)])
         #expect(client(.dropped(attachment: 16, code: 1006)) == [.schedule(timer: client.timer, milliseconds: 250), .status(.waiting)])
     }
 
@@ -169,10 +169,10 @@ struct ClientStateTests {
     @Test func staysDisplacedUntilAPersonReclaims() {
         var client = Client.connected()
         #expect(client(.dropped(attachment: 1, code: 4000)) == [.status(.displaced)])
-        #expect(client(.hide) == [])
-        #expect(client(.show(reclaim: false)) == [])
+        #expect(client(.detach) == [])
+        #expect(client(.attach(reclaim: false)) == [])
         #expect(client(.input(count: 3, typed: false)) == [.drop])
-        #expect(client(.show(reclaim: true)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        #expect(client(.attach(reclaim: true)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
 
         var typing = Client.connected()
         _ = typing(.dropped(attachment: 1, code: 4000))
@@ -183,7 +183,7 @@ struct ClientStateTests {
 
     @Test func reportsAFullServerWhileItKeepsTrying() {
         var client = Client()
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         #expect(client(.dropped(attachment: 1, code: 4001)) == [.schedule(timer: client.timer, milliseconds: 250), .status(.waiting, full: true)])
         #expect(client(.expire(timer: client.timer)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting, full: true)])
         #expect(client(.dropped(attachment: 3, code: 4001)) == [.schedule(timer: client.timer, milliseconds: 500), .status(.waiting, full: true)])
@@ -192,7 +192,7 @@ struct ClientStateTests {
 
         // Any other drop means the server isn't known to be full anymore.
         var dropped = Client()
-        _ = dropped(.show(reclaim: false))
+        _ = dropped(.attach(reclaim: false))
         _ = dropped(.dropped(attachment: 1, code: 4001))
         _ = dropped(.expire(timer: dropped.timer))
         #expect(dropped(.dropped(attachment: 3, code: 1006)) == [.schedule(timer: dropped.timer, milliseconds: 500), .status(.waiting)])
@@ -207,29 +207,30 @@ struct ClientStateTests {
 
     @Test func holdsAtMost256InputsAnd64KiB() {
         var client = Client()
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         for _ in 0..<256 { #expect(client(.input(count: 1, typed: true)) == [.hold]) }
         #expect(client(.input(count: 1, typed: true)) == [.drop])
 
         var large = Client()
-        _ = large(.show(reclaim: false))
+        _ = large(.attach(reclaim: false))
         #expect(large(.input(count: 65_536, typed: true)) == [.hold])
         #expect(large(.input(count: 1, typed: true)) == [.drop])
     }
 
     @Test func dropsHeldInputWhenHidden() {
         var client = Client()
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         _ = client(.input(count: 1, typed: true))
-        #expect(client(.hide) == [.disconnect, .discard, .status(.idle)])
-        _ = client(.show(reclaim: false))
+        #expect(client(.detach) == [.disconnect, .discard, .status(.idle)])
+        _ = client(.attach(reclaim: false))
         #expect(client(.ready(attachment: 3, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
 
-        // A view that hides before it asks for a shell lets go of the keys it took, so a later view's shell never gets them.
+        // A view that goes before it attaches its client lets go of the keys it took, so a later view's shell never
+        // gets them.
         var unopened = Client()
         _ = unopened(.input(count: 1, typed: true))
-        #expect(unopened(.hide) == [.discard])
-        _ = unopened(.show(reclaim: false))
+        #expect(unopened(.detach) == [.discard])
+        _ = unopened(.attach(reclaim: false))
         #expect(unopened(.ready(attachment: 2, resumed: false)) == [.reset(size(80, 24)), .report, .status(.connected)])
     }
 
@@ -240,13 +241,13 @@ struct ClientStateTests {
         #expect(idle(.opened(attachment: 1)) == [.sendExit, .disconnect, .status(.closed)])
 
         var connecting = Client()
-        _ = connecting(.show(reclaim: false))
+        _ = connecting(.attach(reclaim: false))
         _ = connecting(.input(count: 1, typed: true))
         #expect(connecting(.close(canReattach: true)) == [.discard, .status(.closing)])
         #expect(connecting(.dropped(attachment: 1, code: 1006)) == [.status(.closed)])
 
         var opened = Client()
-        _ = opened(.show(reclaim: false))
+        _ = opened(.attach(reclaim: false))
         _ = opened(.opened(attachment: 1))
         #expect(opened(.close(canReattach: true)) == [.sendExit, .disconnect, .status(.closed)])
 
@@ -274,16 +275,16 @@ struct ClientStateTests {
     @Test func keepsTheFinalScreenAfterExit() {
         var client = Client.connected()
         #expect(client(.exit(attachment: 1)) == [.disconnect, .status(.closed)])
-        #expect(client(.show(reclaim: true)) == [])
+        #expect(client(.attach(reclaim: true)) == [])
         #expect(client(.input(count: 1, typed: true)) == [.drop])
     }
 
     @Test func ignoresASocketItLetGoOf() {
         var client = Client.connected()
-        #expect(client(.hide) == [.disconnect, .status(.idle)])
+        #expect(client(.detach) == [.disconnect, .status(.idle)])
         #expect(client(.binary(attachment: 1)) == [])
         #expect(client(.dropped(attachment: 1, code: 1000)) == [])
-        #expect(client(.show(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        #expect(client(.attach(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
         // Output before the server says which shell it is breaks the protocol.
         #expect(client(.binary(attachment: 3)) == [.disconnect, .status(.idle)])
     }
@@ -292,7 +293,7 @@ struct ClientStateTests {
         var client = Client.connected()
         #expect(client(.malformed(attachment: 1)) == [.disconnect, .status(.idle)])
         #expect(client(.expire(timer: client.timer)) == [])
-        #expect(client(.show(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
+        #expect(client(.attach(reclaim: false)) == [.connect(attachment: 3, size(80, 24)), .status(.connecting)])
 
         // So does a fresh ready on a connected socket, or a second ready before the replay.
         var fresh = Client.connected()
@@ -304,7 +305,7 @@ struct ClientStateTests {
 
     @Test func typesItsCommandOnceAtTheFirstPromptOfTheShellItStarts() {
         var client = Client(state: ClientState(command: true))
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         #expect(client(.ready(attachment: 1, resumed: false))
             == [.reset(size(80, 24)), .report, .status(.connected), .schedule(timer: client.timer, milliseconds: 2_000)])
         // A drop before the prompt comes back to the same shell, which waits for its command still.
@@ -318,15 +319,15 @@ struct ClientStateTests {
         #expect(client(.prompted) == [.typeCommand])
         #expect(client(.prompted) == [])
         #expect(!client.state.command)
-        _ = client(.hide)
-        _ = client(.show(reclaim: false))
+        _ = client(.detach)
+        _ = client(.attach(reclaim: false))
         _ = client(.ready(attachment: 5, resumed: true))
         #expect(client(.binary(attachment: 5)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
     }
 
     @Test func keysTypedBeforeItsCommandFollowIt() {
         var client = Client(state: ClientState(command: true))
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         #expect(client(.input(count: 1, typed: true)) == [.hold])
         #expect(client(.ready(attachment: 1, resumed: false))
             == [.reset(size(80, 24)), .report, .status(.connected), .schedule(timer: client.timer, milliseconds: 2_000)])
@@ -340,7 +341,7 @@ struct ClientStateTests {
     /// One event can start both a rest and the wait for a prompt, and the rest's end doesn't type the command.
     @Test func aRestsEndLeavesTheCommandWaitingForItsPrompt() {
         var client = Client(state: ClientState(command: true, paces: true))
-        _ = client(.show(reclaim: false))
+        _ = client(.attach(reclaim: false))
         _ = client(.fit(size(90, 24)))
         let actions = client(.ready(attachment: 1, resumed: false))
         let timers = actions.compactMap { if case .schedule(let timer, _) = $0 { timer } else { nil } }
@@ -352,13 +353,13 @@ struct ClientStateTests {
 
     @Test func neverTypesItsCommandIntoAShellItDidntStart() {
         var resumed = Client(state: ClientState(command: true))
-        _ = resumed(.show(reclaim: false))
+        _ = resumed(.attach(reclaim: false))
         _ = resumed(.ready(attachment: 1, resumed: true))
         #expect(!resumed.state.command)
         #expect(resumed(.binary(attachment: 1)) == [.write(replayAt: size(80, 24)), .report, .status(.connected)])
 
         var replaced = Client(state: ClientState(command: true))
-        _ = replaced(.show(reclaim: false))
+        _ = replaced(.attach(reclaim: false))
         _ = replaced(.ready(attachment: 1, resumed: false))
         _ = replaced(.dropped(attachment: 1, code: 1006))
         _ = replaced(.expire(timer: replaced.timer))

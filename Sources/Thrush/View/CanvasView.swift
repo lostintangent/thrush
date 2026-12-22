@@ -194,7 +194,7 @@ package typealias PlatformView = UIView
 
     /// Whether a person sees the terminal or can bring it back as it was. On the Mac a window ordered out is unseen, as
     /// a hidden tab is, while a minimized window, a hidden app's window and a covered one are only out of sight.
-    var isShellPresented: Bool {
+    var isShown: Bool {
         #if os(macOS)
         guard metalView.isInOpenWindow, !isHiddenOrHasHiddenAncestor, let window else { return false }
         // AppKit makes a window key as it orders it in and reports it ordered out for a moment in between, so the key
@@ -211,22 +211,22 @@ package typealias PlatformView = UIView
         #endif
     }
 
-    var isDrawingVisible: Bool {
+    var isVisible: Bool {
         #if os(macOS)
-        isWindowPresented && window?.occlusionState.contains(.visible) == true
+        isWindowShown && window?.occlusionState.contains(.visible) == true
         #else
-        isShellPresented && window != nil && sceneActivation == .foregroundActive
+        isShown && window != nil && sceneActivation == .foregroundActive
         #endif
     }
 
     #if os(macOS)
     /// Whether the terminal shows in the key window while AppKit doesn't report the window uncovered, as before it
     /// does a few frames after the window shows.
-    var isInUnreportedKeyWindow: Bool { isWindowPresented && window?.isKeyWindow == true && !isDrawingVisible }
+    var isInUnreportedKeyWindow: Bool { isWindowShown && window?.isKeyWindow == true && !isVisible }
 
     /// A window that can't hide, such as a Spotlight-style panel, shows while the app is hidden.
-    private var isWindowPresented: Bool {
-        guard isShellPresented, let window else { return false }
+    private var isWindowShown: Bool {
+        guard isShown, let window else { return false }
         return (!NSApp.isHidden || !window.canHide) && window.isVisible && !window.isMiniaturized
     }
     #endif
@@ -235,7 +235,7 @@ package typealias PlatformView = UIView
     /// active app on Mac, or of a panel that takes the keyboard without activating the app, as a
     /// Spotlight-style panel does, or in the active foreground scene on iPhone.
     var hasKeyboardFocus: Bool {
-        guard isShellPresented, metalView.hasInputFocus, let window else { return false }
+        guard isShown, metalView.hasInputFocus, let window else { return false }
         #if os(macOS)
         return (NSApp.isActive || window.styleMask.contains(.nonactivatingPanel)) && window.isKeyWindow
         #else

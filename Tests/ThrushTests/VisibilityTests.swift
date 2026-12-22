@@ -101,7 +101,7 @@ import ThrushCore
     try await waitFor("the removed view's detach") { await client.actor.status == .idle && peer.closes == 1 }
     let remounted = mountTestView(metalView)
     defer { withExtendedLifetime(remounted) {} }
-    metalView.setDrawingVisible(true)
+    metalView.setVisible(true)
     #expect(metalView.viewport.source == nil)
 }
 
@@ -220,7 +220,7 @@ import ThrushCore
 
     tab.isHidden = true
     view.drawsFocused = false
-    view.setDrawingVisible(false)
+    view.setVisible(false)
     view.releaseSurfaces()
     try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
 
@@ -229,7 +229,7 @@ import ThrushCore
     view.display(terminal)
     tab.isHidden = false
     let drawn = targets.count
-    view.setDrawingVisible(true)
+    view.setVisible(true)
     view.drawsFocused = true
     window.layoutIfNeeded()
     let shown = try #require(targets.last)
@@ -243,28 +243,28 @@ import ThrushCore
     try await Task.sleep(for: .milliseconds(50))
     #expect(targets.count == drawn + 1)
     tab.isHidden = true
-    view.setDrawingVisible(false)
+    view.setVisible(false)
     view.releaseSurfaces()
     let hidden = targets.count
     tab.isHidden = false
-    view.setDrawingVisible(true)
+    view.setVisible(true)
     window.layoutIfNeeded()
     let reshown = try #require(targets.last)
     #expect(targets.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
     tab.isHidden = true
-    view.setDrawingVisible(false)
+    view.setVisible(false)
     view.releaseSurfaces()
     try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }
 
     // A frame the display link draws before the tab lays out, as output arriving as it shows can, takes the clear
     // pixel's place as well, so the tab hidden again still gives up every surface.
     tab.isHidden = false
-    view.setDrawingVisible(true)
+    view.setVisible(true)
     view.redraw()
     window.layoutIfNeeded()
     try await waitFor("the frame drawn ahead of layout to finish") { view.inFlight == 0 }
     tab.isHidden = true
-    view.setDrawingVisible(false)
+    view.setVisible(false)
     view.releaseSurfaces()
     try await waitFor("the surfaces to go once more") { targets.allSatisfy { $0.texture == nil } }
 
@@ -504,14 +504,14 @@ import ThrushCore
     view.display(terminal)
     let initial = try #require(view.viewport.source?.generation)
     let submissions = view.submissionCount
-    view.setDrawingVisible(false)
+    view.setVisible(false)
     for line in 1...60 {
         _ = terminal.write("Completed step \(line)\r\n".utf8)
         view.display(terminal)
     }
     #expect(view.viewport.source?.generation == initial)
     #expect(view.submissionCount == submissions)
-    view.setDrawingVisible(true)
+    view.setVisible(true)
     #expect(view.viewport.source?.generation == terminal.generation)
     #expect(view.viewport.shown.contains { $0.text == "Completed step 60" })
 }

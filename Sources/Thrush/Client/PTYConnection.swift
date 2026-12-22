@@ -78,7 +78,7 @@ final class PTYConnection: ClientActor.Connection {
 
     func receive(in client: isolated ClientActor) async throws { await client.waitForChange() }
 
-    func hide(in _: isolated ClientActor) {}
+    func detach(in _: isolated ClientActor) {}
 
     func release(in client: isolated ClientActor) async { await client.closeShell() }
 }

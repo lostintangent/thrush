@@ -43,7 +43,7 @@ package actor ClientActor {
         func write(_ write: Write, in client: isolated ClientActor) -> Task<Void, Error>?
         /// Waits for what the shell sends next and hands it to the client.
         func receive(in client: isolated ClientActor) async throws
-        func hide(in client: isolated ClientActor)
+        func detach(in client: isolated ClientActor)
         /// The app released the client while a suspended reader may still hold its actor.
         func release(in client: isolated ClientActor) async
     }
@@ -89,16 +89,16 @@ package actor ClientActor {
     /// What the client types at the first prompt of the shell it starts, while its state says it has yet to.
     private let command: String?
 
-    /// Each view that attaches the client begins a lifetime on the main actor, and only the newest view's show and
-    /// hide count. So a view SwiftUI removes as another takes the client, as when a tab moves to another window,
+    /// Each view that attaches the client begins a lifetime on the main actor, and only the newest view's attach and
+    /// detach count. So a view SwiftUI removes as another takes the client, as when a tab moves to another window,
     /// leaves the client attached whichever of the two SwiftUI updates first.
     private let viewLifetimes = Atomic<UInt64>(0)
 
-    /// Changes go only to a view that shows the client. Showing or hiding it ends the reads begun before, which carry
-    /// the count of shows and hides they began in.
-    private var shown = false
+    /// Changes go only to a view that holds the client. Attaching or detaching it ends the reads begun before, which
+    /// carry the count of views attached and detached they began in.
+    private var attached = false
     private var changes: [Change] = []
-    private var showsAndHides: UInt64 = 0
+    private var viewChanges: UInt64 = 0
     private var reading = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -123,33 +123,33 @@ package actor ClientActor {
         terminal = Terminal(size: size ?? .init(columns: 80, rows: 24), palette: palette, historyLimit: historyLimit)
     }
 
-    /// Shows the client. Returns true when its status changes, as when it starts opening.
+    /// Attaches the client. Returns true when its status changes, as when it starts opening.
     /// Only a user action can reclaim a displaced shell. A closed client stays closed.
     @discardableResult
-    package func show(reclaim: Bool = false) -> Bool {
-        restartReads(shown: true)
+    package func attach(reclaim: Bool = false) -> Bool {
+        restartReads(attached: true)
         let before = status
-        handle(.show(reclaim: reclaim))
+        handle(.attach(reclaim: reclaim))
         return status != before
     }
 
-    /// Hides the client, unless a view other than the one whose `lifetime` this is attached it since.
-    package func hide(lifetime: UInt64? = nil) {
+    /// Detaches the client, unless a view other than the one whose `lifetime` this is attached it since.
+    package func detach(lifetime: UInt64? = nil) {
         if let lifetime, !isNewest(lifetime) { return }
-        restartReads(shown: false)
-        connection.hide(in: self)
+        restartReads(attached: false)
+        connection.detach(in: self)
     }
 
-    /// Begins the lifetime of a view that attaches the client, which its show and hide name.
+    /// Begins the lifetime of a view that attaches the client, which its attach and detach name.
     nonisolated func beginViewLifetime() -> UInt64 { viewLifetimes.wrappingAdd(1, ordering: .relaxed).newValue }
 
     /// Whether `lifetime` is the newest view's.
     func isNewest(_ lifetime: UInt64) -> Bool { viewLifetimes.load(ordering: .relaxed) == lifetime }
 
-    private func restartReads(shown: Bool) {
-        self.shown = shown
+    private func restartReads(attached: Bool) {
+        self.attached = attached
         changes.removeAll()
-        showsAndHides &+= 1
+        viewChanges &+= 1
         reading = false
         wake()
     }
@@ -158,11 +158,11 @@ package actor ClientActor {
     package func nextChange() async throws -> Change {
         guard !reading else { throw ConnectionError.concurrentRead }
         reading = true
-        let stamp = showsAndHides
-        defer { if showsAndHides == stamp { reading = false } }
+        let stamp = viewChanges
+        defer { if viewChanges == stamp { reading = false } }
         while true {
             try Task.checkCancellation()
-            guard showsAndHides == stamp else { throw CancellationError() }
+            guard viewChanges == stamp else { throw CancellationError() }
             if !changes.isEmpty { return changes.removeFirst() }
             switch status {
             case .idle, .displaced, .closed: throw ConnectionError.inactiveConnection
@@ -216,7 +216,7 @@ package actor ClientActor {
     }
 
     func releaseClient() async {
-        restartReads(shown: false)
+        restartReads(attached: false)
         await connection.release(in: self)
     }
 
@@ -350,7 +350,7 @@ package actor ClientActor {
     }
 
     private func emit(_ change: Change) {
-        guard shown else { return }
+        guard attached else { return }
         // A view reads the latest screen, so it needs one of these however many arrived.
         if change == .output || change == .reconnecting, changes.last == change { return }
         changes.append(change)

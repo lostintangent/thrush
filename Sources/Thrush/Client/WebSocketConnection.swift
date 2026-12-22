@@ -19,7 +19,7 @@ final class WebSocketConnection: ClientActor.Connection {
 
     private let makeSocket: Factory
     fileprivate var socket: URLSessionWebSocketTask?
-    /// The one read waiting on a socket. A view that shows the client while another view's read still waits shares
+    /// The one read waiting on a socket. A view that attaches the client while another view's read still waits shares
     /// it, so each message reaches the client once and the newest view hears it.
     private var pending: (socket: URLSessionWebSocketTask, read: Task<URLSessionWebSocketTask.Message, Error>)?
     fileprivate var attachment = 0
@@ -150,17 +150,17 @@ final class WebSocketConnection: ClientActor.Connection {
         }
     }
 
-    func hide(in client: isolated ClientActor) {
+    func detach(in client: isolated ClientActor) {
         // The server may have handed the shell to another client without this socket hearing it yet.
         if let current = socket, current.closeCode.rawValue == 4000 { client.lost(current) }
-        client.handle(.hide)
+        client.handle(.detach)
     }
 
-    func release(in client: isolated ClientActor) async { hide(in: client) }
+    func release(in client: isolated ClientActor) async { detach(in: client) }
 }
 
 extension ClientActor {
-    /// Opens a WebSocket client for tests and tools that script the server. A sized client shows itself at once.
+    /// Opens a WebSocket client for tests and tools that script the server. A sized client attaches at once.
     nonisolated package init(size: Terminal.Size?, palette: Terminal.Palette = .default, command: String? = nil,
                              sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                              makeSocket: @escaping @Sendable (Terminal.Size) throws -> URLSessionWebSocketTask) async {
@@ -168,7 +168,7 @@ extension ClientActor {
                   command: command, sleep: sleep)
         guard let size else { return }
         await handle(.fit(size))
-        await show()
+        await attach()
     }
 
     fileprivate var webSocket: WebSocketConnection? { connection as? WebSocketConnection }

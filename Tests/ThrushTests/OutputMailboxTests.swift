@@ -11,8 +11,8 @@ import ThrushCore
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 320, height: 140))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) { view.removeFromSuperview() } }
-    view.setDrawingVisible(false)
-    view.setDrawingVisible(true)
+    view.setVisible(false)
+    view.setVisible(true)
     let mailbox = OutputMailbox()
     var terminal = Terminal(size: .init(columns: 16, rows: 2))
     _ = terminal.write("old\r\n~ # clear".utf8)

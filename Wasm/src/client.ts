@@ -187,8 +187,8 @@ type Encode = () => number;
 type Handles = { state: number; terminal: number };
 
 const enum Event {
-    show,
-    hide,
+    attach,
+    detach,
     opened,
     ready,
     binary,
@@ -272,7 +272,7 @@ export class Driver {
         clients.register(this, this.#handles);
     }
 
-    /** Shows the client in `view`, and returns its terminal's handle, which the client makes for its first view. */
+    /** Attaches the client to `view`, and returns its terminal's handle, which the client makes for its first view. */
     attach(view: View): number {
         if (this.view) throw new Error("A client shows in one view at a time.");
         this.view = view;
@@ -283,20 +283,20 @@ export class Driver {
     }
 
     /** Opens the client in its view at the grid that fits, once the view is laid out. */
-    show(columns: number, rows: number) {
+    open(columns: number, rows: number) {
         this.view?.status(this.#phase);
         this.#handle(Event.fit, columns, rows);
-        this.#handle(Event.show);
+        this.#handle(Event.attach);
     }
 
     /**
      * Lets go of the view. Over a socket, the client lets go of the socket too, and then of its terminal, unless a new
      * view took it first. A PTY's client reads on.
      */
-    hide() {
+    detach() {
         this.view = undefined;
         if (this.#options.pty) return;
-        this.#handle(Event.hide);
+        this.#handle(Event.detach);
         this.#events.push(() => {
             if (this.view || this.#handles.terminal < 0) return;
             core.thrush_dispose(this.#handles.terminal);
@@ -310,7 +310,7 @@ export class Driver {
 
     /** Takes a shell another client took back, as a person's click does. */
     reclaim() {
-        this.#handle(Event.show, 1);
+        this.#handle(Event.attach, 1);
     }
 
     /** Takes `count` input bytes from the module now, or, for a held key, encodes it again when the program opens. */
@@ -337,7 +337,7 @@ export class Driver {
         switch (action) {
             case 0: // connect
                 if (this.#socketURL) this.#connect(x, this.#socketURL(y, z));
-                else this.#open(x, y, z);
+                else this.#openPTY(x, y, z);
                 break;
             case 1: // disconnect
                 this.#disconnect();
@@ -507,7 +507,7 @@ export class Driver {
      * Opens the app's PTY at `columns` by `rows`. Opening it starts a fresh program, a grid the program reports is its
      * answer, and its close or a failure ends it, as in a native client's PTY.
      */
-    async #open(attachment: number, columns: number, rows: number) {
+    async #openPTY(attachment: number, columns: number, rows: number) {
         this.#attachment = attachment;
         // What the program says before its PTY opens waits for it, in order.
         let waiting: (() => void)[] | undefined = [];
@@ -576,9 +576,12 @@ export class Driver {
         });
     }
 
-    /** Tries again at once as the page comes back into view, since a hidden page's timers slow. */
+    /**
+     * Attaches the client again as the page comes back into view, so a client that waits tries at once, since a hidden
+     * page's timers slow.
+     */
     readonly #visible = () => {
-        if (document.visibilityState === "visible") this.#handle(Event.show);
+        if (document.visibilityState === "visible") this.#handle(Event.attach);
     };
 
     /** Enters a status, `full` when the server turned the last socket away because it has every shell it allows. */
