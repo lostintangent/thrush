@@ -18,7 +18,7 @@ The runner needs Node and Bun, and uses the first Node on the PATH. It installs 
 - **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.60–18.76×.
 - **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.11–22.00× under Node and 2.18–15.94× under Bun. That's 68–88% of native ThrushCore's speed under Node and 69–97% under Bun. [WebAssembly](#webassembly)
 - **Size.** Gzipped, a page that shows a terminal loads 3.1% more for Thrush than for xterm.js with its style sheet and the fit, Unicode 11, WebGL, search and web links addons Thrush replaces, 171,709 bytes against 166,507. `thrush/core`'s module, which a server runs, is 90,859 bytes gzipped against 125,497 for ghostty-web's. [Size](#size)
-- **Lines.** ThrushCore is 7,219 lines of code, against 8,215 in xterm.js's core and 63,978 in libghostty-vt. Thrush's core, browser view and the browser's client, which holds the terminal a page shows, are 10,383 lines against 19,792 for xterm.js with its addons, and all of Thrush, from the core to the server, is 19,875. [Lines](#lines)
+- **Lines.** ThrushCore is 7,161 lines of code, against 8,215 in xterm.js's core and 63,978 in libghostty-vt. Thrush's core, browser view and the browser's client, which holds the terminal a page shows, are 10,294 lines against 19,792 for xterm.js with its addons, and all of Thrush, from the core to the server, is 19,633, fewer than xterm.js takes in a browser. [Lines](#lines)
 - **Screen checks.** Thrush and xterm under Bun matched the Node reference in all 18 conditions, and libghostty-vt in 16. Under both runtimes, the WebAssembly core ended on native ThrushCore's replay, byte for byte, in all 18. [Screens](#screens)
 - **Allocations.** Thrush recorded 23 to 7,783 allocations per workload and libghostty-vt recorded 0 to 1,154. [Allocations](#allocations)
 
@@ -180,18 +180,18 @@ It builds libghostty-vt as the runner does, unless the runner already has, and r
 
 | Layer | Thrush | xterm.js | libghostty-vt |
 | --- | ---: | ---: | ---: |
-| Core | 7,219 | 8,215 | 63,978 |
-| Browser view | 2,731 | 11,577 |  |
-| Metal renderer | 1,022 |  |  |
-| Mac and iPhone views | 5,764 |  |  |
-| Client | 1,276 |  |  |
+| Core | 7,161 | 8,215 | 63,978 |
+| Browser view | 2,647 | 11,577 |  |
+| Metal renderer | 938 |  |  |
+| Mac and iPhone views | 5,594 |  |  |
+| Client | 1,274 |  |  |
 | Protocol | 495 |  |  |
-| Server | 1,368 |  |  |
-| **Total** | **19,875** | **19,792** | **63,978** |
+| Server | 1,524 |  |  |
+| **Total** | **19,633** | **19,792** | **63,978** |
 | Tables | 466 | 218 | 480 |
 
-- **ThrushCore counts more than an emulator.** It holds the viewport every view shares, 3,135 lines of layout, hit testing, selection, find and links, which xterm.js keeps in its browser view.
-- **So does libghostty-vt.** Its C API is about 10,000 lines, and Kitty's graphics protocol, which Thrush leaves out, is about 4,700. Its snapshot format, which stores a terminal and restores it, is about 6,100, where Thrush's replay takes 350. Without those three, it's about 43,000 lines, almost six times ThrushCore.
+- **ThrushCore counts more than an emulator.** It holds the viewport every view shares, 3,077 lines of layout, hit testing, selection, find and links, which xterm.js keeps in its browser view.
+- **So does libghostty-vt.** Its C API is about 10,000 lines, and Kitty's graphics protocol, which Thrush leaves out, is about 4,700. Its snapshot format, which stores a terminal and restores it, is about 6,100, where Thrush's replay takes 350. Without those three, it's about 43,000 lines, six times ThrushCore.
 - **Third-party code doesn't count.** xterm.js copies part of VS Code's base library into its source and imports about 13,000 lines of it, and libghostty-vt compiles simdutf, Highway and Wuffs. Thrush has none.
 - **Tables hold data rather than code.** Thrush's are its character widths, the case folding find uses, the characters a link may hold and the marks that number a kitty image placeholder's rows and columns. libghostty-vt generates its Unicode tables as it builds, so they aren't counted.
 - **Swift, TypeScript and Zig spend different numbers of lines on the same work**, so the counts compare how much there is to read, not the effort behind it.
