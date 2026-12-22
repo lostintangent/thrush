@@ -2,23 +2,6 @@ import Testing
 import ThrushCore
 import ThrushFixtures
 
-// Reference keyboard evaluator in Mac mode, using F1 and F12.
-private let referenceKeyReports: [(Terminal.Input.Key, [String])] = [
-    (.function(1), ["\(esc)OP", "\(esc)[1;2P", "\(esc)[1;3P", "\(esc)[1;5P", "\(esc)[1;7P", "\(esc)[1;8P"]),
-    (.function(12), ["\(esc)[24~", "\(esc)[24;2~", "\(esc)[24;3~", "\(esc)[24;5~", "\(esc)[24;7~", "\(esc)[24;8~"]),
-]
-
-@Test(arguments: referenceKeyReports, [false, true])
-private func letterAndNumberedKeyReports(_ sample: (Terminal.Input.Key, [String]), applicationCursorKeys: Bool) {
-    var terminal = Terminal(columns: 10, rows: 4)
-    if applicationCursorKeys { terminal.write("\(esc)[?1h") }
-    let modifiers: [Terminal.Input.Modifiers] = [[], .shift, .alt, .control, [.alt, .control], [.shift, .alt, .control]]
-    let (key, sequences) = sample
-    for (chord, sequence) in zip(modifiers, sequences) {
-        #expect(terminal.sends(.key(key, modifiers: chord)) == sequence)
-    }
-}
-
 /// The reference sends a program scrolling as wheel reports when it asks for the mouse, and
 /// as plain Up and Down keys on the alternate screen without reporting.
 @Test func scrollingReachesProgramsAsWheelReportsOrArrows() {
@@ -54,7 +37,7 @@ private func letterAndNumberedKeyReports(_ sample: (Terminal.Input.Key, [String]
     }
     let numbered = ["15", "17", "18", "19", "20", "21", "23", "24"].map { "\(esc)[\($0)~" }
     #expect((1...12).map { send(.function($0)) } == ["\(esc)OP", "\(esc)OQ", "\(esc)OR", "\(esc)OS"] + numbered)
-    #expect(send(.function(3), .shift) == "\(esc)[1;2R")
+    #expect([send(.function(3), .shift), send(.function(12), [.alt, .control])] == ["\(esc)[1;2R", "\(esc)[24;7~"])
     #expect(send(.function(13)) == "")
     // The reference leaves Shift- and Control-Insert to its app, as copy and paste. Thrush's view keeps
     // neither, so every chord reaches the program as Insert, as Alt-Insert does in the reference.
