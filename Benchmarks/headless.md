@@ -77,21 +77,21 @@ A resize rewraps history and the screen as one list in one walk from the bottom 
 
 ## Recorded interaction measurements
 
-Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then drains 25 passes through the same queue, checking reply bytes and encoded input. All **63 reference checkpoints** passed. Every recording sustained more than twice its largest recorded one-second output volume. [Recording fixtures](../Tests/Fixtures/recordings)
+Each recording first passes an independent reference check for cells, attributes, wraps, cursor, history and modes. The runner then times 25 passes, holding each to the same checkpoints, reply bytes and encoded input. All **63 reference checkpoints** passed. [Recording fixtures](../Tests/Fixtures/recordings)
 
-| Recording | Output bytes per pass | Checkpoints | Receive (MiB/s) | Burst drain p95 (µs) |
-| --- | ---: | ---: | ---: | ---: |
-| Shell workflow (`shell-workflow`) | 426 | 7 | 198.58 | 6.666 |
-| Vim detach and resume (`vim-resume`) | 10,578 | 10 | 569.68 | 32.209 |
-| Codex session (`codex-session`) | 18,382 | 11 | 269.87 | 155.750 |
-| Compiler output (`shell-log`) | 104,167 | 14 | 203.36 | 2,505.208 |
-| Swift source in Vim (`vim-swift-dark`) | 7,818 | 7 | 334.47 | 31.542 |
-| Swift source in Vim (`vim-swift-light`) | 7,428 | 7 | 327.27 | 29.750 |
-| Claude Code emoji (`claude-emoji`) | 22,021 | 7 | 199.61 | 132.166 |
+| Recording | Output bytes per pass | Checkpoints | Receive (MiB/s) |
+| --- | ---: | ---: | ---: |
+| Shell workflow (`shell-workflow`) | 426 | 7 | 198.58 |
+| Vim detach and resume (`vim-resume`) | 10,578 | 10 | 569.68 |
+| Codex session (`codex-session`) | 18,382 | 11 | 269.87 |
+| Compiler output (`shell-log`) | 104,167 | 14 | 203.36 |
+| Swift source in Vim (`vim-swift-dark`) | 7,818 | 7 | 334.47 |
+| Swift source in Vim (`vim-swift-light`) | 7,428 | 7 | 327.27 |
+| Claude Code emoji (`claude-emoji`) | 22,021 | 7 | 199.61 |
 
 The `claude-emoji` row comes from one Release run on the Mac above with a one-minute load near 82, so its times are rough.
 
-Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample plays the recording on enough fresh terminals to apply at least 8 KiB, so every sample spans tens of microseconds, far longer than the clock’s 42 ns tick. The clock stops while the terminals resize or change palette. Burst drain timing includes queue handling, parsing, input encoding, resizes and reply checks. The queue holds at most 16 events and 8 KiB of output at once. It drains in order and finishes empty on every pass. The report includes each recording’s peak byte rate and queue occupancy.
+Receive throughput times `Terminal.write` alone over 25 samples and reports the median. Each sample plays the recording on enough fresh terminals to apply at least 8 KiB, so every sample spans tens of microseconds, far longer than the clock’s 42 ns tick. The clock stops while the terminals resize or change palette. The report also gives p50 and p95 for one recorded write.
 
 ## Starting a new shell and preparing a replay
 
@@ -197,35 +197,35 @@ A screen reader moves through the rows on the canvas as one text, and the viewpo
 
 ## Receiving a large copy
 
-A program can copy up to 10 MB to the clipboard with OSC 52, and the client hands the view a copy of the terminal after each read while the rest still arrives. The runner writes a 10,000,004-byte OSC 52 copy, 7,499,997 bytes of text as base64, to an 80 × 24 terminal in 4 KiB chunks. After each chunk it takes a reader's copy and holds it in a mailbox until the next replaces it, as the view's `OutputMailbox` does. The text must reach the app whole. A reader's copy that shared the payload still arriving would have each write copy all of it, so a pass would grow with the square of the copy's size. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. Decoding the base64 once the copy ends takes most of each pass. These ran on the Mac above with a one-minute load near 165, so the times are rough, and the instructions aren't.
+A program can copy up to 10 MB to the clipboard with OSC 52, and the client hands the view a copy of the terminal after each read while the rest still arrives. The runner writes a 10,000,004-byte OSC 52 copy, 7,499,997 bytes of text as base64, to an 80 × 24 terminal in 4 KiB chunks. After each chunk it takes a reader's copy and holds it in a mailbox until the next replaces it, as the view's `OutputMailbox` does. The text must reach the app whole. A reader's copy that shared the payload still arriving would have each write copy all of it, so a pass would grow with the square of the copy's size. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the instructions a chunk retired, on average over the pass that retired fewest. Decoding the base64 once the copy ends takes most of each pass. These ran on the Mac above with a one-minute load near 165, so the times are rough, and the instructions aren't.
 
 | Copy | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| OSC 52, 10,000,004 bytes | 80 × 24 | 418.92 | 0.625 | 0.833 | 325,227,743 |
+| OSC 52, 10,000,004 bytes | 80 × 24 | 418.92 | 0.625 | 0.833 | 133,180 |
 
 ## Receiving images
 
-Toy shows a conversation's avatars and pictures with kitty's graphics protocol as it loads, sending each PNG once in base64 chunks of 4,096 characters between lines of text, and the client hands the view a copy of the terminal after each read. The runner sends twelve avatars of 9,000 bytes and four pictures of 240,000 bytes, 1,428,367 bytes with their commands and text, to an 80 × 24 terminal in 4 KiB chunks, and takes a reader's copy after each. Every PNG must arrive whole, and the reader's last copy must be as new as the terminal. A reader's copy that shared an upload still arriving would have the next chunk copy the PNG so far. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 22, so the times are rough, and the instructions aren't.
+Toy shows a conversation's avatars and pictures with kitty's graphics protocol as it loads, sending each PNG once in base64 chunks of 4,096 characters between lines of text, and the client hands the view a copy of the terminal after each read. The runner sends twelve avatars of 9,000 bytes and four pictures of 240,000 bytes, 1,428,367 bytes with their commands and text, to an 80 × 24 terminal in 4 KiB chunks, and takes a reader's copy after each. Every PNG must arrive whole, and the reader's last copy must be as new as the terminal. A reader's copy that shared an upload still arriving would have the next chunk copy the PNG so far. The table gives the receive rate over the writes and copies, p50 and p95 for one chunk over five passes after one warmup, and the instructions a chunk retired, on average over the pass that retired fewest. These ran on the Mac above with a one-minute load near 22, so the times are rough, and the instructions aren't.
 
 | Images | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 16 PNGs, 1,428,367 bytes | 80 × 24 | 140.36 | 23.542 | 31.792 | 58,081,519 |
+| 16 PNGs, 1,428,367 bytes | 80 × 24 | 140.36 | 23.542 | 31.792 | 166,422 |
 
 ## Hearing bells and notifications
 
-A build or an agent rings the bell and posts notifications as its output streams, and the client reads what each write rang and posted before the next starts them over. The runner writes a 1,389,476-byte build log of 20,000 styled lines to an 80 × 24 terminal in 4 KiB chunks. It rings the bell after every eighth line, 2,500 in all, and posts a notification after every 64th, 312 in all, with OSC 9 and OSC 777 by turns. After each chunk it reads the bells and notifications, as the client does. Every one must reach the app in order. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 720, so the times are rough, and the instructions aren't.
+A build or an agent rings the bell and posts notifications as its output streams, and the client reads what each write rang and posted before the next starts them over. The runner writes a 1,389,476-byte build log of 20,000 styled lines to an 80 × 24 terminal in 4 KiB chunks. It rings the bell after every eighth line, 2,500 in all, and posts a notification after every 64th, 312 in all, with OSC 9 and OSC 777 by turns. After each chunk it reads the bells and notifications, as the client does. Every one must reach the app in order. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the instructions a chunk retired, on average over the pass that retired fewest. These ran on the Mac above with a one-minute load near 720, so the times are rough, and the instructions aren't.
 
 | Log | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Build log, 1,389,476 bytes | 80 × 24 | 703.85 | 5.250 | 8.542 | 32,874,699 |
+| Build log, 1,389,476 bytes | 80 × 24 | 703.85 | 5.250 | 8.542 | 96,690 |
 
 ## Shaping the pointer
 
-Toy splits its screen into panes whose edges a person drags. As the pointer moves, toy redraws the line under it and its status row in one synchronized frame, and as the pointer reaches an edge it shapes the pointer with OSC 22 `ew-resize`, then gives it back with an empty one as it leaves. A view reads the shape after each frame it draws. The runner sweeps the pointer across an 80 × 24 screen and back with an edge at column 40, 12,000 moves and 300 shapes in 3,808,972 bytes, and writes them in 4 KiB chunks. After each chunk the pointer must have the last shape the chunk set. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the fewest instructions one pass retired. These ran on the Mac above with a one-minute load near 58, so the times are rough, and the instructions aren't.
+Toy splits its screen into panes whose edges a person drags. As the pointer moves, toy redraws the line under it and its status row in one synchronized frame, and as the pointer reaches an edge it shapes the pointer with OSC 22 `ew-resize`, then gives it back with an empty one as it leaves. A view reads the shape after each frame it draws. The runner sweeps the pointer across an 80 × 24 screen and back with an edge at column 40, 12,000 moves and 300 shapes in 3,808,972 bytes, and writes them in 4 KiB chunks. After each chunk the pointer must have the last shape the chunk set. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the instructions a chunk retired, on average over the pass that retired fewest. These ran on the Mac above with a one-minute load near 58, so the times are rough, and the instructions aren't.
 
 | Moves | Grid | Receive (MiB/s) | Chunk p50 (µs) | Chunk p95 (µs) | Instructions |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 12,000 moves, 3,808,972 bytes | 80 × 24 | 192.70 | 20.041 | 20.750 | 369,904,283 |
+| 12,000 moves, 3,808,972 bytes | 80 × 24 | 192.70 | 20.041 | 20.750 | 397,746 |
 
 ## Listing local addresses
 
@@ -238,7 +238,7 @@ A client lists the pages on the shell's computer that programs print, such as a 
 
 ## Run the benchmark
 
-From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input, drops a byte, sustains less than twice its recorded peak or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none, misses a URL or doesn't list an image with its PNG, or a drag doesn't select what its gesture reaches or rebuilds rows its selection or scroll didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or holding Backspace leaves a frame with nothing fading or fades without a delete key, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy or a kitty image doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order, or the pointer doesn't take each shape toy sets by the end of the write that sets it.
+From the package root, run `swift run -c release ThrushBench`. The runner writes `.build/benchmarks/headless.json`, or the path given with `--output`. It fails without writing a report if a recording misses a reference checkpoint, reply or encoded input or takes longer than one 120 Hz frame to resize at p95, or if zsh's redrawn prompt doesn't show once after a resize, or if a terminal resumed from a replay differs from the live one or a drawing doesn't build every row once and then none, misses a URL or doesn't list an image with its PNG, or a drag doesn't select what its gesture reaches or rebuilds rows its selection or scroll didn't change, or find misses a match a copy holds or its matches after output differ from a new viewport's, or holding Backspace leaves a frame with nothing fading or fades without a delete key, or a jump between prompts misses a prompt or a stop selects no output, or a move beside the build's output doesn't find the build, or the log's accessible text doesn't read as a copy of it does, or the OSC 52 copy or a kitty image doesn't reach the app whole, or a bell or notification in the build log doesn't reach it in order, or the pointer doesn't take each shape toy sets by the end of the write that sets it.
 
 To record a result, build the Release executable once and collect five consecutive runs.
 

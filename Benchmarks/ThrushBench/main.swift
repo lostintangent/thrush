@@ -1,22 +1,13 @@
 import Foundation
-import ThrushFixtures
 
 func outputURL(arguments: [String]) throws -> URL {
     if arguments.isEmpty {
         return URL(filePath: ".build/benchmarks/headless.json")
     }
     guard arguments.count == 2, arguments[0] == "--output", !arguments[1].isEmpty else {
-        throw BenchmarkError("Usage: ThrushBench [--output PATH] or ThrushBench --workload FILE COLUMNS ROWS CHUNK WARMUPS PASSES HISTORY")
+        throw BenchmarkError("Usage: ThrushBench [--output PATH] or \(WorkloadRun.usage)")
     }
     return URL(filePath: arguments[1])
-}
-
-func printLoad(_ environment: Environment) {
-    let load = environment.loadAverage
-    let loadValues = String(format: "%.2f / %.2f / %.2f", load.oneMinute, load.fiveMinutes, load.fifteenMinutes)
-    let contention = environment.contended ? "contended" : "within core count"
-    print("Load (1/5/15 min) \(loadValues)   \(environment.coreCount) active cores"
-          + "   \(contention)   thermal \(environment.thermalState)")
 }
 
 func run() throws {
@@ -35,7 +26,7 @@ func run() throws {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
     try (encoder.encode(report) + Data([0x0A])).write(to: output, options: .atomic)
-    report.printTable()
+    report.printTables()
     print("Report \(output.path)")
     #endif
 }

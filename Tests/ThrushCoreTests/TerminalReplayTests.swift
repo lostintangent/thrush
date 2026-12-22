@@ -15,13 +15,8 @@ private func checkSerialization(_ fixture: Recording) throws {
     var original = Terminal(size: .init(columns: fixture.columns, rows: fixture.rows))
     var resumed = original
     for (index, event) in fixture.events.enumerated() {
-        event.applyReady(to: &original)
-        event.applyReady(to: &resumed)
-        if let size = event.resize {
-            original.resize(to: .init(columns: size.columns, rows: size.rows))
-            resumed.resize(to: original.size)
-        }
-        if let palette = event.palette { original.palette = palette; resumed.palette = palette }
+        event.applyChange(to: &original)
+        event.applyChange(to: &resumed)
         _ = original.write(event.bytes)
         _ = resumed.write(event.bytes)
         guard let expected = event.checkpoint else { continue }

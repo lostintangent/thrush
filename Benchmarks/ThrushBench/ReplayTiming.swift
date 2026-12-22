@@ -1,4 +1,3 @@
-import Dispatch
 import ThrushCore
 import ThrushFixtures
 
@@ -11,10 +10,7 @@ struct ReplayTiming: Encodable {
     let grid: BenchmarkGrid
     let historyRows: Int
     let replayBytes: Int
-    let measuredPasses: Int
     let timing: Timing
-    /// Absent where the processor doesn't count instructions for the process.
-    let instructions: UInt64?
 
     static func measure() throws -> [ReplayTiming] {
         let output = linkedOutput()
@@ -40,7 +36,7 @@ struct ReplayTiming: Encodable {
     }
 
     private static func measure(_ terminal: Terminal, screen: String) throws -> ReplayTiming {
-        let grid = BenchmarkGrid(columns: terminal.size.columns, rows: terminal.size.rows)
+        let grid = BenchmarkGrid(terminal.size)
         let replay = terminal.replay()
         // A terminal resumed from the replay must hold what the live one holds. The replay gives a link
         // without an id an id of its own, which the comparison allows.
@@ -52,29 +48,20 @@ struct ReplayTiming: Encodable {
             throw BenchmarkError("A terminal resumed from the \(screen) replay at \(grid) differs: \(first)")
         }
 
-        let measured = 25
-        var times: [UInt64] = []
-        var fewest = UInt64.max
-        for _ in 0..<measured {
-            let before = instructionsRetired()
-            let start = DispatchTime.now().uptimeNanoseconds
-            let bytes = terminal.replay()
-            times.append(DispatchTime.now().uptimeNanoseconds - start)
-            if let before, let after = instructionsRetired() { fewest = min(fewest, after - before) }
-            guard bytes == replay else { throw BenchmarkError("The \(screen) replay at \(grid) changed between passes.") }
+        let timing = try Timing(warmups: 0, passes: 25) { pass in
+            guard pass.measure({ terminal.replay() }) == replay else {
+                throw BenchmarkError("The \(screen) replay at \(grid) changed between passes.")
+            }
         }
         return ReplayTiming(screen: screen, grid: grid, historyRows: terminal.history.count,
-                            replayBytes: replay.count, measuredPasses: measured, timing: Timing(times),
-                            instructions: fewest == .max ? nil : fewest)
+                            replayBytes: replay.count, timing: timing)
     }
 
     /// A recording's last screen, held to the reference's last checkpoint.
     private static func finalScreen(of fixture: Recording) throws -> Terminal {
         var terminal = Terminal(size: .init(columns: fixture.columns, rows: fixture.rows))
         for event in fixture.events {
-            event.applyReady(to: &terminal)
-            if let palette = event.palette { terminal.palette = palette }
-            if let resize = event.resize { terminal.resize(to: .init(columns: resize.columns, rows: resize.rows)) }
+            event.applyChange(to: &terminal)
             _ = terminal.write(event.bytes)
         }
         guard let last = fixture.events.last, last.checkpoint != nil, terminal.history.count > 0 else {

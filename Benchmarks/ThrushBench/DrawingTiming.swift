@@ -1,4 +1,3 @@
-import Dispatch
 import ThrushCore
 
 /// A full screen drawn as a renderer asks for it. Cold, every row builds its quads and every glyph takes a number,
@@ -7,8 +6,7 @@ import ThrushCore
 /// through a viewport, which first finds the URLs in its plain text to mark them, as a touch screen does. For a
 /// pointer, as on a Mac, it draws with its links unmarked, so they show nothing until one is engaged. Resized ahead,
 /// a canvas a column narrower draws the log with 10,000 rows of history before the program answers, so its cold frame
-/// first resizes a copy, and it must fit one 120 Hz frame. The report also gives the fewest instructions a cold frame
-/// retired.
+/// first resizes a copy, and it must fit one 120 Hz frame.
 struct DrawingTiming: Encodable {
     let screen: String
     let grid: BenchmarkGrid
@@ -16,166 +14,95 @@ struct DrawingTiming: Encodable {
     let glyphs: Int
     /// The URLs the viewport found in the screen's plain text.
     let foundLinks: Int
-    let measuredPasses: Int
     let cold: Timing
-    /// Absent where the processor doesn't count instructions for the process.
-    let coldInstructions: UInt64?
     let warm: Timing
 
-    /// A wide desktop window at 2× scale.
-    static let grid = BenchmarkGrid(columns: 200, rows: 60)
-    static let metrics = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (4, 6, 4, 6),
-                                     advance: 7.83, ascent: 12.4, xHeight: 6.8, ascender: 9.6)
-
     static func measure() throws -> [DrawingTiming] {
-        let (width, height) = metrics.canvas(for: grid.size)
+        let grid = BenchmarkGrid.window, metrics = GridMetrics.window
 
-        let styled = styledScreen(grid), styledRows = styled.rows
-        let styledDrawing = try measure("Styled screen", grid) {
-            var builder = RowBuilder()
-            return {
-                let frame = builder.frame(styledRows, of: styled, cursorRow: styled.cursorRow, width: width,
-                                          height: height, metrics: metrics, theme: .dark)
-                return frame
-            }
-        }
         // Every row ends in a box character, so a canvas that cut the last column would leave it out.
         let right = metrics.x(grid.columns)
-        guard styledDrawing.first.rows.allSatisfy({
-            $0.quads?.contains { $0.material == Material.glyph && $0.x + $0.width == right } == true
-        }) else { throw BenchmarkError("The styled \(grid) drawing must reach its last column on every row.") }
-
-        let shell = shellOutput(grid), shellRows = shell.rows
-        let shellDrawing = try measure("Shell output", grid) {
-            var builder = RowBuilder()
-            return {
-                let frame = builder.frame(shellRows, of: shell, cursorRow: shell.cursorRow, width: width,
-                                          height: height, metrics: metrics, theme: .dark)
-                return frame
-            }
+        let styled = try measure("Styled screen", styledScreen(grid)) { frame in
+            guard frame.rows.allSatisfy({
+                $0.quads?.contains { $0.material == Material.glyph && $0.x + $0.width == right } == true
+            }) else { throw BenchmarkError("The styled \(grid) drawing must reach its last column on every row.") }
         }
+        let shell = try measure("Shell output", shellOutput(grid))
 
         let (log, urls) = linkedLog(grid)
-        var logDrawings: [DrawingTiming] = []
-        for (screen, marksLinks) in [("Linked log", true), ("Linked log for a pointer", false)] {
-            var viewport = Viewport()
-            let drawing = try measure(screen, grid, links: { viewport.foundLinks.count }) {
-                viewport = Viewport()
-                viewport.layout(height: height, metrics: metrics, inset: 0)
-                viewport.display(log.snapshot())
-                return { viewport.frame(width: width, height: height, theme: .dark, marksLinks: marksLinks)! }
+        let logs = try [("Linked log", true), ("Linked log for a pointer", false)].map { screen, marksLinks in
+            let drawing = try measure(screen, grid, links: { $0.foundLinks.count },
+                                      { Viewport(showing: log.snapshot()) }) {
+                $0.draw(marksLinks: marksLinks)
             }
-            guard drawing.timing.foundLinks == urls else {
-                throw BenchmarkError("The \(screen) at \(grid) must find its \(urls) URLs, "
-                                     + "not \(drawing.timing.foundLinks).")
+            guard drawing.foundLinks == urls else {
+                throw BenchmarkError("The \(screen) at \(grid) must find its \(urls) URLs, not \(drawing.foundLinks).")
             }
-            logDrawings.append(drawing.timing)
+            return drawing
         }
 
         // The canvas narrows by a column and draws before the program answers, from a copy of the long log resized
         // ahead of the answer within the frame.
-        let (long, _) = longLinkedLog(grid)
-        let narrower = BenchmarkGrid(columns: grid.columns - 1, rows: grid.rows)
-        let narrowerWidth = metrics.canvas(for: narrower.size).width
-        var aheadViewport = Viewport()
-        let aheadDrawing = try measure("Resized ahead", narrower, links: { aheadViewport.foundLinks.count }) {
-            aheadViewport = Viewport()
-            aheadViewport.layout(height: height, metrics: metrics, inset: 0)
-            aheadViewport.display(long.snapshot())
-            var resized = false
-            return {
-                if !resized { aheadViewport.resizeAhead(to: narrower.size) }
-                resized = true
-                return aheadViewport.frame(width: narrowerWidth, height: height, theme: .dark)!
-            }
+        let long = longLinkedLog(grid), narrower = BenchmarkGrid(columns: grid.columns - 1, rows: grid.rows)
+        let (width, height) = metrics.canvas(for: narrower.size)
+        let ahead = try measure("Resized ahead", narrower, links: { $0.foundLinks.count },
+                                { Viewport(showing: long.snapshot()) }) {
+            if !$0.isResizedAhead { $0.resizeAhead(to: narrower.size) }
+            return $0.frame(width: width, height: height, theme: .dark)!
         }
-        let frame = HeadlessRecording.displayIntervalNanoseconds
-        guard aheadDrawing.timing.cold.p95Nanoseconds <= frame else {
-            let p95 = Double(aheadDrawing.timing.cold.p95Nanoseconds) / 1e6
-            throw BenchmarkError("A frame resized ahead of the answer took \(p95) ms at p95, over one 120 Hz frame of 8.333 ms.")
-        }
+        try ahead.cold.checkFitsAFrame("A frame resized ahead of the answer")
 
         // The marked session's latest screen, where failed commands draw their part of the command bar, beside the
         // same text from a shell that doesn't mark it, in the Mac's padding, where the bar fits.
-        let padded = GridMetrics(scale: 2, pointSize: 13, lineHeight: 1.3, padding: (4, 6, 4, 12), advance: 7.83,
-                                 ascent: 12.4, xHeight: 6.8, ascender: 9.6)
-        let paddedWidth = padded.canvas(for: grid.size).width
-        var sessions: [DrawingTiming] = []
-        for marked in [true, false] {
+        let sessions = try [true, false].map { marked in
             var session = Terminal(size: grid.size)
             _ = session.write(CommandTiming.markedSession(marked: marked))
-            let rows = session.rows
-            let drawing = try measure(marked ? "Marked commands" : "Unmarked commands", grid) {
-                var builder = RowBuilder()
-                return {
-                    let frame = builder.frame(rows, of: session, cursorRow: session.cursorRow, width: paddedWidth,
-                                              height: height, metrics: padded, theme: .dark)
-                    return frame
+            return try measure(marked ? "Marked commands" : "Unmarked commands", session, metrics: .macWindow) { frame in
+                let draws = frame.rows.contains { $0.quads?.contains { $0.material == Material.capsule } == true }
+                guard draws == marked else {
+                    throw BenchmarkError("Only the marked session at \(grid) must draw a failed command's bar.")
                 }
             }
-            let bars = drawing.first.rows.filter { $0.quads?.contains { $0.material == Material.capsule } == true }
-            guard bars.isEmpty != marked else {
-                throw BenchmarkError("The \(marked ? "" : "un")marked session at \(grid) must draw a failed command's bar \(marked ? "" : "nowhere").")
-            }
-            sessions.append(drawing.timing)
         }
 
         // Toy's conversation lists its five images, each with its PNG, since the renderer has none yet.
-        let conversation = ImageUpload.conversation(grid), conversationRows = conversation.rows
-        let imageDrawing = try measure("Avatars and a picture", grid) {
-            var builder = RowBuilder()
-            return {
-                let frame = builder.frame(conversationRows, of: conversation, cursorRow: conversation.cursorRow,
-                                          width: width, height: height, metrics: metrics, theme: .dark)
-                return frame
+        let conversation = try measure("Avatars and a picture", ImageUpload.conversation(grid)) { frame in
+            guard frame.images.count == 5, frame.images.allSatisfy({ $0.png != nil }) else {
+                throw BenchmarkError("The conversation at \(grid) must list its five images with their PNGs.")
             }
         }
-        guard imageDrawing.first.images.count == 5, imageDrawing.first.images.allSatisfy({ $0.png != nil }) else {
-            throw BenchmarkError("The conversation at \(grid) must list its five images with their PNGs.")
-        }
-        return [styledDrawing.timing, shellDrawing.timing] + logDrawings + [aheadDrawing.timing] + sessions
-            + [imageDrawing.timing]
+        return [styled, shell] + logs + [ahead] + sessions + [conversation]
     }
 
-    /// Draws `screen` cold with a drawer `fresh` makes for each pass, then warm with the same drawer. `links` counts
-    /// the URLs found after the first frame, outside the timing.
-    private static func measure(_ screen: String, _ grid: BenchmarkGrid, links: () -> Int = { 0 },
-                                fresh: () -> () -> Viewport.Frame)
-        throws -> (timing: DrawingTiming, first: Viewport.Frame) {
-        let draw = fresh()
-        let first = draw()
-        let found = links()
-        let quads = first.rows.reduce(0) { $0 + ($1.quads?.count ?? 0) } + (first.cursor?.quads.count ?? 0)
-        guard first.rowsBuilt == grid.rows, first.rows.count == grid.rows, draw().rowsBuilt == 0 else {
-            throw BenchmarkError("The \(screen) at \(grid) must build every row once and then none.")
+    /// Draws a terminal's own rows.
+    private static func measure(_ screen: String, _ terminal: Terminal, metrics: GridMetrics = .window,
+                                check: (Viewport.Frame) throws -> Void = { _ in }) throws -> DrawingTiming {
+        let rows = terminal.rows, (width, height) = metrics.canvas(for: terminal.size)
+        return try measure(screen, BenchmarkGrid(terminal.size), check: check, { RowBuilder() }) {
+            $0.frame(rows, of: terminal, cursorRow: terminal.cursorRow, width: width, height: height, metrics: metrics,
+                     theme: .dark)
         }
+    }
 
-        let warmups = 3, measured = 25
-        var cold: [UInt64] = [], warm: [UInt64] = []
-        var fewest = UInt64.max
-        for pass in 0..<(warmups + measured) {
-            let draw = fresh()
-            let before = instructionsRetired()
-            var start = DispatchTime.now().uptimeNanoseconds
-            let built = draw()
-            let coldTime = DispatchTime.now().uptimeNanoseconds - start
-            if pass >= warmups, let before, let after = instructionsRetired() { fewest = min(fewest, after - before) }
-            start = DispatchTime.now().uptimeNanoseconds
-            let kept = draw()
-            let warmTime = DispatchTime.now().uptimeNanoseconds - start
-            guard built.rowsBuilt == grid.rows, built.glyphs == first.glyphs, kept.rowsBuilt == 0,
-                  kept.rows.count == grid.rows else {
-                throw BenchmarkError("The \(screen) at \(grid) drew differently between passes.")
+    /// Draws `screen` cold with a new drawer each pass, then warm with the same one.
+    private static func measure<Drawer>(_ screen: String, _ grid: BenchmarkGrid, links: (inout Drawer) -> Int = { _ in 0 },
+                                        check: (Viewport.Frame) throws -> Void = { _ in }, _ drawer: () -> Drawer,
+                                        draw: (inout Drawer) -> Viewport.Frame) throws -> DrawingTiming {
+        var first = drawer()
+        let frame = draw(&first)
+        try check(frame)
+        let passes = try (0..<28).map { _ in
+            var drawer = drawer(), cold = Pass(), warm = Pass()
+            let built = cold.measure { draw(&drawer) }, kept = warm.time { draw(&drawer) }
+            guard built.rowsBuilt == grid.rows, built.rows.count == grid.rows, built.glyphs == frame.glyphs,
+                  kept.rowsBuilt == 0, kept.rows.count == grid.rows else {
+                throw BenchmarkError("The \(screen) at \(grid) must build every row once and then none.")
             }
-            if pass >= warmups {
-                cold.append(coldTime)
-                warm.append(warmTime)
-            }
-        }
-        let timing = DrawingTiming(screen: screen, grid: grid, quads: quads, glyphs: first.glyphs.count,
-                                   foundLinks: found, measuredPasses: measured, cold: Timing(cold),
-                                   coldInstructions: fewest == .max ? nil : fewest, warm: Timing(warm))
-        return (timing, first)
+            return (cold: cold, warm: warm)
+        }.dropFirst(3)
+        let quads = frame.rows.reduce(0) { $0 + ($1.quads?.count ?? 0) } + (frame.cursor?.quads.count ?? 0)
+        return DrawingTiming(screen: screen, grid: grid, quads: quads, glyphs: frame.glyphs.count,
+                             foundLinks: links(&first), cold: Timing(passes.map(\.cold)), warm: Timing(passes.map(\.warm)))
     }
 
     /// A build log whose lines each wrap once and name the runs, pull requests and docs they come from as plain
@@ -191,15 +118,15 @@ struct DrawingTiming: Encodable {
     }
 
     /// The linked log's lines printed one after another until they fill the most history a terminal keeps, as a
-    /// long build leaves it, with the last of them on the screen. Returns the terminal and the URLs on its screen.
-    static func longLinkedLog(_ grid: BenchmarkGrid) -> (Terminal, urls: Int) {
+    /// long build leaves it, with the last of them on the screen.
+    private static func longLinkedLog(_ grid: BenchmarkGrid) -> Terminal {
         let most = Terminal.historyLimits.upperBound
         var terminal = Terminal(size: grid.size, historyLimit: most)
-        let (lines, urls) = logLines(grid)
+        let lines = logLines(grid).0
         let screens = (most + grid.rows) / grid.rows + 1
         _ = terminal.write(Array(Array(repeating: lines.joined(separator: "\r\n"), count: screens)
             .joined(separator: "\r\n").utf8))
-        return (terminal, urls)
+        return terminal
     }
 
     /// A screen's worth of the linked log's lines, each two rows long, and how many URLs they name.

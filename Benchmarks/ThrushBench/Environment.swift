@@ -79,6 +79,12 @@ struct Environment: Encodable {
         )
     }
 
+    func printLoad() {
+        let load = String(format: "%.2f / %.2f / %.2f", loadAverage.oneMinute, loadAverage.fiveMinutes, loadAverage.fifteenMinutes)
+        print("Load (1/5/15 min) \(load)   \(coreCount) active cores   \(contended ? "contended" : "within core count")   "
+              + "thermal \(thermalState)")
+    }
+
     static func command(_ executable: String, _ arguments: [String]) throws -> String {
         let process = Process()
         let pipe = Pipe()

@@ -1,4 +1,3 @@
-import Dispatch
 import ThrushCore
 import ThrushFixtures
 
@@ -12,7 +11,6 @@ struct ShellTransitions: Encodable {
     private static let promptText = "thrush$ "
 
     let grid: BenchmarkGrid
-    let measuredPasses: Int
     let promptFixtureSHA256: String?
     let startNewShell: Measurement
     let prepareForReplay: Measurement
@@ -31,39 +29,27 @@ struct ShellTransitions: Encodable {
         let retained = oldLines.suffix(1_000)
         let retainedForReplay = retained.dropFirst(8)
         let mixedHistory = Array(retainedForReplay) + [promptText] + currentLines.prefix(7)
-        let measured = 25
-        var startTimes: [UInt64] = []
-        var replayTimes: [UInt64] = []
-
-        for pass in 0...measured {
-            var terminal = Terminal(size: grid.size)
+        let passes = try (0..<26).map { _ in
+            var terminal = Terminal(size: grid.size), startNewShell = Pass(), prepareForReplay = Pass()
             guard terminal.write(oldOutput).isEmpty, terminal.history.count == 992 else {
                 throw BenchmarkError("Previous shell requires 992 history rows and 24 occupied screen rows.")
             }
-
-            let start = DispatchTime.now().uptimeNanoseconds
-            terminal.startNewShell(at: grid.size)
-            let startTime = DispatchTime.now().uptimeNanoseconds - start
+            startNewShell.time { terminal.startNewShell(at: grid.size) }
             try verifyFreshShell(&terminal, history: retained, prompt: prompt)
 
             guard terminal.write(currentOutput).isEmpty,
                   terminal.history.lazy.map(\.text).elementsEqual(mixedHistory) else {
                 throw BenchmarkError("Expected 992 previous-shell rows followed by eight current-shell rows before replay.")
             }
-
-            let replay = DispatchTime.now().uptimeNanoseconds
-            terminal.prepareForReplay(at: grid.size)
-            let replayTime = DispatchTime.now().uptimeNanoseconds - replay
+            prepareForReplay.time { terminal.prepareForReplay(at: grid.size) }
             try verifyFreshShell(&terminal, history: retainedForReplay, prompt: prompt)
-            if pass > 0 {
-                startTimes.append(startTime)
-                replayTimes.append(replayTime)
-            }
-        }
-        return Self(grid: grid, measuredPasses: measured, promptFixtureSHA256: fixture.sha256,
-                    startNewShell: .init(historyRowsBefore: 992, historyRowsAfter: retained.count, timing: Timing(startTimes)),
+            return (startNewShell: startNewShell, prepareForReplay: prepareForReplay)
+        }.dropFirst()
+        return Self(grid: grid, promptFixtureSHA256: fixture.sha256,
+                    startNewShell: .init(historyRowsBefore: 992, historyRowsAfter: retained.count,
+                                         timing: Timing(passes.map(\.startNewShell))),
                     prepareForReplay: .init(historyRowsBefore: mixedHistory.count, historyRowsAfter: retainedForReplay.count,
-                                            timing: Timing(replayTimes)))
+                                            timing: Timing(passes.map(\.prepareForReplay))))
     }
 
     private static func verifyFreshShell(_ terminal: inout Terminal, history: ArraySlice<String>,

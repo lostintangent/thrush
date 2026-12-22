@@ -154,9 +154,15 @@ package struct Recording: Sendable {
         package let checkpoint: Checkpoint?
         package let semanticInput: Terminal.Input?
 
-        /// A ready control precedes any serialized replay on the new attachment.
-        package func applyReady(to terminal: inout Terminal) {
+        /// Whether the client changed the terminal before the event's bytes.
+        package var changesTerminal: Bool { lifecycle?.type == .ready || palette != nil || resize != nil }
+
+        /// Makes the client's change: the new terminal a ready control starts before any replay on the new
+        /// attachment, a palette or a resize.
+        package func applyChange(to terminal: inout Terminal) {
             if lifecycle?.type == .ready { terminal = Terminal(size: terminal.size, palette: terminal.palette) }
+            if let palette { terminal.palette = palette }
+            if let resize { terminal.resize(to: .init(columns: resize.columns, rows: resize.rows)) }
         }
 
         package func encodedInput(using terminal: Terminal) -> [UInt8]? {

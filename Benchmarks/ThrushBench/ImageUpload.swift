@@ -1,67 +1,34 @@
-import Dispatch
 import Foundation
-import Synchronization
 import ThrushCore
 
-/// Toy sends a conversation's avatars and pictures with kitty's graphics protocol as it loads, each PNG once in base64
-/// chunks of 4,096 characters between lines of text, and the client takes a reader's copy of the terminal after every
-/// 4 KB read, as it does for each read it hands a view. Every PNG must arrive whole. The report gives the receive
-/// rate over the writes and copies, the p50 and p95 for one chunk, and the fewest instructions a pass retired.
-struct ImageUpload: Encodable {
-    let grid: BenchmarkGrid
-    let images: Int
-    let pngBytes: Int
-    let sentBytes: Int
-    let chunkBytes: Int
-    let measuredPasses: Int
-    let receiveMiBPerSecond: Double
-    let chunkTime: Timing
-    /// Absent where the processor doesn't count instructions for the process.
-    let instructions: UInt64?
-
-    static func measure() throws -> ImageUpload {
-        let grid = BenchmarkGrid.desktop
+extension StreamTiming {
+    /// Toy sends a conversation's avatars and pictures with kitty's graphics protocol as it loads, each PNG once in
+    /// base64 chunks of 4,096 characters between lines of text, and the client takes a reader's copy of the terminal
+    /// after every chunk, as it does for each read it hands a view. Every PNG must arrive whole.
+    static func imageUpload() throws -> StreamTiming {
         // Twelve avatars of 9 KB in boxes of 4 × 2 cells, and four pictures of 240 KB in boxes of 40 × 12.
         let sizes = Array(repeating: (side: 128, bytes: 9_000, columns: 4, rows: 2), count: 12)
             + Array(repeating: (side: 800, bytes: 240_000, columns: 40, rows: 12), count: 4)
-        let pngs = sizes.indices.map { png(width: sizes[$0].side, height: sizes[$0].side * 3 / 5, bytes: sizes[$0].bytes,
+        let pngs = sizes.indices.map { ImageUpload.png(width: sizes[$0].side, height: sizes[$0].side * 3 / 5, bytes: sizes[$0].bytes,
                                            seed: UInt64($0)) }
         var bytes: [UInt8] = []
         for (index, size) in sizes.enumerated() {
-            bytes += transmission(pngs[index], id: UInt32(index + 1), columns: size.columns, rows: size.rows)
+            bytes += ImageUpload.transmission(pngs[index], id: UInt32(index + 1), columns: size.columns, rows: size.rows)
             bytes += Array("\u{1b}[1m@user\(index % 4)\u{1b}[0m sent a picture of the build\r\n".utf8)
         }
-        let chunkSize = 4096
-        let chunks = stride(from: 0, to: bytes.count, by: chunkSize).map { bytes[$0..<min(bytes.count, $0 + chunkSize)] }
-
-        let measured = 5
-        var samples: [UInt64] = [], elapsed: UInt64 = 0, fewest = UInt64.max
-        for pass in 0...measured {
-            var terminal = Terminal(size: grid.size)
-            let mailbox = Mutex<Terminal?>(nil)
-            let before = instructionsRetired()
-            for chunk in chunks {
-                let start = DispatchTime.now().uptimeNanoseconds
-                _ = terminal.write(chunk)
-                mailbox.withLock { $0 = terminal.snapshot() }
-                let time = DispatchTime.now().uptimeNanoseconds - start
-                if pass > 0 {
-                    samples.append(time)
-                    elapsed += time
-                }
-            }
-            if pass > 0, let before, let after = instructionsRetired() { fewest = min(fewest, after - before) }
+        return try StreamTiming("Kitty images, read", output: bytes, reads: Terminal?.none) {
+            $1 = $0.snapshot()
+        } check: { terminal, copy in
             guard pngs.indices.allSatisfy({ terminal.image(UInt32($0 + 1))?.png == pngs[$0] }),
-                  mailbox.withLock({ $0?.generation }) == terminal.generation else {
+                  copy?.generation == terminal.generation else {
                 throw BenchmarkError("Each of the \(pngs.count) PNGs must arrive whole.")
             }
         }
-        return ImageUpload(grid: grid, images: pngs.count, pngBytes: pngs.reduce(0) { $0 + $1.count },
-                           sentBytes: bytes.count, chunkBytes: chunkSize, measuredPasses: measured,
-                           receiveMiBPerSecond: mebibytesPerSecond(bytes.count * measured, in: elapsed),
-                           chunkTime: Timing(samples), instructions: fewest == .max ? nil : fewest)
     }
+}
 
+/// What toy prints to show images.
+enum ImageUpload {
     /// A conversation in `grid`, each message beside its sender's avatar, four in all, with a picture of 40 × 12 cells
     /// beside the text of the screen's middle rows.
     static func conversation(_ grid: BenchmarkGrid) -> Terminal {

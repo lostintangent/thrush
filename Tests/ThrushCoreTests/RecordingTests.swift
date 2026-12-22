@@ -30,17 +30,12 @@ private func verifyRecording(_ fixture: Recording, delivery: Delivery) throws {
 
     for event in fixture.events {
         // Host updates and semantic input observe all preceding bytes.
-        if delivery == .whole, event.lifecycle != nil || event.palette != nil || event.resize != nil || event.hasSemanticInput {
-            drain("replies before \(event.name)")
+        if delivery == .whole, event.changesTerminal || event.hasSemanticInput { drain("replies before \(event.name)") }
+        if event.resize != nil {
+            #expect(terminal.history.count == event.historyRowsBefore, "\(event.name)")
+            #expect(terminal.normalHistory.count == event.normalHistoryRowsBefore, "\(event.name)")
         }
-        event.applyReady(to: &terminal)
-        if let palette = event.palette { terminal.palette = palette }
-        if let resize = event.resize {
-            let before = terminal.snapshot()
-            #expect(before.history.count == event.historyRowsBefore, "\(event.name)")
-            if !before.isAlternate { #expect(before.history.count == event.normalHistoryRowsBefore, "\(event.name)") }
-            terminal.resize(to: .init(columns: resize.columns, rows: resize.rows))
-        }
+        event.applyChange(to: &terminal)
         switch delivery {
         case .recorded:
             expectReply(terminal.write(event.bytes), event.reply, "\(event.name) reply")

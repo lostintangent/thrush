@@ -1,30 +1,24 @@
-import Dispatch
 import ThrushCore
 import ThrushFixtures
 
 /// A person finds in the compiler-output recording, `shell-log`, played line by line at 200 × 60 until history holds
 /// 1,000 rows, with the query "unit", which each of its compile lines holds twice. Typing finds next after each letter
-/// and draws the frame, and the report gives each keystroke's p50 and p95. Then the recording plays on through the
-/// full history, one frame a line, and the report gives each frame's update and drawing with find open beside the
-/// same frames with find closed. Each also gives the instructions a keystroke or a
-/// frame with find open retired, on average over the pass that retired fewest.
+/// and draws the frame, and the report gives each keystroke. Then the recording plays on through the full history, one
+/// frame a line, and the report gives each frame's update and drawing with find open beside the same frames with find
+/// closed.
 struct FindTiming: Encodable {
     let workload: String
-    let grid: BenchmarkGrid
-    let query: String
+    let grid = BenchmarkGrid.window
     /// The matches after the last keystroke or frame.
     let matches: Int
-    let measuredPasses: Int
     /// Each keystroke's find and drawing, or each frame's update and drawing with find open.
     let find: Timing
     /// The same frames with find closed, where output streams.
     let closed: Timing?
-    /// Absent where the processor doesn't count instructions for the process.
-    let instructions: UInt64?
 
     static func measure() throws -> [FindTiming] {
         let lines = try recordedLines()
-        var log = Terminal(size: grid.size)
+        var log = Terminal(size: BenchmarkGrid.window.size)
         var played = 0
         while log.history.count < 1_000 {
             _ = log.write(lines[played % lines.count])
@@ -34,7 +28,7 @@ struct FindTiming: Encodable {
         return [try typing(log.snapshot()), try streaming(more, into: log)]
     }
 
-    private static let grid = DrawingTiming.grid, metrics = DrawingTiming.metrics, query = "unit"
+    private static let query = "unit"
 
     /// The recording's output cut after each line feed.
     private static func recordedLines() throws -> [[UInt8]] {
@@ -49,83 +43,59 @@ struct FindTiming: Encodable {
         return lines + (line.isEmpty ? [] : [line])
     }
 
-    private static func viewport(showing terminal: Terminal) -> Viewport {
-        let (width, height) = metrics.canvas(for: grid.size)
-        var viewport = Viewport()
-        viewport.layout(height: height, metrics: metrics, inset: 0)
-        viewport.display(terminal)
-        _ = viewport.frame(width: width, height: height, theme: .dark)
-        return viewport
-    }
-
     private static func typing(_ log: Terminal) throws -> FindTiming {
-        let (width, height) = metrics.canvas(for: grid.size)
         // A copy holds each line once, so the query's count in it is what find must find.
         let text = log.text(in: Selection(anchor: .init(row: 0, column: 0),
-                                          head: .init(row: log.history.count + grid.rows - 1, column: grid.columns - 1)))
+                                          head: .init(row: log.rowCount - 1, column: log.size.columns - 1)))
         let expected = text.split(separator: query, omittingEmptySubsequences: false).count - 1
-        let warmups = 3, measured = 25
-        var samples: [UInt64] = [], fewest = UInt64.max
-        for pass in 0..<(warmups + measured) {
-            var viewport = viewport(showing: log)
-            let before = instructionsRetired()
+        let find = try Timing(warmups: 3, passes: 25) { pass in
+            var viewport = Viewport(showing: log)
+            viewport.draw()
             for letters in 1...query.count {
-                let start = DispatchTime.now().uptimeNanoseconds
-                viewport.find(String(query.prefix(letters)), matchCase: false, next: true)
-                _ = viewport.frame(width: width, height: height, theme: .dark)
-                let time = DispatchTime.now().uptimeNanoseconds - start
-                if pass >= warmups { samples.append(time) }
-            }
-            if pass >= warmups, let before, let after = instructionsRetired() {
-                fewest = min(fewest, (after - before) / UInt64(query.count))
+                pass.measure {
+                    viewport.find(String(query.prefix(letters)), matchCase: false, next: true)
+                    viewport.draw()
+                }
             }
             guard viewport.matches.count == expected, expected > log.history.count,
                   viewport.currentMatch == expected - 1 else {
-                throw BenchmarkError("Typing \"\(query)\" in the shell-log at \(grid) must find all \(expected) "
-                                     + "matches and start from the newest, not \(viewport.matches.count).")
+                throw BenchmarkError("Typing \"\(query)\" in the shell-log must find all \(expected) matches and start "
+                                     + "from the newest, not \(viewport.matches.count).")
             }
         }
-        return FindTiming(workload: "Typing", grid: grid, query: query, matches: expected, measuredPasses: measured,
-                          find: Timing(samples), closed: nil, instructions: fewest == .max ? nil : fewest)
+        return FindTiming(workload: "Typing", matches: expected, find: find, closed: nil)
     }
 
     private static func streaming(_ lines: [[UInt8]], into log: Terminal) throws -> FindTiming {
-        let (width, height) = metrics.canvas(for: grid.size)
-        let warmups = 1, measured = 5
-        var open: [UInt64] = [], closed: [UInt64] = [], matches = 0, fewest = UInt64.max
-        for pass in 0..<(warmups + measured) {
-            for finding in [false, true] {
-                var terminal = log
-                var viewport = viewport(showing: terminal.snapshot())
-                if finding { viewport.find(query, matchCase: false, next: true) }
-                var retired: UInt64 = 0
-                for line in lines {
-                    _ = terminal.write(line)
-                    let snapshot = terminal.snapshot()
-                    let before = instructionsRetired()
-                    let start = DispatchTime.now().uptimeNanoseconds
+        var matches = 0
+        func stream(finding: Bool) throws -> Pass {
+            var terminal = log, viewport = Viewport(showing: log.snapshot()), pass = Pass()
+            viewport.draw()
+            if finding { viewport.find(query, matchCase: false, next: true) }
+            for line in lines {
+                _ = terminal.write(line)
+                let snapshot = terminal.snapshot()
+                pass.measure {
                     viewport.display(snapshot)
-                    _ = viewport.frame(width: width, height: height, theme: .dark)
-                    let time = DispatchTime.now().uptimeNanoseconds - start
-                    if let before, let after = instructionsRetired() { retired += after - before }
-                    if pass >= warmups {
-                        if finding { open.append(time) } else { closed.append(time) }
-                    }
+                    viewport.draw()
                 }
-                guard finding else { continue }
-                if pass >= warmups, retired > 0 { fewest = min(fewest, retired / UInt64(lines.count)) }
-                // The matches that followed every line are the ones a new viewport finds.
-                var fresh = Self.viewport(showing: terminal.snapshot())
-                fresh.find(query, matchCase: false, next: true)
-                guard viewport.matches == fresh.matches, !fresh.matches.isEmpty else {
-                    throw BenchmarkError("Find's matches after the shell-log streamed at \(grid) must be the "
-                                         + "\(fresh.matches.count) a new viewport finds, not \(viewport.matches.count).")
-                }
-                matches = fresh.matches.count
             }
+            guard finding else { return pass }
+            // The matches that followed every line are the ones a new viewport finds.
+            var fresh = Viewport(showing: terminal.snapshot())
+            fresh.find(query, matchCase: false, next: true)
+            guard viewport.matches == fresh.matches, !fresh.matches.isEmpty else {
+                throw BenchmarkError("Find's matches after the shell-log streamed must be the \(fresh.matches.count) a new "
+                                     + "viewport finds, not \(viewport.matches.count).")
+            }
+            matches = fresh.matches.count
+            return pass
         }
-        return FindTiming(workload: "Output streams", grid: grid, query: query, matches: matches,
-                          measuredPasses: measured, find: Timing(open), closed: Timing(closed),
-                          instructions: fewest == .max ? nil : fewest)
+        // The two take turns, so both meet the same load.
+        let passes = try (0..<6).map { _ in
+            (closed: try stream(finding: false), open: try stream(finding: true))
+        }.dropFirst()
+        return FindTiming(workload: "Output streams", matches: matches, find: Timing(passes.map(\.open)),
+                          closed: Timing(passes.map(\.closed)))
     }
 }
