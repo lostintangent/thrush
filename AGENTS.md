@@ -72,8 +72,8 @@ Then run what covers your change. CI runs the unit and integration tests and Thr
 | When you change | Run |
 | --- | --- |
 | ThrushCore, or a recording the comparison plays | `scripts/sync-conformance.sh` and `swift run -c release ThrushBench`, and `python3 Benchmarks/comparison/run.py` before and after |
-| The client, its WebSocket, `ThrushServer` or `thrush-server` | `scripts/test-integration.sh`, or name its `websocket` or `pty` part |
-| The public API or the sample | `scripts/test-integration.sh sample` |
+| The client's WebSocket | `scripts/test-e2e.sh iphone shell`, whose recording comes from Bun's WebSocket server rather than Apple's |
+| The public API or the sample | `scripts/test-sample.sh` |
 | The views, the renderer or input | `scripts/test-ios.sh`, then dogfood it as [shipping a change](#shipping-a-change) describes |
 | The WebAssembly package | `scripts/test-wasm.sh` |
 | The browser view, or the renderer it matches | `scripts/test-wasm.sh`, then `scripts/test-browsers.sh` |

@@ -41,8 +41,6 @@ let package = Package(
             dependencies: ["ThrushCore", "ThrushFixtures"],
             resources: [.copy("Cases"), .copy("KnownGaps.json"), .copy("ReferenceDefects.json")]
         ),
-        .executableTarget(name: "ThrushIntegration", dependencies: ["Thrush", "ThrushServer", "ThrushFixtures"],
-                          path: "Tests/Integration/Client"),
         .testTarget(name: "ThrushCoreTests", dependencies: ["ThrushCore", "ThrushFixtures"]),
         .testTarget(name: "ThrushProtocolTests", dependencies: ["ThrushProtocol", "ThrushCore"]),
     ],
