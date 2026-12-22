@@ -123,7 +123,11 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         guard let window else { return }
         NotificationCenter.default.addObserver(self, selector: #selector(takeUnclaimedKeyboard),
                                                name: NSWindow.didBecomeKeyNotification, object: window)
+        // Taking the keyboard now lets the first frame draw a focused cursor. SwiftUI hears `firstResponder` by
+        // observing the window, but it starts listening for this view only after the view joins, so a take during
+        // this first pass comes before it's listening. A turn later the window restates it, and `FocusState` hears.
         takeUnclaimedKeyboard()
+        Task { restateFirstResponder() }
         placeHistoryUnderTitleBar()
     }
 
@@ -132,6 +136,13 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     @objc private func takeUnclaimedKeyboard() {
         guard let window, window.firstResponder === window, isInOpenWindow, !isHiddenOrHasHiddenAncestor else { return }
         window.makeFirstResponder(self)
+    }
+
+    /// Tells the window's observers again that the terminal holds the keyboard.
+    private func restateFirstResponder() {
+        guard let window, window.firstResponder === self else { return }
+        window.willChangeValue(forKey: "firstResponder")
+        window.didChangeValue(forKey: "firstResponder")
     }
 
     override func becomeFirstResponder() -> Bool {

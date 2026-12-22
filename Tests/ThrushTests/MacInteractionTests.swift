@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SwiftUI
 import Testing
 import ThrushFixtures
 import ThrushCore
@@ -76,6 +77,62 @@ private struct MacInputFixture {
     window.makeFirstResponder(nil)
     becomeKey()
     #expect(first.hasInputFocus)
+}
+
+/// A panel that counts as the key window of an active app, which a test process's windows never are.
+@MainActor private final class KeyPanel: NSPanel {
+    override var isKeyWindow: Bool { true }
+}
+
+/// A terminal an app follows with SwiftUI's `FocusState`.
+@MainActor private struct FocusedTerminal: View {
+    let client: TerminalClient
+    let metalView: TerminalMetalView
+    let heard: (Bool) -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TerminalView(client)
+            .environment(\.terminalProbe, .init(metalView: metalView, isVisible: true))
+            .focused($focused)
+            .onChange(of: focused) { heard(focused) }
+    }
+}
+
+// A terminal that takes the keyboard as it joins a window draws its first frame focused, and SwiftUI hears it has the
+// keyboard, so an app's `FocusState` reads true. A tab moved to a new window shows its screen in that first frame.
+@MainActor @Test func appKitTerminalThatTakesTheKeyboardAsItJoinsAWindowDrawsFocusedAndTellsSwiftUI() async throws {
+    _ = NSApplication.shared
+    // Its renderer is ready as it lays out, as every view's after the first is, so it draws as it shows.
+    _ = try await MetalContext.make()
+    let pty = ControlledPTY()
+    let client = TerminalClient(pty: { _ in pty })
+    let rect = CGRect(x: 0, y: 0, width: 440, height: 240)
+    let shown = TerminalMetalView(frame: .zero)
+    let tab = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+    tab.isReleasedWhenClosed = false
+    tab.contentView = NSHostingView(rootView: TerminalView(client)
+        .environment(\.terminalProbe, .init(metalView: shown, isVisible: true)))
+    defer { tab.close() }
+    try await waitFor("the shell") { shown.acceptsTerminalInput }
+    await pty.emit("$ ")
+    try await waitFor("the prompt") { shown.viewport.shown.contains { $0.text.hasPrefix("$") } }
+
+    let moved = TerminalMetalView(frame: .zero)
+    var firstFrameFocused: Bool?
+    moved.onFrameSubmitted = { _, _, _ in
+        if firstFrameFocused == nil { firstFrameFocused = moved.drawsFocused }
+    }
+    var heard = false
+    let window = KeyPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+                          defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: FocusedTerminal(client: client, metalView: moved) { heard = $0 })
+    defer { window.close() }
+    try await waitFor("the first frame") { firstFrameFocused != nil }
+    #expect(firstFrameFocused == true)
+    try await waitFor("SwiftUI hearing the terminal has the keyboard") { heard }
+    await client.close()
 }
 
 @MainActor
