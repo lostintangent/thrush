@@ -24,11 +24,6 @@ private struct ClientTestView: View {
     }
 }
 
-private func metalView(in view: NSView) -> TerminalMetalView? {
-    if let metalView = view as? TerminalMetalView { return metalView }
-    return view.subviews.lazy.compactMap { metalView(in: $0) }.first
-}
-
 /// Shows `root` in a borderless window, which the test closes when it ends.
 private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHostingView<Root>, NSWindow) {
     let hostingView = NSHostingView(rootView: root)
@@ -51,15 +46,17 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     defer { window.close() }
 
     await pty.emit("first\r\n")
-    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shown.first?.text == "first" }
-    let firstView = try #require(metalView(in: hostingView))
+    let firstView = try await mounted(TerminalMetalView.self, in: hostingView)
+    try await waitFor("the first native grid") { firstView.viewport.shown.first?.text == "first" }
     let measured = try #require(firstView.gridSize)
     #expect(measured.columns > 1 && measured.rows > 1)
     #expect(opens.withLock { $0 } == [measured])
 
     hostingView.rootView = ClientTestView(client: client, shown: false)
     hostingView.layoutSubtreeIfNeeded()
-    try await waitFor("native view removal") { firstView.window == nil && metalView(in: hostingView) == nil }
+    try await waitFor("native view removal") {
+        firstView.window == nil && descendant(TerminalMetalView.self, in: hostingView) == nil
+    }
     await pty.emit("\(esc)]2;Hidden title\u{7}second")
     try await waitFor("output while unmounted") { client.title == "Hidden title" }
     #expect(await pty.closes == 0)
@@ -67,7 +64,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     hostingView.rootView = ClientTestView(client: client, shown: true)
     hostingView.layoutSubtreeIfNeeded()
     try await waitFor("the new native grid") {
-        guard let view = metalView(in: hostingView), view !== firstView else { return false }
+        guard let view = descendant(TerminalMetalView.self, in: hostingView), view !== firstView else { return false }
         let rows = view.viewport.shown
         return rows.prefix(2).map(\.text) == ["first", "second"]
     }
@@ -83,8 +80,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
 
-    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
-    let view = try #require(metalView(in: hostingView))
+    let view = try await mounted(TerminalMetalView.self, in: hostingView)
     try await waitFor("the unfocused cursor") { !view.drawsFocused }
     await client.close()
 }
@@ -107,7 +103,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     // spinner's wakeup runs after the first screen has already cancelled it.
     opening.continuation.yield()
     usleep(400_000)
-    let view = try #require(metalView(in: hostingView))
+    let view = try #require(descendant(TerminalMetalView.self, in: hostingView))
     try await waitFor("the fresh shell") { view.viewport.terminal != nil }
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
@@ -122,8 +118,8 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
     await pty.emit("first")
-    try await waitFor("the first native grid") { metalView(in: hostingView)?.viewport.shown.first?.text == "first" }
-    let view = try #require(metalView(in: hostingView))
+    let view = try await mounted(TerminalMetalView.self, in: hostingView)
+    try await waitFor("the first native grid") { view.viewport.shown.first?.text == "first" }
     let first = try #require(view.gridSize)
 
     window.setContentSize(NSSize(width: 440, height: 280))
@@ -155,7 +151,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     defer { window.close() }
 
     try await waitFor("the PTY request") { requested.withLock { $0 } }
-    let view = try #require(metalView(in: hostingView))
+    let view = try #require(descendant(TerminalMetalView.self, in: hostingView))
     view.sendInput(.text("typed"))
     opening.continuation.yield()
     try await waitFor("the keys typed as the shell opened") { await pty.writes.contains(Data("typed".utf8)) }
@@ -169,8 +165,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     let client = TerminalClient(pty: { _ in pty })
     let (hostingView, window) = mount(TerminalView(client))
     defer { window.close() }
-    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
-    let view = try #require(metalView(in: hostingView))
+    let view = try await mounted(TerminalMetalView.self, in: hostingView)
     try await waitFor("the live shell") { view.acceptsTerminalInput }
 
     window.close()
@@ -189,8 +184,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     var asked: [String] = []
     let (hostingView, window) = mount(TerminalView(client) { asked.append($0); return asked.count > 1 })
     defer { window.close() }
-    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
-    let view = try #require(metalView(in: hostingView))
+    let view = try await mounted(TerminalMetalView.self, in: hostingView)
     try await waitFor("the live shell") { view.acceptsTerminalInput }
     func written(_ text: String) async -> Bool { await pty.writes.contains(Data(text.utf8)) }
 
@@ -213,8 +207,7 @@ private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHost
     let client = TerminalClient(pty: { _ in ControlledPTY() })
     let (hostingView, window) = mount(TerminalView(client), uncovered: true)
     defer { window.close() }
-    try await waitFor("the mounted view") { metalView(in: hostingView) != nil }
-    let view = try #require(metalView(in: hostingView))
+    let view = try await mounted(TerminalMetalView.self, in: hostingView)
     try await waitFor("the live shell") { view.acceptsTerminalInput }
     #expect(view.active)
 

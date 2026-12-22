@@ -15,11 +15,6 @@ private struct ClientTab: View {
 }
 
 @Test func switchingClientsReusesTheMetalViewAndRoutesNewInput() async throws {
-    func mountedCanvas(in view: PlatformView) -> CanvasView? {
-        if let canvas = view as? CanvasView { return canvas }
-        return view.subviews.lazy.compactMap { mountedCanvas(in: $0) }.first
-    }
-
     let first = ControlledPTY(), second = ControlledPTY()
     let a = TerminalClient(pty: { _ in first })
     let b = TerminalClient(pty: { _ in second })
@@ -50,8 +45,7 @@ private struct ClientTab: View {
     let root = host.view!
     #endif
 
-    try await waitFor("The public view mounted.") { mountedCanvas(in: root) != nil }
-    let canvas = try #require(mountedCanvas(in: root))
+    let canvas = try await mounted(CanvasView.self, in: root)
     #if os(iOS)
     // Unhosted UIKit tests have no owning scene to send an activation notification.
     if window.windowScene == nil { canvas.sceneLifecycleChanged(UIScene.didActivateNotification) }
@@ -80,7 +74,7 @@ private struct ClientTab: View {
     try await waitFor("The same native view displayed the second shell.") {
         view.viewport.shown.first?.text == "second shell"
     }
-    #expect(mountedCanvas(in: root) === canvas && canvas.metalView === view)
+    #expect(descendant(CanvasView.self, in: root) === canvas && canvas.metalView === view)
     #expect(view.selectedText == nil && view.viewport.historyCount == 0)
     // Output arriving on the old, still-owned PTY cannot change the selected tab.
     await first.emit("\(esc)]2;hidden output\u{7} only in A")
