@@ -6,7 +6,7 @@
 # over a real shell that a TerminalServer keeps. Name browsers to run only those, and pass --all to keep an image of
 # every frame. Images of the frames that differ go to .build/browser/<browser>.
 set -euo pipefail
-source "$(dirname "$0")/heavy-lock.sh"
+[[ -n "${THRUSH_HOLDS_HEAVY_LOCK:-}" ]] || exec "$(dirname "$0")/heavy-lock.sh" "$0" "$@"
 cd "$(dirname "$0")/.."
 references="$PWD/.build/browser/mac"
 rm -rf "$references"

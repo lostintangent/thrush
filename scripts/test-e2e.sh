@@ -9,7 +9,7 @@
 # A live test drives the shell, Vim and Codex workflows through real programs, and the Mac's echo check types into
 # them, so both need Homebrew's Bash, and they fetch the pinned Codex once.
 set -euo pipefail
-source "$(dirname "$0")/heavy-lock.sh"
+[[ -n "${THRUSH_HOLDS_HEAVY_LOCK:-}" ]] || exec "$(dirname "$0")/heavy-lock.sh" "$0" "$@"
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 usage="Usage: scripts/test-e2e.sh mac|iphone|live TEST [OPTIONS...]"

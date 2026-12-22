@@ -5,7 +5,7 @@
 # xcrun's lookup of the simulator's SDK both wait minutes while a phone boots, so the phone boots last.
 #   scripts/test-ios.sh [SIMULATOR-UDID]
 set -euo pipefail
-source "$(dirname "$0")/heavy-lock.sh"
+[[ -n "${THRUSH_HOLDS_HEAVY_LOCK:-}" ]] || exec "$(dirname "$0")/heavy-lock.sh" "$0" "$@"
 usage="Usage: scripts/test-ios.sh [SIMULATOR-UDID]"
 root=$(cd "$(dirname "$0")/.." && pwd)
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
