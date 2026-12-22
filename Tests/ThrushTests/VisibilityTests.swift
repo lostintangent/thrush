@@ -29,6 +29,25 @@ private struct VisibilityHost: View {
     }
 }
 
+/// What a check sees of a frame the view submitted. Its surface lives as long as the layer keeps it.
+private final class SubmittedFrame {
+    weak var texture: (any MTLTexture)?
+    let width: Int
+    let text: String
+    let size: Terminal.Size?
+    let presentsWithTransaction: Bool
+    let focused: Bool
+
+    init(_ view: TerminalMetalView, size: Terminal.Size?) {
+        texture = view.currentDrawable?.texture
+        width = texture?.width ?? 0
+        text = view.viewport.shown.map(\.text).joined(separator: "\n")
+        self.size = size
+        presentsWithTransaction = view.metalLayer.presentsWithTransaction
+        focused = view.drawsFocused
+    }
+}
+
 // A tab that starts hidden attaches at its first grid, keeps its terminal current and draws nothing, and the
 // client marks what it missed. It shows the newest screen as it shows, and only removing it lets the shell go.
 @Test func aHiddenViewKeepsItsShellUntilSwiftUIRemovesIt() async throws {
@@ -173,46 +192,32 @@ private struct VisibilityHost: View {
     window.contentView = tab
     window.orderFront(nil)
     defer { window.close() }
-    // Each frame's target, which lives as long as the layer keeps its surface.
-    final class Target {
-        weak var texture: (any MTLTexture)?
-        var width = 0
-        var presentsWithTransaction = false
-        var focused = false
-    }
-    var targets: [Target] = []
-    view.onFrameSubmitted = { [unowned view] _, _, _ in
-        let target = Target()
-        target.texture = view.currentDrawable?.texture
-        target.width = target.texture?.width ?? 0
-        target.presentsWithTransaction = view.metalLayer.presentsWithTransaction
-        target.focused = view.drawsFocused
-        targets.append(target)
-    }
+    var frames: [SubmittedFrame] = []
+    view.onFrameSubmitted = { [unowned view] _, size, _ in frames.append(SubmittedFrame(view, size: size)) }
     var terminal = Terminal(columns: 40, rows: 10)
     for step in 1...3 {
         terminal.write("Step \(step)\r\n")
         view.display(terminal)
-        try await waitFor("frame \(step)") { targets.count >= step && view.inFlight == 0 }
+        try await waitFor("frame \(step)") { frames.count >= step && view.inFlight == 0 }
     }
-    #expect(targets.contains { $0.texture != nil })
+    #expect(frames.contains { $0.texture != nil })
 
     tab.isHidden = true
     view.drawsFocused = false
     view.setVisible(false)
     view.releaseSurfaces()
-    try await waitFor("the hidden tab's surfaces to go") { targets.allSatisfy { $0.texture == nil } }
+    try await waitFor("the hidden tab's surfaces to go") { frames.allSatisfy { $0.texture == nil } }
 
     // The keyboard the app gives the tab in the turn that shows it shows in that one frame, as the tab lays out.
     terminal.write("Written while hidden\r\n")
     view.display(terminal)
     tab.isHidden = false
-    let drawn = targets.count
+    let drawn = frames.count
     view.setVisible(true)
     view.drawsFocused = true
     window.layoutIfNeeded()
-    let shown = try #require(targets.last)
-    #expect(targets.count == drawn + 1 && shown.presentsWithTransaction && shown.focused)
+    let shown = try #require(frames.last)
+    #expect(frames.count == drawn + 1 && shown.presentsWithTransaction && shown.focused)
     #expect(shown.width == Int(view.bounds.width * window.backingScaleFactor))
     #expect(view.viewport.shown.contains { $0.text == "Written while hidden" })
 
@@ -220,20 +225,20 @@ private struct VisibilityHost: View {
     // more, it still gives up every surface.
     try await waitFor("the shown frame to finish") { view.inFlight == 0 }
     try await Task.sleep(for: .milliseconds(50))
-    #expect(targets.count == drawn + 1)
+    #expect(frames.count == drawn + 1)
     tab.isHidden = true
     view.setVisible(false)
     view.releaseSurfaces()
-    let hidden = targets.count
+    let hidden = frames.count
     tab.isHidden = false
     view.setVisible(true)
     window.layoutIfNeeded()
-    let reshown = try #require(targets.last)
-    #expect(targets.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
+    let reshown = try #require(frames.last)
+    #expect(frames.count == hidden + 1 && reshown.presentsWithTransaction && reshown.width == shown.width)
     tab.isHidden = true
     view.setVisible(false)
     view.releaseSurfaces()
-    try await waitFor("the surfaces to go again") { targets.allSatisfy { $0.texture == nil } }
+    try await waitFor("the surfaces to go again") { frames.allSatisfy { $0.texture == nil } }
 
     // A frame the display link draws before the tab lays out, as output arriving as it shows can, takes the clear
     // pixel's place as well, so the tab hidden again still gives up every surface.
@@ -245,15 +250,15 @@ private struct VisibilityHost: View {
     tab.isHidden = true
     view.setVisible(false)
     view.releaseSurfaces()
-    try await waitFor("the surfaces to go once more") { targets.allSatisfy { $0.texture == nil } }
+    try await waitFor("the surfaces to go once more") { frames.allSatisfy { $0.texture == nil } }
 
     // Shown in a key window AppKit hasn't reported uncovered yet, it draws the one frame that shows it and keeps it.
     tab.isHidden = false
-    let unreported = targets.count
+    let unreported = frames.count
     view.drawFirstFrame()
-    #expect(targets.count == unreported + 1 && targets.last?.presentsWithTransaction == true && !view.active)
+    #expect(frames.count == unreported + 1 && frames.last?.presentsWithTransaction == true && !view.active)
     try await Task.sleep(for: .milliseconds(500))
-    #expect(targets.count == unreported + 1 && targets.last?.texture != nil)
+    #expect(frames.count == unreported + 1 && frames.last?.texture != nil)
 }
 
 /// A panel that takes the keyboard without bringing its app forward, as the quick terminal's sheet does. AppKit reports
@@ -283,27 +288,16 @@ private final class Sheet: NSPanel {
     sheet.reported = true
     defer { sheet.close() }
     try #require(sheet.isKeyWindow)
-    final class Target {
-        weak var texture: (any MTLTexture)?
-        var text = ""
-        var presentsWithTransaction = false
-    }
-    var targets: [Target] = []
-    view.onFrameSubmitted = { [unowned view] _, _, _ in
-        let target = Target()
-        target.texture = view.currentDrawable?.texture
-        target.text = view.viewport.shown.map(\.text).joined(separator: "\n")
-        target.presentsWithTransaction = view.metalLayer.presentsWithTransaction
-        targets.append(target)
-    }
+    var frames: [SubmittedFrame] = []
+    view.onFrameSubmitted = { [unowned view] _, size, _ in frames.append(SubmittedFrame(view, size: size)) }
     // Three frames, so the layer has made each surface it keeps for drawing.
     for line in 1...3 {
         await pty.emit(line == 1 ? "line 1" : "\r\nline \(line)")
         try await waitFor("line \(line)'s frame") {
-            targets.last?.text.contains("line \(line)") == true && view.inFlight == 0
+            frames.last?.text.contains("line \(line)") == true && view.inFlight == 0
         }
     }
-    let surfaces = targets.compactMap(\.texture).reduce(into: [ObjectIdentifier]()) {
+    let surfaces = frames.compactMap(\.texture).reduce(into: [ObjectIdentifier]()) {
         if !$0.contains(ObjectIdentifier($1)) { $0.append(ObjectIdentifier($1)) }
     }
     try #require(surfaces.count > 1)
@@ -311,28 +305,28 @@ private final class Sheet: NSPanel {
     sheet.reported = false
     #expect(!view.active)
     try await Task.sleep(for: .milliseconds(200))
-    #expect(targets.compactMap(\.texture).count == targets.count)
+    #expect(frames.compactMap(\.texture).count == frames.count)
     sheet.reported = true
     #expect(view.active)
 
     // The window server keeps the frame it showed last until the window orders in again, so that surface stays.
-    let lastFrame = try #require(targets.last?.texture)
+    let lastFrame = try #require(frames.last?.texture)
     sheet.orderOut(nil)
     #expect(!view.active)
     try await waitFor("the ordered out window's surfaces to go") {
-        targets.allSatisfy { $0.texture == nil || $0.texture === lastFrame }
+        frames.allSatisfy { $0.texture == nil || $0.texture === lastFrame }
     }
 
     await pty.emit("\r\nwritten while away")
     try await waitFor("the output while away") { await client.actor.text(inRow: 3).hasPrefix("written while away") }
-    let drawn = targets.count
+    let drawn = frames.count
     sheet.reported = false
     sheet.makeKeyAndOrderFront(nil)
-    let shown = try #require(targets.last)
-    #expect(targets.count == drawn + 1 && shown.presentsWithTransaction && !view.active)
+    let shown = try #require(frames.last)
+    #expect(frames.count == drawn + 1 && shown.presentsWithTransaction && !view.active)
     #expect(shown.text.contains("written while away"))
     try await Task.sleep(for: .milliseconds(300))
-    #expect(targets.count == drawn + 1 && shown.texture != nil)
+    #expect(frames.count == drawn + 1 && shown.texture != nil)
     sheet.reported = true
     #expect(view.active)
 }
@@ -396,16 +390,8 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
     try peer.send("prompt $ ")
     try await waitFor("the prompt") { old.viewport.shown.first?.text.hasPrefix("prompt") == true }
 
-    struct Frame {
-        let text: String
-        let size: Terminal.Size?
-        let presentsWithTransaction: Bool
-    }
-    var frames: [Frame] = []
-    new.onFrameSubmitted = { [unowned new] _, size, _ in
-        frames.append(Frame(text: new.viewport.shown.map(\.text).joined(separator: "\n"), size: size,
-                            presentsWithTransaction: new.metalLayer.presentsWithTransaction))
-    }
+    var frames: [SubmittedFrame] = []
+    new.onFrameSubmitted = { [unowned new] _, size, _ in frames.append(SubmittedFrame(new, size: size)) }
     func leave() {
         oldHost.rootView = VisibilityHost(client: client, metalView: old, shown: false, visible: nil)
         oldHost.layoutSubtreeIfNeeded()
