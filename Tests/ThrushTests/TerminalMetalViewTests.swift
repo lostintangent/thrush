@@ -208,7 +208,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     view.display(terminal)
     try await waitForFrame(of: view, "the first output")
     try await waitFor("the first frame to finish") { view.inFlight == 0 }
-    view.selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 7)
+    view.selection = Selection(anchor: .init(row: 0, column: 2), head: .init(row: 0, column: 7))
     try await waitForFrame(of: view, "the selection")
 }
 #endif

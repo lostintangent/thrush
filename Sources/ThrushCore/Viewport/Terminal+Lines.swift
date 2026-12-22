@@ -31,7 +31,8 @@ extension Terminal {
             lines += 1
         }
         guard first <= last else { return "" }
-        return text(in: Selection(anchorRow: first, anchorColumn: 0, headRow: last, headColumn: size.columns - 1))
+        return text(in: Selection(anchor: .init(row: first, column: 0),
+                                  head: .init(row: last, column: size.columns - 1)))
     }
 
     /// The UTF-8 text of the logical line in `rows`. Cells a row leaves unwritten before it wraps read as spaces.

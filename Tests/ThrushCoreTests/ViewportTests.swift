@@ -6,8 +6,8 @@ import ThrushFixtures
     var terminal = Terminal(size: .init(columns: 5, rows: 5))
     _ = terminal.write("abcd\u{1b}[8m翼🐦\u{1b}[28me\u{301}Z\r\nnext  ".utf8)
     let snapshot = terminal.snapshot()
-    #expect(snapshot.text(in: .init(anchorRow: 1, anchorColumn: 1, headRow: 1, headColumn: 2)) == "翼🐦")
-    #expect(snapshot.text(in: .init(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 0))
+    #expect(snapshot.text(in: .init(anchor: .init(row: 1, column: 1), head: .init(row: 1, column: 2))) == "翼🐦")
+    #expect(snapshot.text(in: .init(anchor: .init(row: 4, column: 0), head: .init(row: 0, column: 0)))
             == "abcd翼🐦e\u{301}Z\nnext  ")
     #expect(snapshot.text(in: snapshot.line(through: 1)) == "abcd翼🐦e\u{301}Z")
     #expect(snapshot.text(in: snapshot.word(row: 1, column: 0)) == "abcd翼🐦e\u{301}Z")
@@ -32,7 +32,8 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -5)
     viewport.selection = viewport.source?.line(through: viewport.top + 1)
-    let firstLine = viewport.source?.text(in: .init(anchorRow: viewport.top, anchorColumn: 0, headRow: viewport.top, headColumn: 19))
+    let firstLine = viewport.source?.text(in: .init(anchor: .init(row: viewport.top, column: 0),
+                                                    head: .init(row: viewport.top, column: 19)))
     let selectedLine = selectedText(viewport)
     #expect(firstLine == "row 1092")
     #expect(selectedLine == "row 1093")
@@ -99,12 +100,13 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     var reader = Viewport()
     reader.display(replayScreen(["old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 8))
     reader.scroll(by: -(reader.historyCount - 2))
-    reader.selection = .init(anchorRow: reader.top, anchorColumn: 3, headRow: reader.top, headColumn: 0)
+    reader.selection = .init(anchor: .init(row: reader.top, column: 3), head: .init(row: reader.top, column: 0))
     #expect(selectedText(reader) == "89ab")
 
     reader.replace(replayScreen(["new", "old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 4))
     #expect(reader.shown.first?.text == "89ab")
-    #expect(reader.selection == .init(anchorRow: reader.top, anchorColumn: 3, headRow: reader.top, headColumn: 0))
+    #expect(reader.selection == .init(anchor: .init(row: reader.top, column: 3),
+                                      head: .init(row: reader.top, column: 0)))
     #expect(selectedText(reader) == "89ab")
 }
 
@@ -144,7 +146,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
 @Test func replacingReplayRequiresExactBytesBetweenUniqueSelectionEndpoints() {
     var reader = Viewport()
     reader.display(replayScreen(["head", "cafe\u{301}", "tail"]))
-    reader.selection = .init(anchorRow: 0, anchorColumn: 0, headRow: 2, headColumn: 3)
+    reader.selection = .init(anchor: .init(row: 0, column: 0), head: .init(row: 2, column: 3))
     reader.replace(replayScreen(["head", "café", "tail"]))
     #expect(reader.offset == 0)
     #expect(reader.selection == nil)
@@ -156,15 +158,15 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     _ = terminal.write("one\r\nsame\r\nend\r\none\r\nsame\r\nend".utf8)
     var selected = Viewport()
     selected.display(terminal.snapshot())
-    selected.selection = .init(anchorRow: 4, anchorColumn: 0, headRow: 4, headColumn: 3)
+    selected.selection = .init(anchor: .init(row: 4, column: 0), head: .init(row: 4, column: 3))
     var padding = selected
-    padding.selection = .init(anchorRow: 9, anchorColumn: 0, headRow: 9, headColumn: 1)
+    padding.selection = .init(anchor: .init(row: 9, column: 0), head: .init(row: 9, column: 1))
     terminal.startNewShell(at: size)
     let screen = terminal.snapshot()
     selected.replace(screen, keepingPreviousShell: true)
     padding.replace(screen, keepingPreviousShell: true)
     selected.scroll(by: -selected.historyCount)
-    #expect(selected.selection == .init(anchorRow: 4, anchorColumn: 0, headRow: 4, headColumn: 3))
+    #expect(selected.selection == .init(anchor: .init(row: 4, column: 0), head: .init(row: 4, column: 3)))
     #expect(padding.selection == nil)
 }
 
@@ -1230,14 +1232,14 @@ private extension Viewport {
     _ = terminal.write("h0\r\nh1\r\ny\r\nab翼cd\r\nz".utf8)
     var viewport = mac(terminal)
     #expect(viewport.top == 2)
-    viewport.selection = Selection(anchorRow: 3, anchorColumn: 3, headRow: 3, headColumn: 3)
+    viewport.selection = Selection(anchor: .init(row: 3, column: 3), head: .init(row: 3, column: 3))
     var edges = viewport.selectionEdges()
     #expect(edges.start! == (20, 10, 20) && edges.end! == (40, 10, 20))
     #expect(viewport.bounds(of: viewport.selection!)! == (20, 10, 40, 20))
     #expect(viewport.isSelected(at: at(1, 2)))
 
     // A start above the drawn rows has no edge, and the bounds cover only the rows drawn.
-    viewport.selection = Selection(anchorRow: 4, anchorColumn: 0, headRow: 0, headColumn: 1)
+    viewport.selection = Selection(anchor: .init(row: 4, column: 0), head: .init(row: 0, column: 1))
     edges = viewport.selectionEdges()
     #expect(edges.start == nil && edges.end! == (10, 20, 30))
     #expect(viewport.bounds(of: viewport.selection!)! == (0, 0, 60, 30))
@@ -1252,11 +1254,11 @@ private extension Viewport {
     // Over the keyboard, the lift raises the rows above the screen past the canvas's top, so they show nothing.
     var phone = phone(shell())
     #expect(phone.rowsOnCanvas.lowerBound == phone.top + 19 && phone.top + 19 == phone.historyCount)
-    phone.selection = Selection(anchorRow: 30, anchorColumn: 0, headRow: 41, headColumn: 2)
+    phone.selection = Selection(anchor: .init(row: 30, column: 0), head: .init(row: 41, column: 2))
     edges = phone.selectionEdges()
     #expect(edges.start == nil && edges.end! == (30, 200, 210))
     #expect(phone.bounds(of: phone.selection!)! == (0, 190, 200, 210))
-    phone.selection = Selection(anchorRow: 25, anchorColumn: 0, headRow: 30, headColumn: 3)
+    phone.selection = Selection(anchor: .init(row: 25, column: 0), head: .init(row: 30, column: 3))
     edges = phone.selectionEdges()
     #expect(edges.start == nil && edges.end == nil && phone.bounds(of: phone.selection!) == nil)
 }

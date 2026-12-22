@@ -37,7 +37,7 @@ import UIKit
     var terminal = Terminal(size: size)
     _ = terminal.write("keep this selection\u{1b}[\(size.rows);\(size.columns)H".utf8)
     view.display(terminal)
-    view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 3)
+    view.selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 3))
     let last = try #require(view.cellFrameInWindow(row: size.rows - 1, column: size.columns - 1))
     let moved = try #require(view.cursorSpinnerFrameInWindow)
     #expect(covers(last, moved) && moved != opening)

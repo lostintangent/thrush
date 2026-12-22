@@ -79,7 +79,7 @@ import ThrushFixtures
     #endif
     type("a")
     try await waitFor("Input reached the first shell.") { await first.writes == [Data("a".utf8)] }
-    view.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
+    view.selection = Selection(anchor: .init(row: 1, column: 0), head: .init(row: 1, column: 4))
     #expect(view.selectedText == "first")
     view.sendInput(.paste("for A\n"))
     try await waitFor("The paste question for A.") { answer != nil }

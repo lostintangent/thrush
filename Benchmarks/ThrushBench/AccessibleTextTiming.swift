@@ -23,8 +23,8 @@ struct AccessibleTextTiming: Encodable {
         viewport.display(log)
         let text = viewport.accessibleText()
         // Each line wraps once, so it reads as one, just as a copy of the whole screen joins it.
-        let copy = log.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: grid.rows - 1,
-                                          headColumn: grid.columns - 1))
+        let copy = log.text(in: Selection(anchor: .init(row: 0, column: 0),
+                                          head: .init(row: grid.rows - 1, column: grid.columns - 1)))
         guard text.lines.count == grid.rows / 2, text.text == copy else {
             throw BenchmarkError("The linked \(grid) log must read as its \(grid.rows / 2) lines, as a copy of the "
                                  + "whole screen does.")

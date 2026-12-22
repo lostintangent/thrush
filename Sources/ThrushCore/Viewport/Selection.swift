@@ -2,25 +2,14 @@
 /// either column of a wide glyph covers the whole glyph. Rows count from
 /// the oldest in history.
 package struct Selection: Equatable, Sendable {
-    /// The zero-based row where the selection began.
-    package let anchorRow: Int
-    /// The zero-based column where the selection began.
-    package let anchorColumn: Int
-    /// The zero-based row at the moving end of the selection.
-    package let headRow: Int
-    /// The zero-based column at the moving end of the selection.
-    package let headColumn: Int
-
-    /// Creates a selection from its starting cell through its current end cell, inclusive.
-    package init(anchorRow: Int, anchorColumn: Int, headRow: Int, headColumn: Int) {
-        self.anchorRow = anchorRow
-        self.anchorColumn = anchorColumn
-        self.headRow = headRow
-        self.headColumn = headColumn
-    }
+    /// The cell where the selection began.
+    package let anchor: Viewport.Cell
+    /// The cell at the selection's moving end.
+    package let head: Viewport.Cell
 
     package init(anchor: Viewport.Cell, head: Viewport.Cell) {
-        self.init(anchorRow: anchor.row, anchorColumn: anchor.column, headRow: head.row, headColumn: head.column)
+        self.anchor = anchor
+        self.head = head
     }
 
     /// The cells between two edges, from the anchor's to the head's, or nil when they're the same edge. An edge is the
@@ -29,23 +18,20 @@ package struct Selection: Equatable, Sendable {
     package init?(from anchor: Viewport.Cell, to head: Viewport.Cell) {
         guard anchor != head else { return nil }
         let forward = anchor < head ? 1 : 0
-        self.init(anchorRow: anchor.row, anchorColumn: anchor.column + forward - 1, headRow: head.row,
-                  headColumn: head.column - forward)
+        self.init(anchor: .init(row: anchor.row, column: anchor.column + forward - 1),
+                  head: .init(row: head.row, column: head.column - forward))
     }
 
-    package var anchor: Viewport.Cell { .init(row: anchorRow, column: anchorColumn) }
-    package var head: Viewport.Cell { .init(row: headRow, column: headColumn) }
-
     package func shifted(by rows: Int) -> Selection {
-        .init(anchorRow: anchorRow + rows, anchorColumn: anchorColumn, headRow: headRow + rows, headColumn: headColumn)
+        .init(anchor: .init(row: anchor.row + rows, column: anchor.column),
+              head: .init(row: head.row + rows, column: head.column))
     }
 
     package func columns(in row: Int, width: Int) -> Range<Int>? {
-        var start = (anchorRow, anchorColumn), end = (headRow, headColumn)
-        if end < start { swap(&start, &end) }
-        guard (start.0...end.0).contains(row) else { return nil }
-        let lo = row == start.0 ? max(0, start.1) : 0
-        let hi = row == end.0 ? min(width - 1, end.1) : width - 1
+        let start = min(anchor, head), end = max(anchor, head)
+        guard (start.row...end.row).contains(row) else { return nil }
+        let lo = row == start.row ? max(0, start.column) : 0
+        let hi = row == end.row ? min(width - 1, end.column) : width - 1
         return lo <= hi ? lo..<(hi + 1) : nil
     }
 
@@ -100,8 +86,8 @@ extension Terminal {
     @inline(never)
     package func line(through row: Int) -> Selection {
         let rows = logicalRows(containing: min(max(row, 0), rowCount - 1))
-        return Selection(anchorRow: rows.lowerBound, anchorColumn: 0, headRow: rows.upperBound,
-                         headColumn: max(0, textEnd(in: rows.upperBound) - 1))
+        return Selection(anchor: .init(row: rows.lowerBound, column: 0),
+                         head: .init(row: rows.upperBound, column: max(0, textEnd(in: rows.upperBound) - 1)))
     }
 
     /// The output of the nearest command whose prompt is at or above `row`, once the next command's prompt has
@@ -112,7 +98,7 @@ extension Terminal {
               let start = (prompt + 1..<next).first(where: { self.row(atAbsoluteIndex: $0).mark == .output }),
               let end = (start..<next).last(where: { self.row(atAbsoluteIndex: $0).trimmedLength > 0 })
         else { return nil }
-        return Selection(anchorRow: start, anchorColumn: 0, headRow: end, headColumn: textEnd(in: end) - 1)
+        return Selection(anchor: .init(row: start, column: 0), head: .init(row: end, column: textEnd(in: end) - 1))
     }
 
     /// The run of cells in the logical line through a cell that group with it: letters and digits, spaces, or one

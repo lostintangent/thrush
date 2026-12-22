@@ -60,9 +60,9 @@ enum NativeWorkflowActions {
         }
         let endRow = copy.end.column == 0 ? copy.end.row - 1 : copy.end.row
         let endColumn = copy.end.column == 0 ? shown.size.columns - 1 : copy.end.column - 1
-        guard selection.anchorRow != selection.headRow,
-              selection.anchorRow == copy.start.row, selection.anchorColumn == copy.start.column,
-              selection.headRow == endRow, selection.headColumn == endColumn else {
+        guard selection.anchor.row != selection.head.row,
+              selection.anchor.row == copy.start.row, selection.anchor.column == copy.start.column,
+              selection.head.row == endRow, selection.head.column == endColumn else {
             throw Failure("The selected native cells differ from the recorded soft-wrapped range.")
         }
         #if os(macOS)

@@ -481,7 +481,7 @@ func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async t
     #expect(canvas.barScheme == .light)
     #endif
 
-    let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
+    let selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 0))
     let selected = try host.draw(program, theme: theme, selection: selection)
     #expect(selected[Probe.edges[0], Probe.top + 1] == pack(theme.selection))
     #expect(selected.colors(in: 0..<1).contains(0xffffff))
@@ -810,7 +810,7 @@ func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     #expect(dark[Probe.edges[7], y] == 0x131d27)
 
     // Both endpoints lie on the *continuation* of 翼.
-    let selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 2)
+    let selection = Selection(anchor: .init(row: 0, column: 2), head: .init(row: 0, column: 2))
     let selected = try host.draw(snapshot, theme: .dark, selection: selection)
     #expect(selected[Probe.edges[1] - 1, y] == 0x131d27)
     #expect(selected[Probe.edges[1], y] == 0x466b85)
@@ -895,7 +895,7 @@ func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws 
     #expect(outlined.colors(in: 0..<1).contains(0xe3eaf0))
 
     // Inside a selection the ring takes the selection foreground, as bars and underlines do.
-    let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 0)
+    let selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 0))
     let selected = try host.draw(block, theme: theme, selection: selection, focused: false)
     #expect(selected[Probe.edges[0], Probe.top] == 0xffffff)
     #expect(selected[Probe.edges[0] + 4, Probe.top + 4] == 0x466b85)
@@ -926,7 +926,7 @@ func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
     #expect(shot.colors(in: 2..<3).contains(0xe3eaf0))
     #expect(shot.colors(in: 3..<4) == [0x822030])
 
-    let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 1)
+    let selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 1))
     let selected = try host.draw(snapshot, theme: theme, selection: selection)
     #expect(selected.colors(in: 0..<2) == [0x466b85])
     #expect(snapshot.text(in: selection) == "HH")
@@ -942,7 +942,7 @@ func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
     _ = terminal.write((escape + "58:2::255:0:0;4m  " + escape + "4:2m  " + escape + "4:3m    \r\n"
                           + escape + "4:4m    " + escape + "4:5m    " + escape + "0m\r\n"
                           + escape + "53;9mH" + escape + "0;4:3;58:2::255:0:0m ").utf8)
-    let selection = Selection(anchorRow: 2, anchorColumn: 1, headRow: 2, headColumn: 1)
+    let selection = Selection(anchor: .init(row: 2, column: 1), head: .init(row: 2, column: 1))
     let shot = try host.draw(terminal.snapshot(), theme: .dark, selection: selection)
     let red: UInt32 = 0xff0000, paper: UInt32 = 0x131d27
     func rows(_ color: UInt32, x: Int, row: Int = 0) -> [Int] {
@@ -1105,7 +1105,7 @@ func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() asy
 
     // A copy lights the selection in its text's color, at 0.45 over its paper in the glow's first frame.
     viewport.endFind()
-    viewport.selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 3)
+    viewport.selection = Selection(anchor: .init(row: 0, column: 2), head: .init(row: 0, column: 3))
     let blank = (x: Probe.edges[2] + 4, y: Probe.top + 4)
     let selected = try host.draw(&viewport, theme: .dark, at: 1)[blank.x, blank.y]
     viewport.copyGlow.start()

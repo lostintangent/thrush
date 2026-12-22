@@ -401,7 +401,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     override func selectAll(_ sender: Any?) {
         guard let size = metalView.viewport.source?.size else { return }
         let top = metalView.viewport.top
-        metalView.selection = .init(anchorRow: top, anchorColumn: 0, headRow: top + size.rows - 1, headColumn: size.columns - 1)
+        metalView.selection = .init(anchor: .init(row: top, column: 0),
+                                    head: .init(row: top + size.rows - 1, column: size.columns - 1))
         selectionDidChange()
     }
 

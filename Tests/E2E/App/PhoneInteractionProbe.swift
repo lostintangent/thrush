@@ -69,11 +69,11 @@ struct NativeInteractionProbe {
             let prefix = label[..<local.lowerBound], suffix = label[local.upperBound...]
             guard prefix.utf8.allSatisfy({ (32...126).contains($0) }),
                   suffix.utf8.allSatisfy({ (32...126).contains($0) }) else { break }
-            let first = whole.anchorRow * width + whole.anchorColumn + prefix.utf8.count
-            let last = whole.headRow * width + whole.headColumn - suffix.utf8.count
+            let first = whole.anchor.row * width + whole.anchor.column + prefix.utf8.count
+            let last = whole.head.row * width + whole.head.column - suffix.utf8.count
             guard first >= 0, last >= first else { break }
-            view.selection = .init(anchorRow: first / width, anchorColumn: first % width,
-                                   headRow: last / width, headColumn: last % width)
+            view.selection = .init(anchor: .init(row: first / width, column: first % width),
+                                   head: .init(row: last / width, column: last % width))
             guard selection == String(fullText[target]) else { break }
             return
         }

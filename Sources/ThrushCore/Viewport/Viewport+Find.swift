@@ -62,7 +62,7 @@ extension Viewport {
         }
         currentMatchStart = matches[index].anchor
         findPop.start()
-        reveal(matches[index].anchorRow...matches[index].headRow, barHeight: barHeight)
+        reveal(matches[index].anchor.row...matches[index].head.row, barHeight: barHeight)
     }
 
     /// Finds the query's matches in the whole content again. Out of line, so the changes that find them all again
@@ -90,7 +90,7 @@ extension Viewport {
             for index in evicted..<matches.count { matches[index - evicted] = matches[index].shifted(by: -discarded) }
         }
         let screen = max(0, old.terminal.history.count - discarded)
-        while kept > 0, matches[kept - 1].headRow >= screen { kept -= 1 }
+        while kept > 0, matches[kept - 1].head.row >= screen { kept -= 1 }
         while matches.count > kept { matches.removeLast() }
         // A match can cross into the old screen from as many columns before it as twice the query's scalars, when
         // each is a wide character, so the scan starts that far back along the line, or at its start.
@@ -101,7 +101,7 @@ extension Viewport {
             row -= 1
         }
         var start = Cell(row: row, column: 0)
-        if let last = matches.last { start = max(start, Cell(row: last.headRow, column: last.headColumn + 1)) }
+        if let last = matches.last { start = max(start, Cell(row: last.head.row, column: last.head.column + 1)) }
         box.terminal.appendMatches(of: query, foldingCase: !matchesCase, from: start, to: &matches)
     }
 
@@ -209,9 +209,9 @@ extension Terminal {
                 if length == query.count, index == 0 || cells[index - 1] != cells[index],
                    end == text.count || cells[end] != cells[end - 1] {
                     let anchor = cells[index], head = cells[end - 1]
-                    matches.append(Selection(anchorRow: line + Int(anchor >> 16),
-                                             anchorColumn: Int(anchor & 0xffff) >> 1, headRow: line + Int(head >> 16),
-                                             headColumn: Int(head & 0xffff) >> 1 + Int(head & 1)))
+                    matches.append(Selection(anchor: .init(row: line + Int(anchor >> 16), column: Int(anchor & 0xffff) >> 1),
+                                             head: .init(row: line + Int(head >> 16),
+                                                         column: Int(head & 0xffff) >> 1 + Int(head & 1))))
                     index = end
                 } else {
                     index += 1

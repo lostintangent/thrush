@@ -23,13 +23,13 @@ private func matches(of query: String, in text: String, columns: Int = 5, matchC
 }
 
 private func cells(_ anchorRow: Int, _ anchorColumn: Int, _ headRow: Int, _ headColumn: Int) -> Selection {
-    Selection(anchorRow: anchorRow, anchorColumn: anchorColumn, headRow: headRow, headColumn: headColumn)
+    Selection(anchor: .init(row: anchorRow, column: anchorColumn), head: .init(row: headRow, column: headColumn))
 }
 
 /// The text of the logical line through the current match.
 private func currentLine(_ viewport: Viewport) -> String? {
     guard let source = viewport.source, let index = viewport.currentMatch else { return nil }
-    return source.text(in: source.line(through: viewport.matches[index].anchorRow))
+    return source.text(in: source.line(through: viewport.matches[index].anchor.row))
 }
 
 @Test func aMatchIsWholeCellsOnOneLineAcrossSoftWrapsAndMatchesNeverOverlap() {
@@ -76,7 +76,7 @@ private func fourErrors() -> Terminal {
 @Test func nextGoesOlderFromTheBottomOfTheCanvasAndBothWrap() {
     var viewport = mac(fourErrors())
     viewport.findNext("error", matchCase: false)
-    #expect(viewport.matches.map(\.anchorRow) == [0, 2, 4, 8])
+    #expect(viewport.matches.map(\.anchor.row) == [0, 2, 4, 8])
     // Matches count from the newest, so the first is number 1.
     #expect(currentLine(viewport) == "error d" && viewport.currentMatchNumber == 1 && viewport.position == 60)
     viewport.findNext("error", matchCase: false)

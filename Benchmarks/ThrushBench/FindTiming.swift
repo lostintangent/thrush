@@ -61,8 +61,8 @@ struct FindTiming: Encodable {
     private static func typing(_ log: Terminal) throws -> FindTiming {
         let (width, height) = metrics.canvas(for: grid.size)
         // A copy holds each line once, so the query's count in it is what find must find.
-        let text = log.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: log.history.count + grid.rows - 1,
-                                          headColumn: grid.columns - 1))
+        let text = log.text(in: Selection(anchor: .init(row: 0, column: 0),
+                                          head: .init(row: log.history.count + grid.rows - 1, column: grid.columns - 1)))
         let expected = text.split(separator: query, omittingEmptySubsequences: false).count - 1
         let warmups = 3, measured = 25
         var samples: [UInt64] = [], fewest = UInt64.max

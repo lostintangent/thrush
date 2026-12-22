@@ -168,7 +168,7 @@ private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter 
 @Test func anyOtherAPCPrintsNothing() {
     var terminal = Terminal(size: .init(columns: 8, rows: 1))
     _ = terminal.write((e + "_Xhello" + e + "\\ok" + e + "_" + e + "\\!").utf8)
-    #expect(terminal.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 7)) == "ok!")
+    #expect(terminal.text(in: Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 7))) == "ok!")
 }
 
 @Test func aReplayCarriesEachBuffersImagesAndTheUploadStillArrivingFromAnyByte() {
@@ -202,10 +202,10 @@ private func normal(_ images: Terminal.Images) -> [UInt32] { images.kept.filter 
 @Test func copyAndFindReadAPlaceholderAsASpace() {
     var terminal = Terminal(size: .init(columns: 8, rows: 1))
     _ = terminal.write((ink + placeholder(0, 0) + placeholder() + e + "[0mab" + ink + placeholder(0, 2)).utf8)
-    #expect(terminal.text(in: Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 7)) == "  ab ")
+    #expect(terminal.text(in: Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 7))) == "  ab ")
     var matches: [Selection] = []
     terminal.appendMatches(of: [0x20, 0x61], foldingCase: false, from: .init(row: 0, column: 0), to: &matches)
-    #expect(matches == [Selection(anchorRow: 0, anchorColumn: 1, headRow: 0, headColumn: 2)])
+    #expect(matches == [Selection(anchor: .init(row: 0, column: 1), head: .init(row: 0, column: 2))])
 }
 
 // MARK: Frames
@@ -258,7 +258,8 @@ private func tiles(_ frame: Viewport.Frame, kept: [UInt32: [Quad]] = [:]) -> [[S
     #expect(row[first...].allSatisfy { $0.material == Material.image } && row.count - first == 1)
     #expect(row[..<first].contains { $0.material == Material.glyph })
 
-    let selected = draw(&builder, terminal, selection: Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 3))
+    let selection = Selection(anchor: .init(row: 0, column: 2), head: .init(row: 0, column: 3))
+    let selected = draw(&builder, terminal, selection: selection)
     #expect(tiles(selected) == [["123456 1..<2 at 0,0", "123456 2..<4 at \(Int(metrics.x(2) - metrics.x(1))),0 dim",
                                   "123456 4..<5 at \(Int(metrics.x(4) - metrics.x(1))),0"]])
 }

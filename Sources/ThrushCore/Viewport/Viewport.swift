@@ -254,7 +254,7 @@ package struct Viewport {
             row -= discarded
             if let range = selection, discarded > 0 {
                 let shifted = range.shifted(by: -discarded)
-                selection = min(shifted.headRow, shifted.anchorRow) >= 0 ? shifted : nil
+                selection = min(shifted.head.row, shifted.anchor.row) >= 0 ? shifted : nil
             }
             if discarded > 0 {
                 shiftPress(by: -discarded)
@@ -293,7 +293,7 @@ package struct Viewport {
             // The previous shell's rows keep their positions in history, including identical prompts.
             let history = next.history.count
             display(next)
-            if let range = selection, max(range.anchorRow, range.headRow) >= history {
+            if let range = selection, max(range.anchor.row, range.head.row) >= history {
                 selection = nil // The old screen's unused trailing rows were discarded.
             }
             if let start = currentMatchStart, start.row >= history { currentMatchStart = nil }

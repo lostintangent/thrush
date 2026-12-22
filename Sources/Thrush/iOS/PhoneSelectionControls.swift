@@ -158,7 +158,7 @@ final class PhoneSelectionControls: NSObject, UITextSelectionDisplayInteractionD
             actions.append(UIAction(title: "Select Line", image: UIImage(systemName: "text.line.first.and.arrowtriangle.forward"),
                                     attributes: .keepsMenuPresented) { [weak self] _ in
                 self?.metalView.updateViewport { viewport in
-                    if let selection = viewport.selection { viewport.selectLine(through: selection.headRow) }
+                    if let selection = viewport.selection { viewport.selectLine(through: selection.head.row) }
                 }
             })
         }

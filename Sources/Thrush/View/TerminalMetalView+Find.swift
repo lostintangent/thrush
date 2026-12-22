@@ -35,7 +35,8 @@ extension TerminalMetalView {
         guard !query.isEmpty else { return }
         let status = matchStatus(query: query)
         guard stepped, let source = viewport.source, let index = viewport.currentMatch else { return announce(status) }
-        announce("\(status), \(source.text(in: source.line(through: viewport.matches[index].anchorRow), spoken: true))")
+        let line = source.line(through: viewport.matches[index].anchor.row)
+        announce("\(status), \(source.text(in: line, spoken: true))")
     }
 
     /// The selection as a query, which can't hold a line break.

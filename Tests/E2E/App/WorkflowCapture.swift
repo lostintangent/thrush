@@ -83,7 +83,7 @@ struct WorkflowCapture: Encodable {
         gridInWindow = layout.gridInWindow
         keyboard = layout.keyboard
         let first = layout.firstRow, top = view.viewport.top + first
-        selection = view.selection.map { [$0.anchorRow - top, $0.anchorColumn, $0.headRow - top, $0.headColumn] }
+        selection = view.selection.map { [$0.anchor.row - top, $0.anchor.column, $0.head.row - top, $0.head.column] }
         copiedText = copied
         overlays = Self.overlays(over: view)
         inkMask = view.viewport.shown.dropFirst(first).prefix(terminal.size.rows).map { row in

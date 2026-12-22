@@ -214,10 +214,10 @@ package struct RowBuilder {
             let row = rows[y], line = firstRow + y
             let marks = links.indices.contains(y) ? links[y] : RowLinks()
             let selected = selection?.columns(in: line, width: count)
-            while firstMatch < matches.count, matches[firstMatch].headRow < line { firstMatch += 1 }
+            while firstMatch < matches.count, matches[firstMatch].head.row < line { firstMatch += 1 }
             var found: [Range<Int>] = []
             for match in matches[firstMatch...] {
-                guard match.anchorRow <= line else { break }
+                guard match.anchor.row <= line else { break }
                 if let columns = match.columns(in: line, width: count) { found.append(columns) }
             }
             let current = currentMatch?.columns(in: line, width: count)

@@ -139,7 +139,7 @@ private final class PannedScrollView: UIScrollView {
         history.perform(#selector(PhoneHistoryScrollView.tapped(_:)), with: PointTap(CGPoint(x: cell.midX, y: cell.midY)))
     }
 
-    view.selection = .init(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 2)
+    view.selection = .init(anchor: .init(row: 1, column: 0), head: .init(row: 1, column: 2))
     tap(row: 0, column: 11)
     #expect(opened == [URL(string: "https://example.com/docs")!])
     #expect(!view.hasInputFocus && view.selection != nil && sent.isEmpty)
@@ -263,7 +263,7 @@ private final class PannedScrollView: UIScrollView {
     #expect(session.resultCount == 3 && session.highlightedResultIndex == 2)
 
     navigator.findInteraction(navigator.interaction, didEnd: session)
-    #expect(view.selection?.anchorRow == 0 && view.selectedText == "error")
+    #expect(view.selection?.anchor.row == 0 && view.selectedText == "error")
     #expect(view.viewport.matches.isEmpty && view.hasInputFocus)
     let handles = view.historyScrollView.subviews.flatMap(\.subviews).filter { $0 is any UITextSelectionHandleView }
     #expect(handles.allSatisfy { $0.superview?.isHidden != false })
@@ -291,12 +291,12 @@ private final class PannedScrollView: UIScrollView {
     #expect(!offersFind() && !answers(useSelection))
     #expect(answers(#selector(UIResponderStandardEditActions.find(_:))))
 
-    view.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
+    view.selection = Selection(anchor: .init(row: 1, column: 0), head: .init(row: 1, column: 4))
     #expect(offersFind() && answers(useSelection))
     view.useSelectionForFind(nil)
     #expect(view.findNavigator.interaction.searchText == "error" && view.viewport.matches.isEmpty)
 
-    view.selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 1, headColumn: 2)
+    view.selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 1, column: 2))
     #expect(!offersFind() && !answers(useSelection))
 }
 #endif

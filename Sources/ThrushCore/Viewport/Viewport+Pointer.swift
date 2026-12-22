@@ -376,7 +376,7 @@ extension Viewport {
         guard var press else { return }
         press.anchor.row += rows
         press.initial = press.initial?.shifted(by: rows)
-        if press.anchor.row < 0 || press.initial.map({ min($0.anchorRow, $0.headRow) < 0 }) == true {
+        if press.anchor.row < 0 || press.initial.map({ min($0.anchor.row, $0.head.row) < 0 }) == true {
             endPress()
         } else {
             self.press = press

@@ -73,7 +73,7 @@ struct DragTiming: Encodable {
         for pass in 0..<(warmups + measured) {
             var viewport = viewport(showing: log)
             guard case .select = viewport.press(.left, clicks: 2, modifiers: [], linkModifier: false, at: point((0, 0))),
-                  viewport.selection == Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 3) else {
+                  viewport.selection == Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 3)) else {
                 throw BenchmarkError("A double click on the linked \(grid) log must select its first word.")
             }
             _ = viewport.frame(width: width, height: height, theme: .dark)
@@ -84,7 +84,7 @@ struct DragTiming: Encodable {
                 }
             }
             (samples, drawn, mostRowsBuilt) = (samples + moves.samples, moves.drawn, max(mostRowsBuilt, moves.mostRowsBuilt))
-            let last = Selection(anchorRow: 0, anchorColumn: 0, headRow: grid.rows - 1, headColumn: grid.columns - 1)
+            let last = Selection(anchor: .init(row: 0, column: 0), head: .init(row: grid.rows - 1, column: grid.columns - 1))
             guard viewport.selection == last,
                   case .none = viewport.release(.left, modifiers: [], linkModifier: false, at: point(points.last!)) else {
                 throw BenchmarkError("A drag by word to the linked \(grid) log's last cell must select all of it.")
@@ -108,7 +108,7 @@ struct DragTiming: Encodable {
             var viewport = viewport(showing: terminal.snapshot())
             let top = viewport.top
             guard viewport.pressWord(at: point((0, 0))),
-                  viewport.selection == Selection(anchorRow: top, anchorColumn: 0, headRow: top, headColumn: 3) else {
+                  viewport.selection == Selection(anchor: .init(row: top, column: 0), head: .init(row: top, column: 3)) else {
                 throw BenchmarkError("A long press on the linked \(grid) log must select its first word.")
             }
             _ = viewport.frame(width: width, height: height, theme: .dark)
@@ -126,8 +126,9 @@ struct DragTiming: Encodable {
             }
             viewport.endPress()
             let word = top - (grid.rows - 1)
-            guard viewport.top == top, viewport.selection == Selection(anchorRow: word, anchorColumn: 0,
-                                                                         headRow: top + grid.rows - 1, headColumn: grid.columns - 1) else {
+            let last = Selection(anchor: .init(row: word, column: 0),
+                                 head: .init(row: top + grid.rows - 1, column: grid.columns - 1))
+            guard viewport.top == top, viewport.selection == last else {
                 throw BenchmarkError("A long press on the linked \(grid) log must keep its word as output drops history, "
                                      + "and a drag to the last cell must select through it.")
             }
@@ -138,7 +139,7 @@ struct DragTiming: Encodable {
                     return viewport.selection != before
                 }
             }
-            guard viewport.selection == Selection(anchorRow: word, anchorColumn: 0, headRow: top, headColumn: 0) else {
+            guard viewport.selection == Selection(anchor: .init(row: word, column: 0), head: .init(row: top, column: 0)) else {
                 throw BenchmarkError("The end handle dragged back to the linked \(grid) log's first cell must end there.")
             }
             (samples, drawn, mostRowsBuilt) = (samples + moves.samples, moves.drawn, max(mostRowsBuilt, moves.mostRowsBuilt))

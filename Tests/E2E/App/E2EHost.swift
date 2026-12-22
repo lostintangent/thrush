@@ -163,7 +163,7 @@ final class E2EHost: ObservableObject {
         switch change {
         case .ready(let resumed):
             if options.test == .glyphs {
-                view.selection = .init(anchorRow: 1, anchorColumn: 2, headRow: 1, headColumn: 2)
+                view.selection = .init(anchor: .init(row: 1, column: 2), head: .init(row: 1, column: 2))
             }
             if !resumed { markClientUsable(client) }
             onReady?(resumed)

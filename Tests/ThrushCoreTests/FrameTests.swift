@@ -115,7 +115,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     func inks() throws -> [Terminal.RGB] {
         var builder = RowBuilder()
         let frame = draw(&builder, terminal, theme: theme,
-                           selection: Selection(anchorRow: 0, anchorColumn: 1, headRow: 0, headColumn: 1))
+                           selection: Selection(anchor: .init(row: 0, column: 1), head: .init(row: 0, column: 1)))
         let colors = try #require(frame.colors)
         let cursor = try #require(frame.cursor?.quads.first { $0.material == Material.glyph })
         let selected = try #require(frame.rows[0].quads?.first { $0.material == Material.glyph && $0.x == metrics.x(1) })
@@ -136,15 +136,15 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     var terminal = Terminal(size: .init(columns: 6, rows: 3))
     _ = terminal.write((escape + "41mabab" + escape + "0m\r\nabab\r\nab").utf8)
     // The rows count from 4, as if history held 4 more, and the first match starts on the row above the screen's.
-    let row4 = [Selection(anchorRow: 3, anchorColumn: 4, headRow: 4, headColumn: 1),
-                Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 3)]
-    let row5 = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 1)
+    let row4 = [Selection(anchor: .init(row: 3, column: 4), head: .init(row: 4, column: 1)),
+                Selection(anchor: .init(row: 4, column: 2), head: .init(row: 4, column: 3))]
+    let row5 = Selection(anchor: .init(row: 5, column: 0), head: .init(row: 5, column: 1))
     var builder = RowBuilder()
     func frame(current: Selection) -> Viewport.Frame {
         let canvas = metrics.canvas(for: terminal.size)
         return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics,
                             theme: .dark, firstRow: 4,
-                            selection: Selection(anchorRow: 4, anchorColumn: 2, headRow: 4, headColumn: 2),
+                            selection: Selection(anchor: .init(row: 4, column: 2), head: .init(row: 4, column: 2)),
                             matches: row4 + [row5], currentMatch: current, showsCursor: false)
     }
     // Each cell's paper and its glyph's ink, by column.
@@ -174,7 +174,8 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     // A row of history sits above the screen's rows, so the bar cursor is on the content's row 2.
     func cursorPaint(selecting row: Int) -> UInt32? {
         builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: .dark,
-                     firstRow: 1, selection: Selection(anchorRow: row, anchorColumn: 0, headRow: row, headColumn: 3))
+                     firstRow: 1,
+                     selection: Selection(anchor: .init(row: row, column: 0), head: .init(row: row, column: 3)))
             .cursor?.quads.first?.paint
     }
     #expect(cursorPaint(selecting: 2) == Paint.selectionForeground)
@@ -184,7 +185,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
 @Test func rowsWithTheSameCellsAndMarksShareOneId() {
     var builder = RowBuilder()
     let frame = draw(&builder, Terminal(size: .init(columns: 4, rows: 3)),
-                       selection: Selection(anchorRow: 0, anchorColumn: 0, headRow: 2, headColumn: 3))
+                       selection: Selection(anchor: .init(row: 0, column: 0), head: .init(row: 2, column: 3)))
     #expect(frame.rowsBuilt == 1 && Set(frame.rows.map(\.id)).count == 1)
     #expect(frame.rows.map { $0.quads != nil } == [true, false, false])
     #expect(frame.rows.map(\.top) == [metrics.y(0), metrics.y(1), metrics.y(2)])
@@ -488,7 +489,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
 @Test func aCopysGlowFadesFromItsFirstFrameEvenWhenTheViewReducesMotionAndThenAsksForNoFrame() {
     var terminal = Terminal(size: .init(columns: 10, rows: 2))
     _ = terminal.write("hello".utf8)
-    let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
+    let selection = Selection(anchor: .init(row: 0, column: 0), head: .init(row: 0, column: 4))
     for reducesMotion in [false, true] {
         var viewport = viewport(terminal)
         viewport.selection = selection
@@ -508,7 +509,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     var viewport = viewport(terminal)
     viewport.copyGlow.start()
     #expect(draw(&viewport).overlays.isEmpty && viewport.nextFrame(after: 0) == nil)
-    viewport.selection = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 4)
+    viewport.selection = Selection(anchor: .init(row: 5, column: 0), head: .init(row: 5, column: 4))
     viewport.copyGlow.start()
     #expect(draw(&viewport, at: 1).overlays.isEmpty)
 }
@@ -696,7 +697,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     #expect(spinner("\u{1b}]12;#93cba2\u{7}") == (.init(row: 1, column: 2), green))
     // The program paints the cursor's cell close to its cursor color.
     #expect(spinner(escape + "48;2;150;200;160m " + escape + "D") == (.init(row: 1, column: 2), green))
-    viewport.selection = Selection(anchorRow: 1, anchorColumn: 0, headRow: 1, headColumn: 4)
+    viewport.selection = Selection(anchor: .init(row: 1, column: 0), head: .init(row: 1, column: 4))
     #expect(viewport.spinner(theme: theme) == (.init(row: 1, column: 2), green))
     viewport.selection = nil
     // A hidden cursor's spinner goes on the first cell.

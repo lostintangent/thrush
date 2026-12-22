@@ -58,8 +58,8 @@ private func verifyRecording(_ fixture: Recording, delivery: Delivery) throws {
             // The recorded end is exclusive, so one at a row's first column ends on the row above.
             let (row, column) = copy.end.column == 0 ? (copy.end.row - 1, terminal.size.columns - 1)
                                                       : (copy.end.row, copy.end.column - 1)
-            let selection = Selection(anchorRow: copy.start.row, anchorColumn: copy.start.column, headRow: row,
-                                      headColumn: column)
+            let selection = Selection(anchor: .init(row: copy.start.row, column: copy.start.column),
+                                      head: .init(row: row, column: column))
             #expect(terminal.snapshot().text(in: selection) == copy.text, "\(event.name)")
         }
     }
