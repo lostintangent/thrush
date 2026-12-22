@@ -115,7 +115,11 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
                 .underlineStyle: NSUnderlineStyle.single.rawValue,
             ]
         }
-        if themeChanged { keyRow.apply(theme) }
+        if themeChanged {
+            keyRow.apply(theme)
+            // The keyboard takes the input's appearance, so it matches the key row above it.
+            overrideUserInterfaceStyle = theme.palette.background.isDark ? .dark : .light
+        }
         layoutComposition()
     }
 

@@ -63,6 +63,8 @@ Each resolved terminal theme exposes **24 opaque sRGB colors**. `TerminalTheme` 
 | Selection and selection foreground | Cover whole selected cells in the selection color and draw selected text in the selection foreground. Inside a selection, use the selection foreground for the cursor and the selection color for a block’s glyph. This keeps the cursor visible where the two highlights meet. |
 | Match and current match | Cover find's matches and its current match, with black or white text, whichever contrasts more. |
 
+The view's own controls take the theme's appearance, dark on a dark background and light on a light one, whatever the system's. On Mac those are Latest and the find bar. On iPhone they're the key row and its chooser, Latest, the edit menu, find's navigator and the keyboard, so a light theme under a dark system never puts a dark keyboard beside a light key row.
+
 The opaque backing serves the key row, Latest and the Mac find bar under Reduce Transparency. It's the theme's background lifted 7% toward its text, so any theme's text reads on it nearly as well as on the canvas. The key row’s dividers take the default foreground at 30% opacity, so they keep their contrast on whatever the glass shows. The terminal view uses the same 24-color contract in every app.
 
 ### Colors a program sets

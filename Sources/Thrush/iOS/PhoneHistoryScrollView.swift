@@ -170,6 +170,8 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         if lastTheme != metalView.resolvedTheme || reducedTransparency != UIAccessibility.isReduceTransparencyEnabled {
             lastTheme = metalView.resolvedTheme
             reducedTransparency = UIAccessibility.isReduceTransparencyEnabled
+            // Latest, the menus and find's navigator take the theme's appearance, as the key row does.
+            overrideUserInterfaceStyle = metalView.resolvedTheme.palette.background.isDark ? .dark : .light
             styleLatest()
         }
         let style: UIScrollView.IndicatorStyle = metalView.color(.background).isDark ? .white : .black
@@ -201,7 +203,6 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         } else {
             config.baseForegroundColor = .label
         }
-        latest.overrideUserInterfaceStyle = theme.palette.background.isDark ? .dark : .light
         latest.configuration = config
     }
 
