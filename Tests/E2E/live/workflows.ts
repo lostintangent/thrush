@@ -97,12 +97,10 @@ export async function exercise(run: LiveRun, workflow: Workflow) {
     if (workflow === "shell") {
         const object = await stat(join(run.work, "compile.o"));
         assert(object.isFile() && object.size > 0, "Missing compiler output");
-        run.evidence.compiledBytes = object.size;
     }
     if (workflow === "vim") {
         const file = await readFile(join(run.work, "scratch.txt"));
         assert.deepEqual(file, Buffer.from(edited + "\nsecond line\n"), "Vim saved unexpected bytes");
-        run.evidence.savedFile = { name: "scratch.txt", text: file.toString(), bytes: file.length };
         assert.deepEqual(run.ready, [false, true]);
     } else assert.deepEqual(run.ready, [false]);
 }

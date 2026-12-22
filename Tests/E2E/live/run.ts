@@ -22,22 +22,16 @@ const replies = /^(?:\x1b\[(?:[?>]?[\d;$]*[cRy]|\?\d*u|[IO])|\x1b\](?:4;\d+|10|1
 
 export class LiveRun {
     readonly ready: boolean[] = [];
-    readonly perAttachment: { number: number; upstreamBytes: number; forwardedBytes: number; replayBytes: number; liveBytes: number }[] = [];
     readonly closures: Closure[] = [];
-    readonly evidence: Record<string, unknown> = {};
     readonly acknowledgements: Record<string, unknown>[] = [];
     attachments = 0;
-    exits = 0;
     requestedExits = 0;
-    inputBytes = 0;
     outputBytes = 0;
     grid: Grid;
     reference: ReturnType<typeof headless>;
     readonly wire = { upstreamBinaryFrames: 0, upstreamBinaryBytes: 0, forwardedBinaryFrames: 0,
-        replayFrames: 0, replayBytes: 0, synchronizedIntermediateFrames: 0,
-        upstreamControls: 0, forwardedControls: 0, clientBinaryFrames: 0, clientControls: 0 };
-    state: { phase: Phase; eventIndex: number; name: string; error?: string; capture?: boolean } =
-        { phase: "attaching", eventIndex: -1, name: "" };
+        upstreamControls: 0, forwardedControls: 0 };
+    state: { phase: Phase; eventIndex: number; name: string; error?: string } = { phase: "attaching", eventIndex: -1, name: "" };
     failure?: Error;
     private active?: Link;
     private frames: Frame[] = [];
@@ -48,20 +42,17 @@ export class LiveRun {
     private expectedInput?: Buffer;
     private pendingReference?: ReturnType<typeof referenceDocument>;
     private accepted = false;
-    private replayNext = false;
 
     constructor(readonly fixture: Recording, readonly upstream: URL, readonly work: string) {
         this.grid = { columns: fixture.columns, rows: fixture.rows };
         this.reference = headless(this.grid.columns, this.grid.rows);
     }
     get downstreamOpen() { return this.active?.open === true; }
-    get lastCloseCode() { return this.closures.at(-1)?.code; }
     get driverState() { return { ...this.state, outputBytes: this.outputBytes, attachments: this.attachments, grid: this.grid }; }
     get observations() {
-        return { state: this.driverState, wire: this.wire, inputBytes: this.inputBytes, attachments: this.attachments,
-            ready: this.ready, exits: this.exits, requestedExits: this.requestedExits, perAttachment: this.perAttachment,
-            closures: this.closures, checkpoints: this.acknowledgements, evidence: this.evidence, error: this.failure?.message,
-            queuedFrames: this.frames.length, queuedBytes: this.queuedBytes, forwardingAttachment: this.forwarding?.number };
+        return { state: this.driverState, wire: this.wire, ready: this.ready, requestedExits: this.requestedExits,
+            closures: this.closures, checkpoints: this.acknowledgements, error: this.failure?.message,
+            queuedFrames: this.frames.length, queuedBytes: this.queuedBytes };
     }
 
     phase(phase: Phase, index: number) {
@@ -84,15 +75,13 @@ export class LiveRun {
         server.binaryType = "arraybuffer";
         const link = { app, server, number: ++this.attachments, serverFrame: 0, open: true, grid: app.data.grid };
         this.active = link;
-        const totals = { number: link.number, openedAtMs: performance.now(), grid: link.grid, upstreamBytes: 0, forwardedBytes: 0, replayBytes: 0, liveBytes: 0 };
-        this.perAttachment.push(totals);
         this.grid = app.data.grid;
         server.onmessage = ({ data }) => {
             this.lastOutputAt = performance.now();
             const raw = typeof data === "string" ? data : new Uint8Array(data);
             const number = ++link.serverFrame;
             if (typeof raw === "string") this.wire.upstreamControls++;
-            else { this.wire.upstreamBinaryFrames++; this.wire.upstreamBinaryBytes += raw.byteLength; totals.upstreamBytes += raw.byteLength; }
+            else { this.wire.upstreamBinaryFrames++; this.wire.upstreamBinaryBytes += raw.byteLength; }
             if (!link.open) {
                 this.fail(Error(`Received output on detached attachment ${link.number}, frame ${number}`));
                 return;
@@ -142,10 +131,7 @@ export class LiveRun {
             if (control.type === "resize") this.grid = { columns: control.cols, rows: control.rows };
             else if (control.type === "exit") this.requestedExits++;
             else throw Error("Unknown terminal control " + control.type);
-            this.wire.clientControls++;
         } else {
-            this.inputBytes += raw.byteLength;
-            this.wire.clientBinaryFrames++;
             const pending = this.expectedInput;
             if (pending && raw.length <= pending.length && raw.equals(pending.subarray(0, raw.length))) {
                 this.expectedInput = raw.length < pending.length ? pending.subarray(raw.length) : undefined;
@@ -168,13 +154,11 @@ export class LiveRun {
                 this.ready.push(control.resumed);
                 this.reference.dispose();
                 this.reference = headless(link.grid.columns, link.grid.rows);
-                this.replayNext = control.resumed;
             } else if (control.type === "resize") {
                 link.grid = { columns: control.cols, rows: control.rows };
                 this.reference.resize(control.cols, control.rows);
-            } else if (control.type === "exit") this.exits++;
-            else if (control.type === "program") assert(control.name === undefined || typeof control.name === "string");
-            else throw Error("Unknown upstream control " + control.type);
+            } else if (control.type === "program") assert(control.name === undefined || typeof control.name === "string");
+            else assert.equal(control.type, "exit", "Unknown upstream control");
             const sent = link.app.sendText(data);
             assert(sent !== 0, "Native control socket closed");
             this.wire.forwardedControls++;
@@ -182,18 +166,8 @@ export class LiveRun {
             await new Promise<void>(done => this.reference.write(data, done));
             const sent = link.app.sendBinary(data);
             assert(sent !== 0, "Native output socket closed");
-            const totals = this.perAttachment[link.number - 1];
-            totals.forwardedBytes += data.byteLength;
-            if (this.replayNext) totals.replayBytes += data.byteLength;
-            else totals.liveBytes += data.byteLength;
             this.outputBytes += data.byteLength;
             this.wire.forwardedBinaryFrames++;
-            if (this.replayNext) {
-                this.wire.replayFrames++;
-                this.wire.replayBytes += data.byteLength;
-                this.replayNext = false;
-            }
-            if (this.reference.modes.synchronizedOutputMode) this.wire.synchronizedIntermediateFrames++;
         }
         this.forwarding = undefined;
         const closing = this.pendingClose.get(link);
@@ -247,12 +221,11 @@ export class LiveRun {
         if (!["layout", "resize"].includes(this.state.phase) || index !== this.state.eventIndex || !same(grid, this.grid)) return false;
         this.accepted = true; this.wake?.(); return true;
     }
-    async checkpoint(index: number, predicate: () => boolean, capture?: boolean) {
+    async checkpoint(index: number, predicate: () => boolean) {
         const event = this.fixture.events[index];
         this.phase("playing", index);
         await this.until(predicate, event.name);
         this.phase("checkpoint", index);
-        if (capture !== undefined) this.state.capture = capture;
         this.pendingReference = referenceDocument(this.reference, this.fixture, event);
         // The view acknowledges once the runner has its screenshot, which takes at most CHECKPOINT_LIMIT in
         // Tests/E2E/iphone/simulator.py, including a wait for a stalled Mac. The runner decides a capture failed.
