@@ -211,10 +211,8 @@ import UIKit
         fileprivate weak var client: TerminalClient?
         private var latestRevision: UInt64 = 0
 
-        func apply(_ metadata: Metadata, status: Status, copiedText: String?, rang: Bool,
-                   notifications: [TerminalNotification], commandEvents: [Terminal.CommandEvent], revision: UInt64) {
+        func apply(_ metadata: Metadata, status: Status, events: Terminal.Events, revision: UInt64) {
             guard let client else { return }
-            if let copiedText { Self.copyToPasteboard(copiedText) }
             if revision > latestRevision {
                 latestRevision = revision
                 if client.title != metadata.title { client.title = metadata.title }
@@ -227,10 +225,11 @@ import UIKit
                 client.bracketsPaste = metadata.bracketsPaste
                 if client.status != status { client.status = status }
             }
-            // Like a copy, a bell, a notification or a command happened whether or not a later status overtook it.
-            if rang { client.onBell?() }
-            for notification in notifications { client.onNotification?(notification) }
-            for event in commandEvents {
+            // An event happened whether or not a later status overtook it.
+            if let text = events.copiedText { Self.copyToPasteboard(text) }
+            if events.bells > 0 { client.onBell?() }
+            for notification in events.notifications { client.onNotification?(notification) }
+            for event in events.commands {
                 switch event {
                 case .start: client.onCommandStart?()
                 case .end(let status): client.onCommandEnd?(status)

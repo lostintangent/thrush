@@ -102,7 +102,7 @@ extension Terminal {
         switch step {
         case .write(let bytes):
             let replies = write(bytes)
-            return Checkpoint.Sent(replies: replies, bells: bells, notifications: notifications)
+            return Checkpoint.Sent(replies: replies, bells: events.bells, notifications: events.notifications)
         case .resize(let size):
             resize(to: size)
         case .focus(let focused) where focused != isFocused:

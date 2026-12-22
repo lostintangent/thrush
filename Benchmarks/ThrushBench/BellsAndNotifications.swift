@@ -47,8 +47,8 @@ struct BellsAndNotifications: Encodable {
             for chunk in chunks {
                 let start = DispatchTime.now().uptimeNanoseconds
                 _ = terminal.write(chunk)
-                rang += terminal.bells
-                posted += terminal.notifications
+                rang += terminal.events.bells
+                posted += terminal.events.notifications
                 let time = DispatchTime.now().uptimeNanoseconds - start
                 if pass > 0 {
                     samples.append(time)

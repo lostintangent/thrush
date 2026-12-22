@@ -539,19 +539,19 @@ func prompted(handle: Int) -> Bool {
 
 /// Returns how many times the terminal's last write rang the bell.
 @_expose(wasm, "thrush_bells")
-func bells(handle: Int) -> Int { terminals[handle]!.bells }
+func bells(handle: Int) -> Int { terminals[handle]!.events.bells }
 
 /// Leaves the notifications the terminal's last write posted in the output buffer, each as its title and body in
 /// UTF-8, each ended by a NUL, which neither holds, and returns their length.
 @_expose(wasm, "thrush_notifications")
-func notifications(handle: Int) -> Int { output.store(terminals[handle]!.notificationText) }
+func notifications(handle: Int) -> Int { output.store(terminals[handle]!.events.notificationText) }
 
 /// Leaves the commands the terminal's last write started and ended in the output buffer, in order, one word each,
 /// and returns the count. A start is 0, an end with no status is 1, and an end with a status is the status plus 2.
 @_expose(wasm, "thrush_commands")
 func commands(handle: Int) -> Int {
     output.reset()
-    for event in terminals[handle]!.commandEvents {
+    for event in terminals[handle]!.events.commands {
         switch event {
         case .start: output.put(0)
         case .end(let status): output.put(status.map { UInt32(bitPattern: $0) &+ 2 } ?? 1)
@@ -560,11 +560,11 @@ func commands(handle: Int) -> Int {
     return output.count / 4
 }
 
-/// Takes the text the program last copied with OSC 52, leaves it in the output buffer as UTF-8 and returns its length,
-/// or 0 when it copied nothing since the last call. Taking it keeps the terminal from holding megabytes after a copy.
+/// Leaves the text the terminal's last write copied with OSC 52 in the output buffer as UTF-8 and returns its length,
+/// or 0 when it copied nothing.
 @_expose(wasm, "thrush_copied")
 func copied(handle: Int) -> Int {
-    guard let text = terminals[handle]!.copiedText.take() else { return 0 }
+    guard let text = terminals[handle]!.events.copiedText else { return 0 }
     return output.store(text)
 }
 

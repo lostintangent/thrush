@@ -15,8 +15,10 @@ private func reply(_ terminal: inout Terminal, _ text: String) -> String {
         for split in 0...bytes.count {
             var terminal = Terminal(size: .init(columns: 8, rows: 2))
             #expect(terminal.write(bytes.prefix(split)).isEmpty)
+            var events = terminal.events
             #expect(terminal.write(bytes.dropFirst(split)).isEmpty)
-            #expect(terminal.copiedText == "héllo 🙂", "\(selections), byte split \(split)")
+            events.append(terminal.events)
+            #expect(events.copiedText == "héllo 🙂", "\(selections), byte split \(split)")
         }
     }
 }
@@ -24,12 +26,11 @@ private func reply(_ terminal: inout Terminal, _ text: String) -> String {
 @Test func onlyTextCopies() {
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write((copy("b25l") + copy("dHdvIQ")).utf8)
-    #expect(terminal.copiedText == "two!")
+    #expect(terminal.events.copiedText == "two!")
 
-    // A read goes unanswered, and text that's empty or isn't base64 leaves the last copy waiting.
+    // A read goes unanswered, and text that's empty or isn't base64 copies nothing.
     #expect(reply(&terminal, copy("?") + copy("") + copy("dH*v") + "\(esc)]52;dHdv\u{07}").isEmpty)
-    #expect(terminal.copiedText.take() == "two!")
-    #expect(terminal.copiedText == nil)
+    #expect(terminal.events.copiedText == nil)
 }
 
 @Test func aPasteSendsEachLineEndAsAReturn() {

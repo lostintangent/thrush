@@ -46,9 +46,8 @@ Besides the screen, the terminal keeps what a program sets about itself and its 
 - the colors a program set over the app's theme
 - the program's title, working directory and progress, and the shape it gives the pointer
 - whether a shell's command is running, between the [command marks](#the-screen) that start and end it, and whether its prompt still holds its mark for its end
-- text a program copied with OSC 52, until the app takes it
 - the [images](#images) a program sent, in the buffer that showed when they arrived, and the upload still arriving
-- the bells, notifications and command starts and ends of the last write, which the next starts over, since they're events for the app rather than state
+- the last write's *events*, what the program tells the app rather than sets: the bells it rang, the notifications it posted, the commands it started and ended and the text it copied with OSC 52. The next write starts them over, so an app that reads them after each write hears each one once
 
 ### The parser
 
@@ -316,7 +315,7 @@ Storage is shaped so that printing writes each cell once, scrolling moves no cel
 
 ### What a reader's copy holds
 
-`Terminal.snapshot()` returns a copy of the terminal for a reader to hold while the terminal goes on writing, as a view holds the one it draws. It copies no cells. Rows and the history ring are copy-on-write values, so the copy shares their storage, and the terminal copies one only when it changes something the copy still holds. Whatever else the copy shared, the next write would copy whole, so it leaves out what only writing needs: a sequence still arriving, which can hold megabytes of an OSC 52 copy, the ring the screen's rows turn in, and the bookkeeping that numbers new links. A copy is for reading, and writing to it, replaying from it or starting a shell in it isn't supported. Recycling follows the same rule. Clearing a row that the renderer's copy still shares only resets the terminal row's length. Its next write copies the cells first, so the copy's row stays untouched. A frame never changes under the renderer, and a held copy costs at most one copy for each row it holds that changes, and one copy of history's list of pages and of each page that lines scroll into while it's held.
+`Terminal.snapshot()` returns a copy of the terminal for a reader to hold while the terminal goes on writing, as a view holds the one it draws. It copies no cells. Rows and the history ring are copy-on-write values, so the copy shares their storage, and the terminal copies one only when it changes something the copy still holds. Whatever else the copy shared, the next write would copy whole, so it leaves out what only writing needs: a sequence still arriving, which can hold megabytes of an OSC 52 copy, as the last write's events can, the ring the screen's rows turn in, and the bookkeeping that numbers new links. A copy is for reading, and writing to it, replaying from it or starting a shell in it isn't supported. Recycling follows the same rule. Clearing a row that the renderer's copy still shares only resets the terminal row's length. Its next write copies the cells first, so the copy's row stays untouched. A frame never changes under the renderer, and a held copy costs at most one copy for each row it holds that changes, and one copy of history's list of pages and of each page that lines scroll into while it's held.
 
 The viewport keeps the copy it shows behind a reference, so the viewport stays small and its own copies don't move the whole terminal. It builds the rows it shows from the copy, the screen's and as many from history as a scroll, a taller canvas or a resize's wait brings into view.
 

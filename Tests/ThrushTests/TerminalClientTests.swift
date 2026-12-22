@@ -310,7 +310,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     #expect(try await actor.nextChange() == .ready(resumed: false))
     try peer.send("\u{1b}]52;c;aGk=\u{7}", opcode: .binary)
     #expect(try await actor.nextChange() == .output)
-    #expect(await actor.snapshot().copiedText == nil)
+    #expect(await actor.snapshot().events.copiedText == nil)
 }
 
 @Test func everySocketCanReceiveAWholeReplay() async {

@@ -12,5 +12,5 @@ func recordedYanksReachTheApp(_ name: String, _ text: String) throws {
     let recording = try #require(bundledCases.get().first { $0.name == name })
     var terminal = Terminal(size: Terminal.Size(columns: recording.size[0], rows: recording.size[1]))
     _ = terminal.write(recording.input)
-    #expect(terminal.copiedText.take() == text)
+    #expect(terminal.events.copiedText == text)
 }

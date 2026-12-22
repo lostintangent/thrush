@@ -81,14 +81,9 @@ package actor ClientActor {
     /// Typed input that waits for a shell, encoded only once it can be sent.
     private var held: [Terminal.Input] = []
     private(set) var hasScreen = false
-    /// Text the program copied that the app hasn't heard of yet. The client takes it from the terminal as each write
-    /// returns, so a view's copy never keeps it alive.
-    private var copiedText: String?
-    /// Whether the program rang the bell, what it posted and which commands started and ended, since the app last
-    /// heard. The client takes them from the terminal as each write returns, since the next write starts them over.
-    private var rang = false
-    private var notifications: [TerminalNotification] = []
-    private var commandEvents: [Terminal.CommandEvent] = []
+    /// What the program made happen since the app last heard. The client takes it from the terminal as each write
+    /// returns, since the next write starts over.
+    private var unheard = Terminal.Events()
 
     private var queue: [ClientState.Event] = []
     private var started: [Task<Void, Error>] = []
@@ -321,11 +316,10 @@ package actor ClientActor {
             pendingBytes = true
             receivedBytes += bytes.count
             let reply = terminal.write(Span(viewing: bytes.bytes))
-            if let text = terminal.copiedText.take() { copiedText = text }
-            rang = rang || terminal.bells > 0
-            notifications += terminal.notifications
+            var written = terminal.events
             // A replay marks again the commands it restores, which the app heard, if at all, as each happened.
-            if replay == nil { commandEvents += terminal.commandEvents }
+            if replay != nil { written.commands = [] }
+            unheard.append(written)
             appliedTrace?(bytes)
             // The reply reports this moment's focus, so it's queued before a later focus report can overtake it.
             if !reply.isEmpty { start(connection.write(.reply(reply), in: self)) }
@@ -471,18 +465,12 @@ package actor ClientActor {
                                                 localAddresses: localAddressURLs,
                                                 bracketsPaste: terminal.modes.bracketedPaste)
         let status = TerminalClient.Status(status, full: state.full)
-        let copiedText = copiedText.take()
-        let rang = rang, notifications = notifications, commandEvents = commandEvents
-        self.rang = false
-        self.notifications = []
-        self.commandEvents = []
-        guard metadata != reported || status != reportedStatus || copiedText != nil || rang || !notifications.isEmpty
-            || !commandEvents.isEmpty
-        else { return }
+        let events = unheard
+        unheard = .init()
+        guard metadata != reported || status != reportedStatus || !events.isEmpty else { return }
         reported = metadata
         metadataRevision &+= 1
-        await observer.apply(metadata, status: status, copiedText: copiedText, rang: rang, notifications: notifications,
-                             commandEvents: commandEvents, revision: metadataRevision)
+        await observer.apply(metadata, status: status, events: events, revision: metadataRevision)
         reportedStatus = status
     }
 
@@ -513,8 +501,7 @@ package actor ClientActor {
         metadata.program = program
         let revision = metadataRevision
         Task { @MainActor in
-            observer.apply(metadata, status: status, copiedText: nil, rang: false, notifications: [], commandEvents: [],
-                           revision: revision)
+            observer.apply(metadata, status: status, events: .init(), revision: revision)
         }
     }
 

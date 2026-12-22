@@ -36,7 +36,7 @@ import ThrushFixtures
     #expect(!terminal.parser.payload.bytes.isEmpty)
     #expect(copy.link(for: copy.rows[0][0].style) == Terminal.Link(id: "a", uri: "https://a.io"))
     _ = terminal.write("bG8=\u{7}".utf8)
-    #expect(terminal.copiedText == "hello")
+    #expect(terminal.events.copiedText == "hello")
     // The terminal still knows the link by its id, so the word it links again keeps its number.
     _ = terminal.write("\u{1b}]8;id=a;https://a.io\u{7}more\u{1b}]8;;\u{7}".utf8)
     #expect(terminal.rows[0][4].style.link == copy.rows[0][0].style.link)

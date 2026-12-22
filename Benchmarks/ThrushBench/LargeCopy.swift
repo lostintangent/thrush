@@ -48,7 +48,7 @@ struct LargeCopy: Encodable {
                 }
             }
             if pass > 0, let before, let after = instructionsRetired() { fewest = min(fewest, after - before) }
-            guard terminal.copiedText == expected, mailbox.withLock({ $0?.generation }) == terminal.generation else {
+            guard terminal.events.copiedText == expected, mailbox.withLock({ $0?.generation }) == terminal.generation else {
                 throw BenchmarkError("The \(bytes.count)-byte OSC 52 copy must reach the app whole.")
             }
         }

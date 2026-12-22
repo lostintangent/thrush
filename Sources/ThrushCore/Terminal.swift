@@ -154,19 +154,8 @@ public struct Terminal: Sendable {
     /// history has dropped too, so it stays with its text. A, C, a resize and RIS forget it, and zsh, whose prompt ends
     /// with B, marks it again each time it draws the prompt.
     private var commandLine: (row: Int, column: Int)?
-    /// Text the program copied with OSC 52 that the app hasn't put on the pasteboard yet. Each copy
-    /// replaces the one before, so the app takes it after applying output, before a reader's copy can keep it alive.
-    package var copiedText: String?
-    /// How many times the last write rang the bell with BEL. Each write starts over, so an app that reads it after
-    /// every write hears each ring once, and a terminal nobody asks holds nothing.
-    package private(set) var bells = 0
-    /// The notifications the last write posted with OSC 9 or OSC 777, in order, as each one's title and then its body
-    /// in UTF-8, each ended by a NUL, which a string's text never holds. The browser's view hands it to JavaScript as
-    /// it is, which spares its build a second encoder, and ``notifications`` reads it natively. Each write starts over.
-    package internal(set) var notificationText: [UInt8] = []
-    /// The commands the last write started and ended, in order. Starts and ends alternate, so a command that started
-    /// before the write can end first. Each write starts over.
-    package private(set) var commandEvents: [CommandEvent] = []
+    /// What the last write made happen, for the app to hear once.
+    package internal(set) var events = Events()
     private(set) var screen: Screen
     /// The images each buffer keeps for its placeholders, and one still arriving.
     private(set) var images = Images()
@@ -237,9 +226,7 @@ public struct Terminal: Sendable {
     ///
     /// The parser reads the chunk as text to print and functions to perform.
     package mutating func write(_ bytes: Span<UInt8>) -> [UInt8] {
-        bells = 0
-        notificationText = []
-        commandEvents = []
+        events = Events()
         var reply: [UInt8] = []
         var index = 0
         while let token = parser.next(in: bytes, from: &index) {
@@ -302,12 +289,13 @@ public struct Terminal: Sendable {
     /// A copy for a reader to hold while this terminal goes on writing, as a view holds the one it draws. It shares
     /// the rows and history, and the next write copies only the rows it changes and the page of history a line scrolls
     /// into. Whatever else the copy shared, the next write would copy whole, so it leaves out what only writing needs:
-    /// a sequence still arriving, which can hold megabytes of an OSC 52 copy, the ring the screen's rows turn in, and
-    /// the bookkeeping that numbers new links.
+    /// a sequence still arriving, which can hold megabytes of an OSC 52 copy, as the last write's events can, the ring
+    /// the screen's rows turn in, and the bookkeeping that numbers new links.
     ///
     /// A copy is for reading. Writing to it, replaying from it or starting a shell in it isn't supported.
     package consuming func snapshot() -> Terminal {
         parser = Parser()
+        events = Events()
         screen.keepForReading()
         images.keepForReading()
         return consume self
@@ -411,7 +399,7 @@ public struct Terminal: Sendable {
     private mutating func perform(_ function: ControlFunction.C0) {
         switch function {
         case .bell:
-            bells += 1
+            events.bells += 1
             return
         case .backspace: backspace()
         case .horizontalTab: tab(1, forward: true)
@@ -659,7 +647,7 @@ public struct Terminal: Sendable {
             case nil: break
             }
         case .pasteboard:
-            if let text = Self.pasteboardText(parser.payload.bytes) { copiedText = text }
+            if let text = Self.pasteboardText(parser.payload.bytes) { events.copiedText = text }
         case .pointerShape:
             // A CSS cursor name is a short run of lowercase letters and hyphens, so anything else, such as kitty's
             // push and pop or an image's `url()`, changes nothing.
@@ -764,7 +752,7 @@ public struct Terminal: Sendable {
     /// A's option redraw=1 says the shell draws its whole prompt again at a new width, as zsh does, so a resize keeps
     /// the prompt's rows for it, and click_events=1 says it moves its own cursor to a click on its command line, as
     /// fish does. Other letters do nothing, as do the other options integrations add. ED erasing the prompt's row
-    /// moves or forgets it, as `eraseRows` says. Each command's start and end go to `commandEvents` once, so a second
+    /// moves or forgets it, as `eraseRows` says. Each command's start and end go to `events` once, so a second
     /// C or a stray D adds nothing.
     private mutating func markCommand(_ payload: [UInt8]) {
         var fields = Fields(payload[...])
@@ -777,7 +765,7 @@ public struct Terminal: Sendable {
             }
             screen.startLine(at: screen.row)
             screen.mark(history.count + screen.row, as: .prompt(failed: nil))
-            if commandRunning { commandEvents.append(.end(status: nil)) }
+            if commandRunning { events.commands.append(.end(status: nil)) }
             commandRunning = false
             prompt = Prompt(options: fields)
             commandLine = nil
@@ -788,7 +776,7 @@ public struct Terminal: Sendable {
             commandLine = nil
             let row = history.count + screen.row
             if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }
-            if !commandRunning { commandEvents.append(.start) }
+            if !commandRunning { events.commands.append(.start) }
             commandRunning = true
         case UInt8(ascii: "D"):
             guard commandRunning else { return }
@@ -798,7 +786,7 @@ public struct Terminal: Sendable {
                self.row(atAbsoluteIndex: row).mark == .prompt(failed: nil) {
                 screen.mark(row, as: .prompt(failed: status != 0 && status != 130))
             }
-            commandEvents.append(.end(status: status))
+            events.commands.append(.end(status: status))
             (commandRunning, prompt) = (false, nil)
         default: return
         }

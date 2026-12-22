@@ -36,7 +36,7 @@ extension Terminal {
         var options: String { (redraws ? ";redraw=1" : "") + (takesClicks ? ";click_events=1" : "") }
     }
 
-    /// A command starting or ending, which a write reports in ``commandEvents`` so the app hears each as it happens.
+    /// A command starting or ending, which a write reports in its ``Events`` so the app hears each as it happens.
     package enum CommandEvent: Equatable, Sendable {
         /// C started a command.
         case start

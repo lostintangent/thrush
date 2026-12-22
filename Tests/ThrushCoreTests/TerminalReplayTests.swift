@@ -252,7 +252,7 @@ private func assertContinuation(_ size: Terminal.Size, prefix: [UInt8], resizedT
     #expect(before.write(suffix) == resumed.write(suffix))
     let a = before.snapshot(), b = resumed.snapshot()
     #expect(a.cursorColumn == b.cursorColumn && a.cursorRow == b.cursorRow)
-    #expect(a.modes == b.modes && before.title == resumed.title && before.copiedText == resumed.copiedText)
+    #expect(a.modes == b.modes && before.title == resumed.title)
     #expect(before.workingDirectory == resumed.workingDirectory && before.progress == resumed.progress)
     #expect(before.pointerShape == resumed.pointerShape)
     #expect(a.programColors == b.programColors)

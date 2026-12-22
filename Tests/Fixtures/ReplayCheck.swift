@@ -69,9 +69,9 @@ extension ConformanceCase {
                 var differences = replies == report ? [] :
                     ["replies: live \(Checkpoint.printable(report)), resumed \(Checkpoint.printable(replies))"]
                 // A client hears a bell or a notification only as the program sends it, never again from a replay.
-                if resumed.bells > 0 { differences.append("bells: live none, resumed \(resumed.bells)") }
-                if !resumed.notifications.isEmpty {
-                    differences.append("notifications: live none, resumed \(resumed.notifications.count)")
+                if resumed.events.bells > 0 { differences.append("bells: live none, resumed \(resumed.events.bells)") }
+                if !resumed.events.notifications.isEmpty {
+                    differences.append("notifications: live none, resumed \(resumed.events.notifications.count)")
                 }
                 differences += Self.differences(Self.state(of: resumed, at: "replay", probe: probe), from: state)
                 if !differences.isEmpty { return Divergence(at: "replay", differences: differences) }
