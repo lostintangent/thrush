@@ -3,15 +3,12 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
+    paths-ignore: &ignored
       - "**.md"
       - "**.png"
       - "Wasm/**"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "**.png"
-      - "Wasm/**"
+    paths-ignore: *ignored
   # Checks a branch again without a push, as when counting whether its checks pass run after run, in the one job asked
   # for, since the account's repos share five macOS runners.
   workflow_dispatch:
