@@ -414,11 +414,17 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     peer.exitDelay = .milliseconds(300)
-    let client = peer.client()
-    try await peer.attach(client.actor)
+    let client = peer.client(), actor = client.actor
+    try await peer.attach(actor)
+    let read = Task.immediate { try await actor.nextChange() }
 
     await client.close()
     #expect(peer.endedShells == 1 && client.status == .closed)
+    #expect(try await read.value == .closed)
+    // Showing it again, or typing in it, starts nothing.
+    #expect(await !actor.attach())
+    #expect(await !actor.attach(reclaim: true))
+    await #expect(throws: (any Error).self) { try await actor.send(.text("late")) }
 }
 
 /// A server that takes the socket and never answers holds up an app that's dismissing its terminal only for the

@@ -55,6 +55,8 @@ struct ClientStateTests {
         #expect(client(.answer(attachment: 1, size(100, 30))) == [.resizeTerminal(size(100, 30))])
         #expect(client(.fit(size(5000, 40))) == [.sendResize(size(2048, 40))])
         #expect(client(.answer(attachment: 1, size(5000, 40))) == [.resizeTerminal(size(2048, 40))])
+        #expect(client(.fit(size(1, 1))) == [.sendResize(size(2, 1))])
+        #expect(client(.answer(attachment: 1, size(1, 1))) == [.resizeTerminal(size(2, 1))])
     }
 
     /// An app's PTY tells its program each grid straight from the client, so the client rests after each as a server

@@ -9,6 +9,8 @@ final class ShellTestPeer {
     private var sockets: [NWConnection] = []
     private let urlSession = URLSession(configuration: .ephemeral)
     var resumeNextAttachment = false
+    /// Whether each attachment hears ready as it opens. A test that holds it back sends it.
+    var sendsReady = true
     /// The history limit each ready names, or nil for a ready that names none.
     var history: Int?
     private(set) var opens = 0
@@ -72,9 +74,7 @@ final class ShellTestPeer {
                 guard let self else { return }
                 self.opens += 1
                 guard self.answers else { return self.awaitHangUp(socket) }
-                let history = self.history.map { #","history":\#($0)"# } ?? ""
-                let ready = #"{"type":"ready","resumed":\#(self.resumeNextAttachment)\#(history)}"#
-                self.send(ready, opcode: .text, to: socket)
+                if self.sendsReady { self.sendReady(to: socket) }
                 self.receive(socket)
             }
         }
@@ -99,7 +99,7 @@ final class ShellTestPeer {
                     Task {
                         try? await Task.sleep(for: self.exitDelay)
                         self.endedShells += 1
-                        self.close(socket)
+                        self.close(socket, code: .protocolCode(.normalClosure))
                     }
                 }
                 if ws?.opcode == .binary, let data { self.receivedBinary.append(String(decoding: data, as: UTF8.self)) }
@@ -113,18 +113,33 @@ final class ShellTestPeer {
         }
     }
 
-    func send(_ output: String) throws { send(output, opcode: .binary, to: try #require(sockets.last)) }
+    func send(_ output: String) throws { try send(Array(output.utf8)) }
 
-    func send(control: String) throws { send(control, opcode: .text, to: try #require(sockets.last)) }
+    func send(_ output: [UInt8]) throws { send(output, opcode: .binary, to: try #require(sockets.last)) }
 
-    private func send(_ payload: String, opcode: NWProtocolWebSocket.Opcode, to socket: NWConnection) {
-        let context = NWConnection.ContentContext(identifier: "shell", metadata: [NWProtocolWebSocket.Metadata(opcode: opcode)])
-        socket.send(content: Data(payload.utf8), contentContext: context, isComplete: true, completion: .idempotent)
+    func send(control: String) throws { send(Array(control.utf8), opcode: .text, to: try #require(sockets.last)) }
+
+    func sendReady() throws { sendReady(to: try #require(sockets.last)) }
+
+    private func sendReady(to socket: NWConnection) {
+        let history = history.map { #","history":\#($0)"# } ?? ""
+        send(Array(#"{"type":"ready","resumed":\#(resumeNextAttachment)\#(history)}"#.utf8), opcode: .text, to: socket)
     }
 
-    private func close(_ socket: NWConnection) {
+    private func send(_ payload: [UInt8], opcode: NWProtocolWebSocket.Opcode, to socket: NWConnection) {
+        let context = NWConnection.ContentContext(identifier: "shell", metadata: [NWProtocolWebSocket.Metadata(opcode: opcode)])
+        socket.send(content: payload, contentContext: context, isComplete: true, completion: .idempotent)
+    }
+
+    /// Ends the latest attachment without a close code, as a lost network does.
+    func drop() { sockets.last?.cancel() }
+
+    /// Closes the latest attachment as a server does when another takes its shell.
+    func displace() { sockets.last.map { close($0, code: .privateCode(4000)) } }
+
+    private func close(_ socket: NWConnection, code: NWProtocolWebSocket.CloseCode) {
         let metadata = NWProtocolWebSocket.Metadata(opcode: .close)
-        metadata.closeCode = .protocolCode(.normalClosure)
+        metadata.closeCode = code
         let context = NWConnection.ContentContext(identifier: "shell", isFinal: true, metadata: [metadata])
         socket.send(content: Data(), contentContext: context, isComplete: true, completion: .contentProcessed { _ in socket.cancel() })
     }
