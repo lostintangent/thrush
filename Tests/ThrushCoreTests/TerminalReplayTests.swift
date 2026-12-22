@@ -444,3 +444,17 @@ func partialControlStringsKeepTheirLengthLimit(start: String, length: Int, end: 
     #expect(original.write(Array(end.utf8)).isEmpty)
     #expect(resumed.write(Array(end.utf8)).isEmpty)
 }
+
+/// A header longer than the limit is ignored and one as long is read, whether a replay comes partway or not.
+@Test(arguments: [(300, false), (254, true)])
+func partialHeadersKeepTheirLengthLimit(fields: Int, isRead: Bool) {
+    // `ESC [`, 254 fields, `7` and `m` make a header of 512 bytes, the limit.
+    var original = Terminal(size: .init(columns: 4, rows: 2))
+    _ = original.write(Array(("\u{1b}[" + String(repeating: "1;", count: fields)).utf8))
+    var resumed = Terminal(size: original.size)
+    _ = resumed.write(original.replay())
+    for var terminal in [original, resumed] {
+        _ = terminal.write("7mX".utf8)
+        #expect((terminal.snapshot().rows[0][0].style != Terminal.Style()) == isRead)
+    }
+}

@@ -2644,8 +2644,14 @@
     ]
   },
   "stream 181": {
-    "reason": "With autowrap off, a wide character at the last column doesn't print. The reference then joins the zero-width joiner that followed it to the blank cell before the cursor and makes that cell two columns wide, so the next character erases the cell in the current rendition. Thrush drops a mark over a blank, so the cell stays as it was.",
+    "reason": "With autowrap off, a wide character at the last column doesn't print. The reference then joins the zero-width joiner that followed it to the blank cell before the cursor and makes that cell two columns wide, so the next character erases the cell in the current rendition. Thrush drops a mark over a blank, so the cell stays as it was. The stream also writes a character past ASCII inside a control sequence whose bytes came out of order. No standard says what that does, and Thrush chooses to break off the sequence at the character, so it prints the character and the space after it, which the reference ignores with the rest of the sequence.",
     "differences": [
+      {
+        "checkpoint": "middle",
+        "path": "active.visible[3][4]",
+        "reference": "\"g\"",
+        "thrush": "blank"
+      },
       {
         "checkpoint": "end",
         "path": "active.visible[3][11]",

@@ -317,7 +317,7 @@ public struct Terminal: Sendable {
     ///
     /// A copy is for reading. Writing to it, replaying from it or starting a shell in it isn't supported.
     package consuming func snapshot() -> Terminal {
-        parser.returnToGround()
+        parser = Parser()
         screen.keepForReading()
         images.keepForReading()
         return consume self

@@ -59,6 +59,18 @@ private func reads(bytes chunks: [[UInt8]]) -> [Read] {
     ])
 }
 
+@Test func aHeaderLongerThanTheLimitIsIgnoredToItsEnd() {
+    // `ESC [`, these parameters and `m` make a header of 512 bytes, the longest that's read.
+    let parameters = String(repeating: "1;", count: 254) + "1"
+    let osc = "\u{1B}]" + String(repeating: "0", count: 600) + "2;x\u{07}"
+    let bytes = Array("\u{1B}[\(parameters)m\u{1B}[\(parameters)1mA\(osc)B".utf8)
+    for split in [0, 1, 511, 512, 513, 1024, 1025, 1100, 1629, bytes.count] {
+        #expect(reads(bytes: [Array(bytes[..<split]), Array(bytes[split...])]) == [
+            .csi(.graphicRendition, parameters), .text("A"), .text("B"),
+        ])
+    }
+}
+
 @Test func textEndsAtEachControl() {
     // A character split across reads, a C1 control, DEL and a byte order mark.
     #expect(reads(bytes: [Array("é\u{85}é\u{7F}e\u{FEFF}é".utf8), [0xC3], [0xA9, 0x0D]]) == [

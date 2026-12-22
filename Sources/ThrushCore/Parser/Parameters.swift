@@ -1,10 +1,8 @@
 /// A control sequence's parameters: numbers separated by semicolons, each of which can carry colon
 /// subparameters, as in `38:2::255:128:0;1`. They're read from the bytes that arrived, when a function
-/// asks for them. A whole header is read in the chunk it arrived in, and one that arrives in pieces or
-/// with an intermediate byte, such as DECSCUSR's space, is stored, so a header reads the same either way.
-struct Parameters: Sendable, CustomStringConvertible {
-    private typealias Storage = InlineArray<1024, UInt8>
-    /// Readers take at most 32 parameters, and 32 subparameters across the whole header.
+/// asks for them, from the chunk when the sequence arrived whole and from a copy when it didn't.
+struct Parameters: Sendable {
+    /// Readers take at most 32 parameters, and 32 subparameters across all of them.
     static let limit = 32
     /// Numbers saturate here, past any grid, color or mode, so adding a count to a position can't overflow
     /// even where `Int` has 32 bits, as in WebAssembly.
@@ -12,13 +10,22 @@ struct Parameters: Sendable, CustomStringConvertible {
     static let semicolon = UInt8(ascii: ";")
     static let colon = UInt8(ascii: ":")
 
-    private var storage = Storage(repeating: 0)
-    private var length = 0
-    /// A whole header, left in the chunk it arrived in rather than copied.
+    private var stored: [UInt8] = []
+    /// Where they are in the chunk, for a sequence that arrived whole.
     private var lent: Range<Int>?
 
+    /// Leaves them in the chunk they arrived in, for a reader that comes before the chunk changes.
+    mutating func lend(_ range: Range<Int>) { lent = range }
+
+    /// Keeps those of a sequence that arrived in pieces.
+    mutating func store(_ bytes: ArraySlice<UInt8>) {
+        stored.removeAll(keepingCapacity: true)
+        stored.append(contentsOf: bytes)
+        lent = nil
+    }
+
     /// The number of parameters, counting the empty one after a trailing semicolon.
-    mutating func count(in chunk: Span<UInt8>) -> Int {
+    func count(in chunk: Span<UInt8>) -> Int {
         withBytes(in: chunk) { bytes in
             var count = 1
             for index in bytes.indices where bytes[index] == Self.semicolon { count += 1 }
@@ -28,15 +35,15 @@ struct Parameters: Sendable, CustomStringConvertible {
 
     /// The parameter at `index`. Both omitted and zero parameters select the control function's default.
     @inline(__always)
-    mutating func value(_ index: Int, in chunk: Span<UInt8>, default fallback: Int = 0) -> Int {
+    func value(_ index: Int, in chunk: Span<UInt8>, default fallback: Int = 0) -> Int {
         if let lent { return Self.value(index, in: chunk.extracting(lent), default: fallback) }
         return storedValue(index, default: fallback)
     }
 
-    /// A stored header is read out of line, so each reader inlines one scan, the lent one, and not two.
+    /// Stored parameters are read out of line, so each reader inlines one scan, the lent one, and not two.
     @inline(never)
-    private mutating func storedValue(_ index: Int, default fallback: Int) -> Int {
-        Self.value(index, in: storage.span.extracting(0..<length), default: fallback)
+    private func storedValue(_ index: Int, default fallback: Int) -> Int {
+        Self.value(index, in: stored.span, default: fallback)
     }
 
     @inline(__always)
@@ -52,13 +59,11 @@ struct Parameters: Sendable, CustomStringConvertible {
         return value == 0 ? fallback : value
     }
 
-    /// Lends the digits, colons and semicolons for a reader that takes the numbers in order, from the
-    /// chunk a whole header arrived in or from storage. Readers are mutating, so reading never copies
-    /// the storage.
+    /// Lends the digits, colons and semicolons to a reader that takes the numbers in order.
     @inline(__always)
-    mutating func withBytes<Result>(in chunk: Span<UInt8>, _ body: (Span<UInt8>) -> Result) -> Result {
+    func withBytes<Result>(in chunk: Span<UInt8>, _ body: (Span<UInt8>) -> Result) -> Result {
         if let lent { return body(chunk.extracting(lent)) }
-        return body(storage.span.extracting(0..<length))
+        return body(stored.span)
     }
 
     /// Reads the number at `index`, saturating at ``maximum``. An omitted number is nil.
@@ -72,71 +77,5 @@ struct Parameters: Sendable, CustomStringConvertible {
             index += 1
         } while index < bytes.count && bytes[index] <= UInt8(ascii: "9")
         return value
-    }
-
-    /// The stored header as it'd be written on the wire, which a replay sends for a sequence the last
-    /// read ended inside.
-    var description: String {
-        String(decoding: (0..<length).map { storage[$0] }, as: UTF8.self)
-    }
-
-    mutating func removeAll() {
-        length = 0
-        lent = nil
-    }
-
-    /// Leaves a whole header in the chunk it arrived in, for a reader that comes before the chunk changes.
-    mutating func lend(_ range: Range<Int>) { lent = range }
-
-    /// Stores the parameter bytes 0x30–0x3B of a header that arrives in pieces or with an intermediate.
-    @inline(__always)
-    mutating func append(_ byte: UInt8) {
-        if length == Storage.count { compact() }
-        storage[length] = byte
-        length += 1
-    }
-
-    /// Drops what no reader can see, so a header of any length fits: leading zeros, digits past the
-    /// sixth, which already saturate, and fields past the limits. At most 544 bytes remain (64
-    /// numbers of up to 7 digits, 32 semicolons and 64 colons), and any bytes that follow read as
-    /// they would have after the original ones.
-    private mutating func compact() {
-        var kept = 0
-        var parameters = 1
-        var subparameters = 0
-        var digits = 0
-        var keptZero = false
-        // A subparameter past the limit keeps its colon, so digits that follow still land in it.
-        var keepsDigits = true
-        func keep(_ byte: UInt8) {
-            storage[kept] = byte
-            kept += 1
-        }
-        scan: for index in 0..<length {
-            let byte = storage[index]
-            switch byte {
-            case Self.semicolon:
-                keep(byte)
-                // Everything after the semicolon that would start a 33rd parameter is ignored.
-                if parameters == Self.limit { break scan }
-                parameters += 1
-                (digits, keptZero, keepsDigits) = (0, false, true)
-            case Self.colon:
-                if keepsDigits { keep(byte) }
-                subparameters += 1
-                (digits, keptZero, keepsDigits) = (0, false, subparameters <= Self.limit)
-            default:
-                guard keepsDigits else { continue }
-                if digits == 0, byte == UInt8(ascii: "0") {
-                    // An omitted subparameter differs from zero, so one zero stays.
-                    if !keptZero { keep(byte) }
-                    keptZero = true
-                } else if digits < 6 {
-                    keep(byte)
-                    digits += 1
-                }
-            }
-        }
-        length = kept
     }
 }

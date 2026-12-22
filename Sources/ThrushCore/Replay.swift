@@ -90,7 +90,7 @@ extension Terminal {
         } else {
             writer.endTextRun()
         }
-        writer.output += parser.replayPrefix.utf8
+        writer.output += parser.replayPrefix
         writer.output += parser.scanner.replayPrefix
         return writer.output
     }

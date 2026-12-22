@@ -1,9 +1,9 @@
 import Testing
 @testable import ThrushCore
 
-// A header is read where it arrived when it came whole, and stored when it came in pieces, compacting
-// past 1 KiB. These tests read each header the way its definition does, field by field, and expect
-// every split, every lend and every compaction to read the same.
+// A header is read where it arrived when it came whole, and stored when it came in pieces. These tests
+// read each header the way its definition does, field by field, and expect every split and every lend
+// to read the same.
 
 /// The reading of a header under the 32-parameter and 32-subparameter limits, with saturated values.
 private struct Reading: Equatable {
@@ -68,10 +68,10 @@ private func readHeader(_ header: [UInt8], split: Int) -> [UInt8] {
     return read
 }
 
-/// Stores a header a byte at a time, as the parser stores one that arrives in pieces.
+/// Stores a header, as the parser stores one that arrives in pieces.
 private func stored(_ header: [UInt8]) -> Parameters {
     var parameters = Parameters()
-    for byte in header { parameters.append(byte) }
+    parameters.store(header[...])
     return parameters
 }
 
@@ -85,7 +85,6 @@ private func lent(_ header: [UInt8]) -> Parameters {
 /// Expects parameters to read as the reference reads the header that arrived.
 private func expectReading(_ parameters: Parameters, in chunk: [UInt8] = [], of header: [UInt8],
                            sourceLocation: SourceLocation = #_sourceLocation) {
-    var parameters = parameters
     let reference = Reading(header)
     let bytes = parameters.withBytes(in: chunk.span) { bytes in bytes.indices.map { bytes[$0] } }
     #expect(Reading(bytes) == reference, "read \(bytes.count) bytes", sourceLocation: sourceLocation)
@@ -107,29 +106,6 @@ private func expectReading(_ parameters: Parameters, in chunk: [UInt8] = [], of 
     headers += ["", ";", ":", "0", "00:00", "38:2::255:128:0;1", "65535;65536;2147483648;99999999999"].map { Array($0.utf8) }
     for header in headers {
         for split in 0...header.count + 3 { #expect(readHeader(header, split: split) == header) }
-        expectReading(lent(header), in: header, of: header)
-        expectReading(stored(header), of: header)
-    }
-}
-
-@Test func hostileHeadersCompactWithoutChangingTheReading() {
-    func repeated(_ text: String, _ count: Int) -> [UInt8] { Array(String(repeating: text, count: count).utf8) }
-    var random = SplitMix(state: 2)
-    var headers: [[UInt8]] = [
-        repeated("0", 5000) + Array("5".utf8),
-        repeated("0", 3000),
-        Array("7".utf8) + repeated("3", 3000),
-        repeated("12345678901234567890;", 60),
-        repeated("1:", 3000),
-        Array("1".utf8) + repeated(":0", 40) + Array(";2:3;4".utf8) + repeated(":", 2000) + Array("5;6".utf8),
-        repeated(";", 3000) + Array("8".utf8),
-        repeated("9", 1023) + Array(";4".utf8),
-        repeated(":", 1500) + repeated("9", 1500),
-        // Each field keeps as many bytes as compaction allows.
-        repeated("01234567890123:01234567890123:::;", 40),
-    ]
-    headers += (0..<40).map { _ in randomHeader(length: Int.random(in: 900...4000, using: &random), using: &random) }
-    for header in headers {
         expectReading(lent(header), in: header, of: header)
         expectReading(stored(header), of: header)
     }

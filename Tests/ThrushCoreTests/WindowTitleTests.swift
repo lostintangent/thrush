@@ -1,10 +1,10 @@
 import Testing
 import ThrushCore
 
-@Test func titleRunHonorsTheUTF16LimitAcrossChunks() {
+@Test func titleRunHonorsTheLimitAcrossChunks() {
     var pending = Terminal(size: .init(columns: 16, rows: 4))
     _ = pending.write("\u{1B}]2;previous\u{07}\u{1B}]2;".utf8)
-    _ = pending.write([UInt8](repeating: 0x61, count: 9_999_997))
+    _ = pending.write([UInt8](repeating: 0x61, count: 9_999_995))
     let smile = Array("🙂".utf8)
     _ = pending.write(smile.prefix(2))
     _ = pending.write(smile.suffix(2))
@@ -12,7 +12,7 @@ import ThrushCore
 
     var exact = pending
     _ = exact.write("z\u{07}".utf8)
-    #expect(exact.title.utf16.count == 10_000_000)
+    #expect(exact.title.utf8.count == 10_000_000)
     #expect(exact.title.hasSuffix("a🙂z"))
 
     _ = pending.write("zz\u{07}".utf8)
