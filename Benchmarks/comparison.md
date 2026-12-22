@@ -14,8 +14,7 @@ The runner needs Node and Bun, and uses the first Node on the PATH. It installs 
 
 ## Where Thrush stands
 
-- **Thrush led libghostty-vt in 16 of 18 conditions.** It led at both grids on the shell recording by 1.02–1.80×, Vim by 1.39–1.87×, Codex by 1.19–1.32×, dense ASCII by 1.22–1.39×, SGR by 1.36–1.52×, wide text by 1.03–1.08×, cursor addressing by 1.27–1.98× and scrolling by 1.03–1.37×.
-- **Thrush trails on the scroll region.** It ran at 0.68× of libghostty-vt at 80 × 24 and 0.94× at 240 × 60. [Where Thrush loses time](#where-thrush-loses-time)
+- **Thrush led libghostty-vt in 16 of 18 conditions**, by 1.02–1.98×. It trails on the scroll region, at 0.68× at 80 × 24 and 0.94× at 240 × 60. [Where Thrush loses time](#where-thrush-loses-time)
 - **Thrush ran faster than both @xterm/headless runtimes in every condition**, by 2.60–18.76×.
 - **Built for WebAssembly, ThrushCore ran faster than xterm in the same runtime in every condition**, by 2.11–22.00× under Node and 2.18–15.94× under Bun. That's 68–88% of native ThrushCore's speed under Node and 69–97% under Bun. [WebAssembly](#webassembly)
 - **Size.** Gzipped, a page that shows a terminal loads 3.1% more for Thrush than for xterm.js with its style sheet and the fit, Unicode 11, WebGL, search and web links addons Thrush replaces, 171,709 bytes against 166,507. `thrush/core`'s module, which a server runs, is 90,859 bytes gzipped against 125,497 for ghostty-web's. [Size](#size)
@@ -124,9 +123,7 @@ The same run timed ThrushCore built for WebAssembly in V8 under Node 24.11.1 and
 | region | 80 × 24 | 284 | 302 | 7.21× (6.96–7.39) | 5.57× (5.48–6.54) | 1.15× (1.11–1.19) | 1.08× (1.06–1.15) |
 | region | 240 × 60 | 288 | 302 | 9.09× (8.72–10.86) | 7.58× (7.17–8.57) | 1.13× (1.11–1.17) | 1.08× (1.07–1.12) |
 
-- **The module beat xterm in every condition in both runtimes.** Its smallest lead was on per-cell SGR, at 2.11× under Node and 2.18× under Bun. Its largest was on cursor addressing at 240 × 60, at 22.00× and 15.94×.
-- **It ran at 68–97% of native speed.** Under Node it lost the least on the scroll region, at 1.13–1.15×, and under Bun on Vim, Codex and the scroll region, at 1.03–1.09×. In both runtimes it lost the most on text-heavy output, the shell recording, dense ASCII and wide text, at 1.22–1.47×.
-- **JavaScriptCore ran it 15–25% faster than V8 on the recorded workloads.** On the synthetic ones it ran from 1% slower on dense ASCII at 240 × 60 to 15% faster on scrolling.
+Running as WebAssembly costs the most on text: the shell recording, dense ASCII and wide text. JavaScriptCore runs the module faster than V8 on every workload but dense ASCII and wide text, where the two are about even.
 
 ## Size
 
@@ -146,7 +143,7 @@ The measured release imports `thrush` and loads the view's module, `thrush.wasm`
 | `xterm.css` | 7,862 | 2,709 | 2,117 |
 | **xterm.js with its addons** | **639,661** | **166,507** | **134,984** |
 
-- **A page loads 3.1% more for Thrush than for xterm.js with its addons**, 171,709 bytes gzipped against 166,507, and 4.8% more with Brotli, 141,398 against 134,984. The view's module holds the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history, find and the bytes a key sends, beside the client's state. Its JavaScript draws them with WebGL2 and turns a page's events into input.
+- **The view's module holds more than a core.** It has the whole core and what the view asks of it, from parsing to the glyphs a frame draws, the viewport over history, find and the bytes a key sends, beside the client's state. Its JavaScript draws them with WebGL2 and turns a page's events into input.
 - **The build fails a page that gzips to more than 172,816 bytes.** The goal is 166,000, what xterm.js and the addons Thrush replaces gzip to. pako is zlib written in JavaScript, so the check compresses the same bytes on every platform and every Bun, where Bun's own gzip changes with its version.
 
 | Module | Size | gzip | Brotli | Code | Data |
@@ -193,10 +190,8 @@ It builds libghostty-vt as the runner does, unless the runner already has, and r
 | **Total** | **19,875** | **19,792** | **63,978** |
 | Tables | 466 | 218 | 480 |
 
-- **ThrushCore is under an eighth the size of libghostty-vt and seven eighths the size of xterm.js's core.** It also holds the viewport every view shares, 3,135 lines of layout, hit testing, selection, find and links, which xterm.js keeps in its browser view.
-- **libghostty-vt counts more than an emulator.** Its C API is about 10,000 lines, and Kitty's graphics protocol, which Thrush leaves out, is about 4,700. Its snapshot format, which stores a terminal and restores it, is about 6,100, where Thrush's replay takes 350. Without those three, it's about 43,000 lines, almost six times ThrushCore.
-- **A browser terminal takes 1.9 times fewer lines in Thrush.** Its core, its browser view and the browser's `TerminalClient`, which holds the terminal a page shows, are 10,383 lines, against 19,792 for xterm.js's core, browser view and addons.
-- **All of Thrush is about the size of xterm.js's browser terminal.** With the Metal renderer, the Mac and iPhone views, the client, the protocol and the server, Thrush is 19,875 lines, 0.4% more than xterm.js's 19,792.
+- **ThrushCore counts more than an emulator.** It holds the viewport every view shares, 3,135 lines of layout, hit testing, selection, find and links, which xterm.js keeps in its browser view.
+- **So does libghostty-vt.** Its C API is about 10,000 lines, and Kitty's graphics protocol, which Thrush leaves out, is about 4,700. Its snapshot format, which stores a terminal and restores it, is about 6,100, where Thrush's replay takes 350. Without those three, it's about 43,000 lines, almost six times ThrushCore.
 - **Third-party code doesn't count.** xterm.js copies part of VS Code's base library into its source and imports about 13,000 lines of it, and libghostty-vt compiles simdutf, Highway and Wuffs. Thrush has none.
 - **Tables hold data rather than code.** Thrush's are its character widths, the case folding find uses, the characters a link may hold and the marks that number a kitty image placeholder's rows and columns. libghostty-vt generates its Unicode tables as it builds, so they aren't counted.
 - **Swift, TypeScript and Zig spend different numbers of lines on the same work**, so the counts compare how much there is to read, not the effort behind it.
@@ -255,12 +250,7 @@ A row allocates its cells once, on its first write. A line feed, an erase or a r
 
 ## Where Thrush loses time
 
-At 80 × 24 Thrush trails libghostty-vt on the scroll region and leads it by only 1.03× on wide text. The profile and the code trace each gap to one cost. A gap gets closed only for a gain someone would notice, as [AGENTS.md](../AGENTS.md#principles) says.
+Thrush trails libghostty-vt on the scroll region and barely leads it on wide text. The profile and the code trace each gap to one cost. A gap gets closed only for a gain someone would notice, as [AGENTS.md](../AGENTS.md#principles) says.
 
-| Workload | Thrush ÷ libghostty-vt | Where Thrush loses time |
-| --- | ---: | --- |
-| wide | 1.03× | Decoding wide text |
-| region | 0.68× | Rotating row values |
-
-- **Decoding wide text.** Thrush decodes a run before printing it, as libghostty-vt does, and retires about 10% more instructions per pass on wide text. `TextScanner.decodeText` takes 56% of samples and the screen's print of a run 24%. The two cores are within 3% here, and Thrush leads on wide text at 240 × 60 by 1.08×.
+- **Decoding wide text.** Thrush decodes a run before printing it, as libghostty-vt does, and retires about 10% more instructions per pass on wide text. `TextScanner.decodeText` takes 56% of samples and the screen's print of a run 24%.
 - **Rotating row values.** Scrolling a region rotates the 64-byte `Row` values between its margins, and the memory move, `Array.rotate` and `Buffer.rotate` take 40% of samples on the scroll region. Thrush retires about 45% more instructions per pass there. libghostty-vt moves 8-byte row offsets instead. Offsets would cost the everyday workloads more than they save the region. With a table of row slots that the full screen turns as a ring and a region shifts in place, Thrush runs the scroll region at 1.07× of libghostty-vt at 80 × 24. But every other row access first looks up its slot, so scrolling slows about 7%, per-cell SGR 5%, and cursor addressing, dense ASCII and Vim 2.5% to 3.5%. Swapping rows through a span rather than moving them in blocks slows the scroll region 38%, because each swap writes both 64-byte rows and a temporary.
