@@ -1,38 +1,31 @@
 #!/usr/bin/env python3
-"""Sample ThrushCore on each comparison workload and rank its functions by self time.
+"""Samples ThrushCore on each comparison workload and ranks its functions by self time.
 
-Each workload runs at 80×24 in 4 KiB chunks while macOS `sample` records it for 3 seconds. Inlined
-code counts toward the function it was inlined into. The Benchmark profile workflow runs this on a
-hosted Mac.
+Each workload runs at 80 × 24 in 4 KiB chunks while macOS `sample` records it for 3 seconds. Inlined code counts toward
+the function it was inlined into. The Benchmark profile workflow runs this on a hosted Mac.
 
-Usage: python3 Benchmarks/comparison/profile.py [--output .build/benchmarks/comparison-profile.json]
+Usage: python3 Benchmarks/comparison/profile.py
 """
 
-import argparse
-import json
 import re
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # A clean checkout stays clean, so the report's revision is exact.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run  # noqa: E402
 import workloads  # noqa: E402
-from run import CHUNK, HISTORY, ROOT, environment, log  # noqa: E402
-
-SECONDS = 3
 
 
-def profile(binary, workload, out):
-    process = subprocess.Popen([binary, "--workload", workload["path"], "80", "24", str(CHUNK), "1", "1000000",
-                                str(HISTORY)], stdout=subprocess.DEVNULL)
+def profile(bench, workload):
+    process = subprocess.Popen([bench, "--workload", workload["path"], "80", "24", str(run.CHUNK), "1", "1000000",
+                                str(run.HISTORY)], stdout=subprocess.DEVNULL)
     time.sleep(1)
-    report = out / f"profile-{workload['name']}.txt"
+    report = run.OUT / f"profile-{workload['name']}.txt"
     try:
-        subprocess.run(["sample", str(process.pid), str(SECONDS), "1", "-mayDie", "-file", report],
-                       check=True, capture_output=True)
+        subprocess.run(["sample", str(process.pid), "3", "1", "-mayDie", "-file", report], check=True, capture_output=True)
     finally:
         process.kill()
         process.wait()
@@ -55,31 +48,12 @@ def rank(report):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--output", type=Path, default=ROOT / ".build" / "benchmarks" / "comparison-profile.json")
-    options = parser.parse_args()
-
-    log("Building ThrushBench in Release")
-    subprocess.run(["swift", "build", "-c", "release", "--product", "ThrushBench"], cwd=ROOT, check=True,
-                   stdout=subprocess.DEVNULL)
-    out = ROOT / ".build" / "comparison"
-    inputs = workloads.write(out / "workloads")
-    report = {
-        "schemaVersion": 1,
-        "recordedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "environment": environment(),
-        "method": {"columns": 80, "rows": 24, "chunkBytes": CHUNK, "historyRows": HISTORY, "seconds": SECONDS},
-        "workloads": [{key: value for key, value in workload.items() if key != "path"} for workload in inputs],
-        "profile": {},
-    }
-    for workload in inputs:
-        ranking = report["profile"][workload["name"]] = profile(ROOT / ".build" / "release" / "ThrushBench",
-                                                                workload, out)
+    bench, profiles = run.build_bench(), {}
+    for workload in workloads.write(run.OUT / "workloads"):
+        ranking = profiles[workload["name"]] = profile(bench, workload)
         top = ", ".join(f"{function['name']} {function['share']:.0%}" for function in ranking["functions"][:3])
         print(f"{workload['name']} ({ranking['samples']} samples): {top}", flush=True)
-    options.output.parent.mkdir(parents=True, exist_ok=True)
-    options.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
-    print(f"Report {options.output}")
+    run.write_report("comparison-profile", profiles=profiles)
 
 
 if __name__ == "__main__":
