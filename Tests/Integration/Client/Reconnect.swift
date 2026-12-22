@@ -104,7 +104,7 @@ struct Reconnect {
         await clock.pause()
         try await client.send(.text("pause"))
         try await expect(.reconnecting, from: client)
-        let waiting = Task { try await client.nextEvent() }
+        let waiting = Task { try await client.nextChange() }
         await clock.waitForSleepers(1)
         let attemptsBeforeDetach = attempts.withLock { $0 }
         await client.hide()
@@ -122,18 +122,18 @@ struct Reconnect {
     private func waitForResumedReady(_ client: ClientActor, fileID: String = #fileID, line: Int = #line) async throws {
         // A retry may announce another unavailable factory before the next pull.
         for _ in 0..<7 {
-            let event = try await client.nextEvent()
-            if event == .ready(resumed: true) { return }
-            guard event == .reconnecting else {
-                throw Failure("An event during automatic recovery: expected reconnecting or ready(resumed: true), got \(event)",
+            let change = try await client.nextChange()
+            if change == .ready(resumed: true) { return }
+            guard change == .reconnecting else {
+                throw Failure("A change during automatic recovery: expected reconnecting or ready(resumed: true), got \(change)",
                               fileID: fileID, line: line)
             }
         }
-        throw Failure("The resumed socket was not ready after seven events", fileID: fileID, line: line)
+        throw Failure("The resumed socket was not ready after seven changes", fileID: fileID, line: line)
     }
 
-    private func expect(_ expected: ClientActor.Event, from client: ClientActor,
+    private func expect(_ expected: ClientActor.Change, from client: ClientActor,
                         fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(client.nextEvent(), expected, "The next event", fileID: fileID, line: line)
+        try await expectEqual(client.nextChange(), expected, "The next change", fileID: fileID, line: line)
     }
 }

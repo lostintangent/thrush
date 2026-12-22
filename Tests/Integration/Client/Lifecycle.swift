@@ -74,7 +74,7 @@ struct Lifecycle {
         // The peer withholds ready. The old client may hold this input only for its original shell.
         try await first.send(.text("stale"))
         try await checkpoint("ready")
-        try await expectEqual(first.nextEvent(), .replaced, "The event after the idle timeout")
+        try await expectEqual(first.nextChange(), .replaced, "The change after the idle timeout")
         try await expectEqual(first.status, .connected, "The state after replacement")
         guard await tab.status != .closed else { throw Failure("The open tab closed instead of adopting the replacement shell") }
         let previousShell = ["history", "one", "two", "shell$"]
@@ -88,7 +88,7 @@ struct Lifecycle {
         try await expectOutput(first, rows: ["new$ ", "", ""])
         try await expectOutput(first, rows: ["new$ N", "", ""])
         try await checkpoint("replacement-replay")
-        try await expectEqual(first.nextEvent(), .replay, "The new shell's in-band replay")
+        try await expectEqual(first.nextChange(), .replay, "The new shell's in-band replay")
         let repaired = await first.snapshot()
         try expectEqual(repaired.history.map(\.text), previousShell, "History after the new shell's replay")
         try expectEqual(repaired.rows.map(\.text), ["new$ N", "", ""], "Rows after the new shell's replay")
@@ -105,7 +105,7 @@ struct Lifecycle {
         try await expectOutput(final, rows: ["last ", "", ""])
         try await expectOutput(final, rows: ["last bytes", "", ""])
         let expected = Data("last bytes".utf8)
-        try await expectEqual(final.nextEvent(), .closed, "The event after the final output")
+        try await expectEqual(final.nextChange(), .closed, "The change after the final output")
         try await expectEqual(final.text(inRow: 0), "last bytes", "The final output at exit")
         try expectEqual(observed.withLock { $0 }, expected, "Bytes applied before exit")
         try await expectEqual(final.receivedBytes, expected.count, "Bytes received before exit")
@@ -118,7 +118,7 @@ struct Lifecycle {
 
     private func expectReady(_ client: ClientActor, resumed: Bool, retaining previous: Terminal? = nil,
                              fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(client.nextEvent(), .ready(resumed: resumed), "The attachment's first event", fileID: fileID, line: line)
+        try await expectEqual(client.nextChange(), .ready(resumed: resumed), "The attachment's first change", fileID: fileID, line: line)
         let grid = await client.snapshot()
         if let previous {
             try expectRetained(previous, in: grid, fileID: fileID, line: line)
@@ -151,17 +151,17 @@ struct Lifecycle {
     }
 
     private func expectOutput(_ client: ClientActor, rows: [String], fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(client.nextEvent(), .output, "The event for \(rows)", fileID: fileID, line: line)
+        try await expectEqual(client.nextChange(), .output, "The change for \(rows)", fileID: fileID, line: line)
         try await expectEqual(client.snapshot().rows.map(\.text), rows, "Rows after output", fileID: fileID, line: line)
     }
 
     private func expectAnswer(_ client: ClientActor, to grid: Terminal.Size, fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(client.nextEvent(), .output, "The answer for \(grid)", fileID: fileID, line: line)
+        try await expectEqual(client.nextChange(), .output, "The answer for \(grid)", fileID: fileID, line: line)
         try await expectEqual(client.snapshot().size, grid, "The grid at its answer", fileID: fileID, line: line)
     }
 
     private func expectEditorReplay(_ client: ClientActor, row: String, fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(client.nextEvent(), .replay, "The editor's replay", fileID: fileID, line: line)
+        try await expectEqual(client.nextChange(), .replay, "The editor's replay", fileID: fileID, line: line)
         guard !(await client.awaitingReplay) else { throw Failure("The replay ended incomplete", fileID: fileID, line: line) }
         let grid = await client.snapshot()
         try expectEqual(grid.rows.map(\.text), [row, "", ""], "The replayed editor's rows", fileID: fileID, line: line)
@@ -171,7 +171,7 @@ struct Lifecycle {
     }
 
     private func expectDisplacement(_ client: ClientActor, fileID: String = #fileID, line: Int = #line) async throws {
-        try await expectEqual(client.nextEvent(), .displaced, "The old socket's event after close code 4000", fileID: fileID, line: line)
+        try await expectEqual(client.nextChange(), .displaced, "The old socket's change after close code 4000", fileID: fileID, line: line)
         await client.hide()
         let attempts = await client.socketAttempts
         await client.setFocused(true)
@@ -203,7 +203,7 @@ struct Lifecycle {
     private func resumeWithPendingRead(_ client: isolated ClientActor) async throws {
         // Each immediate task enters the actor and suspends at its first I/O wait. The input is
         // already queued for this socket when we detach, before its writer gets the actor again.
-        let pendingRead = Task.immediate { try await client.nextEvent() }
+        let pendingRead = Task.immediate { try await client.nextChange() }
         let pendingInput = Task.immediate { try await client.send(.text("stale")) }
         client.hide()
         try await client.sendResize(to: size)
@@ -218,7 +218,7 @@ struct Lifecycle {
     }
 
     private func closeWithPendingRead(_ client: isolated ClientActor) async throws {
-        let pendingRead = Task.immediate { try await client.nextEvent() }
+        let pendingRead = Task.immediate { try await client.nextChange() }
         await client.closeShell()
         let read = await pendingRead.result
         guard case .success(.closed) = read else { throw Failure("A pending receive must hear the close, got \(read)") }

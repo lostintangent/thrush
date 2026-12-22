@@ -68,23 +68,23 @@ struct Integration {
         // Characters a query reserves round-trip through the real server's URLSearchParams.
         let id = "thrush + session/1 & 100%"
         let client = await ClientActor(size: size, makeSocket: terminalSocket(at: endpoint, id: id))
-        try await expectEqual(client.nextEvent(), .ready(resumed: false), "The first event")
+        try await expectEqual(client.nextChange(), .ready(resumed: false), "The first change")
         var last: Terminal?
         for event in fixture.events {
             if let input = event.semanticInput {
                 try await client.send(input)
                 continue
             }
-            try await expectEqual(client.nextEvent(), .output, "The event for \(event.name)")
+            try await expectEqual(client.nextChange(), .output, "The change for \(event.name)")
             let snapshot = await client.snapshot()
             try event.verify(snapshot)
             last = snapshot
         }
         let grown = Terminal.Size(columns: size.columns + 1, rows: size.rows + 1)
         try await client.sendResize(to: grown)
-        try await expectEqual(client.nextEvent(), .output, "The answer to the last resize")
+        try await expectEqual(client.nextChange(), .output, "The answer to the last resize")
         try await expectEqual(client.snapshot().size, grown, "The grid after the last resize")
-        try await expectEqual(client.nextEvent(), .closed, "The event after the last resize")
+        try await expectEqual(client.nextChange(), .closed, "The change after the last resize")
         guard let last else { throw Failure("The recording has no output") }
         try await expectEqual(client.text(inRow: last.cursorRow), last.rows[last.cursorRow].text, "The last output at exit")
 
@@ -93,9 +93,9 @@ struct Integration {
         let defaults = Terminal.Palette.default
         let light = Terminal.Palette(foreground: defaults.background, background: defaults.foreground, ansi: defaults.ansi)
         let next = await ClientActor(size: minimum, palette: light, makeSocket: terminalSocket(at: endpoint, id: id))
-        try await expectEqual(next.nextEvent(), .ready(resumed: false), "The two-column grid's first event")
+        try await expectEqual(next.nextChange(), .ready(resumed: false), "The two-column grid's first change")
         try await expectEqual(next.snapshot().rows.map(\.text), ["", ""], "The fresh two-column grid")
-        try await expectEqual(next.nextEvent(), .output, "The two-column grid's next event")
+        try await expectEqual(next.nextChange(), .output, "The two-column grid's next change")
         try await expectEqual(next.snapshot().rows.map(\.text), ["AB", ""], "The two-column grid after its output")
         let beforeSwitch = await next.snapshot()
         await next.setPalette(defaults, cursor: .white)
@@ -110,10 +110,10 @@ struct Integration {
         try await next.sendResize(to: minimum)
         try await next.sendResize(to: .init(columns: 2, rows: 2))
         for grid in [Terminal.Size(columns: 5, rows: 3), Terminal.Size(columns: 2, rows: 2)] {
-            try await expectEqual(next.nextEvent(), .output, "The answer for \(grid)")
+            try await expectEqual(next.nextChange(), .output, "The answer for \(grid)")
             try await expectEqual(next.snapshot().size, grid, "The grid at its answer")
         }
-        try await expectEqual(next.nextEvent(), .output, "The output after the resizes")
+        try await expectEqual(next.nextChange(), .output, "The output after the resizes")
         try await expectEqual(next.snapshot().rows.map(\.text), ["XY", "Z"], "The peer and the resized terminal's shared grid")
         await next.closeShell()
     }

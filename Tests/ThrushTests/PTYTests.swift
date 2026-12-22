@@ -111,12 +111,12 @@ private actor RecordingPTY: PTY {
     })
     try await client.actor.sendResize(to: size)
     #expect(await client.actor.show())
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await client.actor.nextChange() == .ready(resumed: false))
     // Presentation may coalesce output while the client reads from the PTY.
-    var event: ClientActor.Event
-    repeat { event = try await client.actor.nextEvent() } while event == .output
+    var change: ClientActor.Change
+    repeat { change = try await client.actor.nextChange() } while change == .output
 
-    #expect(event == .closed && client.status == .closed)
+    #expect(change == .closed && client.status == .closed)
     #expect(opened.withLock { $0 } == [size])
     #expect(await client.actor.receivedBytes == chunks.reduce(0) { $0 + $1.count })
     #expect(await pty.replies == fixture.events.filter { !$0.reply.isEmpty }.map { Data($0.reply) })
@@ -130,7 +130,7 @@ private actor RecordingPTY: PTY {
     let actor = client.actor
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
     let opening = Task {
-        if await actor.show() { _ = try? await actor.nextEvent() }
+        if await actor.show() { _ = try? await actor.nextChange() }
     }
     try await open.started.wait()
 
@@ -160,7 +160,7 @@ private actor RecordingPTY: PTY {
     let actor = try #require(client?.actor)
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
     try #require(await actor.show())
-    try #require(try await actor.nextEvent() == .ready(resumed: false))
+    try #require(try await actor.nextChange() == .ready(resumed: false))
     try await pty.reading.wait()
     client = nil
     #expect(observedClient == nil)
@@ -175,11 +175,11 @@ func failedPTYOperationKeepsFinalOutput(_ operation: FailingPTYOperation) async 
     let actor = client.actor
     try await actor.sendResize(to: .init(columns: 20, rows: 4))
     try #require(await actor.show())
-    try #require(try await actor.nextEvent() == .ready(resumed: false))
+    try #require(try await actor.nextChange() == .ready(resumed: false))
     // Full-screen programs cannot redraw an alternate screen after the PTY fails.
     let finalOutput = "\u{1b}[?1049hlast output"
     await first.emit(finalOutput)
-    try #require(try await actor.nextEvent() == .output)
+    try #require(try await actor.nextChange() == .output)
     if operation == .read {
         await first.interrupt()
     } else {
@@ -189,7 +189,7 @@ func failedPTYOperationKeepsFinalOutput(_ operation: FailingPTYOperation) async 
             else { try await actor.sendResize(to: .init(columns: 6, rows: 4)) }
         }
     }
-    try #require(try await actor.nextEvent() == .closed)
+    try #require(try await actor.nextChange() == .closed)
     #expect(await actor.text(inRow: 0) == "last output")
     #expect(await first.writes == (operation == .write ? [Data("uncertain".utf8)] : []))
     #expect(await first.closes == 1)

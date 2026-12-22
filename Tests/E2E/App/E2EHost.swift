@@ -158,9 +158,9 @@ final class E2EHost: ObservableObject {
         #endif
     }
 
-    private func observe(_ event: TerminalView.Probe.Event) {
+    private func observe(_ change: TerminalView.Probe.Change) {
         guard let client else { return }
-        switch event {
+        switch change {
         case .ready(let resumed):
             if options.test == .glyphs {
                 view.selection = .init(anchorRow: 1, anchorColumn: 2, headRow: 1, headColumn: 2)

@@ -7,7 +7,7 @@ import ThrushProtocol
 /// connection to the shell, performs each action the state decides on and tells the view what changed.
 package actor ClientActor {
     /// Changes a client sends to its visible view or headless reader.
-    package enum Event: Equatable, Sendable {
+    package enum Change: Equatable, Sendable {
         /// The WebSocket dropped, and the client waits to try again.
         case reconnecting
         /// Another WebSocket attachment took over the shell.
@@ -106,10 +106,10 @@ package actor ClientActor {
     /// leaves the client attached whichever of the two SwiftUI updates first.
     private let viewLifetimes = Atomic<UInt64>(0)
 
-    /// Events go only to a view that shows the client. Showing or hiding it ends the reads begun before, which carry
+    /// Changes go only to a view that shows the client. Showing or hiding it ends the reads begun before, which carry
     /// the count of shows and hides they began in.
     private var shown = false
-    private var events: [Event] = []
+    private var changes: [Change] = []
     private var showsAndHides: UInt64 = 0
     private var reading = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -168,14 +168,14 @@ package actor ClientActor {
 
     private func restartReads(shown: Bool) {
         self.shown = shown
-        events.removeAll()
+        changes.removeAll()
         showsAndHides &+= 1
         reading = false
         wake()
     }
 
-    /// The view owns one event reader while visible.
-    package func nextEvent() async throws -> Event {
+    /// The view owns one reader of changes while visible.
+    package func nextChange() async throws -> Change {
         guard !reading else { throw ConnectionError.concurrentRead }
         reading = true
         let stamp = showsAndHides
@@ -183,7 +183,7 @@ package actor ClientActor {
         while true {
             try Task.checkCancellation()
             guard showsAndHides == stamp else { throw CancellationError() }
-            if !events.isEmpty { return events.removeFirst() }
+            if !changes.isEmpty { return changes.removeFirst() }
             switch status {
             case .idle, .displaced, .closed: throw ConnectionError.inactiveConnection
             case .waiting, .closing: await waitForChange()
@@ -411,11 +411,11 @@ package actor ClientActor {
         if let task { started.append(task) }
     }
 
-    private func emit(_ event: Event) {
+    private func emit(_ change: Change) {
         guard shown else { return }
         // A view reads the latest screen, so it needs one of these however many arrived.
-        if event == .output || event == .reconnecting, events.last == event { return }
-        events.append(event)
+        if change == .output || change == .reconnecting, changes.last == change { return }
+        changes.append(change)
     }
 
     func waitForChange() async {
@@ -453,7 +453,7 @@ package actor ClientActor {
         if let report = terminal.setFocused(focused) { try? await send(report) }
     }
 
-    /// Lets a check watch this client's wire from its next event. `applied` hears each binary message once the
+    /// Lets a check watch this client's wire from its next message. `applied` hears each binary message once the
     /// terminal has applied it, and `inputWrites` each input write as it begins.
     package func trace(applied: (@Sendable (Data) -> Void)? = nil, inputWrites: (@Sendable ([UInt8]) -> Void)? = nil) {
         appliedTrace = applied

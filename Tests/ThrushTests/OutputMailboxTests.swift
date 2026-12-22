@@ -50,7 +50,7 @@ import ThrushCore
     let sockets = URLSession(configuration: .ephemeral)
     defer { sockets.invalidateAndCancel() }
     let actor = await ClientActor(size: .init(columns: 12, rows: 2)) { _ in sockets.webSocketTask(with: url) }
-    guard case .ready(resumed: false) = try await actor.nextEvent() else {
+    guard case .ready(resumed: false) = try await actor.nextChange() else {
         Issue.record("Expected a fresh shell")
         return
     }
@@ -67,7 +67,7 @@ import ThrushCore
     try await actor.readUpdates(into: mailbox, notify: {}) { update in
         if let earlier = mailbox.take() { seen.append("pending " + earlier.screen.rows[0].text) }
         let screen = update.screen
-        switch update.event {
+        switch update.change {
         case .output:
             #expect(await actor.snapshot().generation == screen.generation)
             let state = screen.modes.synchronizedOutput ? "synchronized " : "released "

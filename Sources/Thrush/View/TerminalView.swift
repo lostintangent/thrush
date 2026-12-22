@@ -121,7 +121,7 @@ import ThrushCore
     /// How the end-to-end tests, benchmarks and other tests reach inside each terminal view in an app they don't own,
     /// set with `.environment(\.terminalProbe, probe)` above it.
     package struct Probe {
-        package enum Event {
+        package enum Change {
             /// The shell is ready, or a resumed shell awaits its replay.
             case ready(resumed: Bool)
             /// Output from the wire reached the screen.
@@ -136,13 +136,13 @@ import ThrushCore
         /// Overrides whether the app is in the foreground. `false` lets the client go, as an iPhone app in the
         /// background does, so a check can detach and resume a view on either platform.
         package var isInForeground: Bool?
-        /// Called on the main actor for each event.
-        package var observe: ((Event) -> Void)?
+        /// Called on the main actor for each change.
+        package var observe: ((Change) -> Void)?
         /// Runs before the view first shows each client, so a check can trace its first attachment.
         package var prepare: (@MainActor (TerminalClient) async -> Void)?
 
         package init(metalView: TerminalMetalView? = nil, isVisible: Bool? = nil, isInForeground: Bool? = nil,
-                     observe: ((Event) -> Void)? = nil, prepare: (@MainActor (TerminalClient) async -> Void)? = nil) {
+                     observe: ((Change) -> Void)? = nil, prepare: (@MainActor (TerminalClient) async -> Void)? = nil) {
             self.metalView = metalView
             self.isVisible = isVisible
             self.isInForeground = isInForeground
@@ -402,8 +402,8 @@ import ThrushCore
             }
         }
 
-        /// Keep native actions ordered across actor hops and SwiftUI visibility changes. The
-        /// event reader suspends separately, so waiting for output never holds up a keystroke.
+        /// Keep native actions ordered across actor hops and SwiftUI visibility changes. The loop that reads the
+        /// client's changes suspends separately, so waiting for output never holds up a keystroke.
         private func enqueue(_ body: @escaping @MainActor () async -> Void) {
             let previous = actions
             actions = Task {
@@ -554,7 +554,7 @@ import ThrushCore
         @discardableResult
         private func apply(_ update: TerminalClient.Update, stamp: UInt64) async -> Bool {
             let screen = update.screen
-            switch update.event {
+            switch update.change {
             case .ready(resumed: false):
                 metalView?.reset()
                 metalView?.display(screen)

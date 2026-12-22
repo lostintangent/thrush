@@ -251,9 +251,9 @@ import UIKit
 }
 
 extension TerminalClient {
-    /// An event and the screen from the same turn of the client actor.
+    /// A change and the screen from the same turn of the client actor.
     struct Update: Sendable {
-        let event: ClientActor.Event
+        let change: ClientActor.Change
         let screen: Terminal
         /// Whether this update includes bytes from the wire, as a resize answer doesn't.
         let carriesBytes: Bool
@@ -288,11 +288,11 @@ extension ClientActor {
                      deliver: @MainActor @Sendable (TerminalClient.Update) async -> Bool) async throws {
         var synchronized = terminal.modes.synchronizedOutput
         while !Task.isCancelled {
-            let update = update(try await nextEvent())
+            let update = update(try await nextChange())
             try Task.checkCancellation()
             let wasSynchronized = synchronized
             synchronized = update.screen.modes.synchronizedOutput
-            if update.event == .output, !wasSynchronized, !synchronized {
+            if update.change == .output, !wasSynchronized, !synchronized {
                 if output.offer(update.screen, carriesBytes: update.carriesBytes) { Task { @MainActor in notify() } }
                 continue
             }
@@ -315,9 +315,9 @@ extension ClientActor {
         return showing
     }
 
-    private func update(_ event: Event) -> TerminalClient.Update {
+    private func update(_ change: Change) -> TerminalClient.Update {
         defer { pendingBytes = false }
-        return .init(event: event, screen: snapshot(), carriesBytes: pendingBytes, shellRevision: shellRevision)
+        return .init(change: change, screen: snapshot(), carriesBytes: pendingBytes, shellRevision: shellRevision)
     }
 
     func statusAfterError() -> TerminalClient.Update? {

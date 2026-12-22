@@ -27,12 +27,12 @@ import ThrushCore
     func attach(resumed: Bool) async throws {
         peer.resumeNextAttachment = resumed
         try #require(await client.actor.show())
-        let event = try await client.actor.nextEvent()
-        try #require(event == .ready(resumed: resumed))
+        let change = try await client.actor.nextChange()
+        try #require(change == .ready(resumed: resumed))
     }
-    func output(_ text: String, expecting expected: ClientActor.Event = .output) async throws {
+    func output(_ text: String, expecting expected: ClientActor.Change = .output) async throws {
         try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextEvent() == expected)
+        #expect(try await client.actor.nextChange() == expected)
     }
 
     #expect(client.title.isEmpty && client.status == .disconnected)
@@ -71,12 +71,12 @@ import ThrushCore
     await client.actor.hide()
     peer.resumeNextAttachment = false
     try #require(await client.actor.show())
-    #expect(try await client.actor.nextEvent() == .replaced && client.program == nil)
+    #expect(try await client.actor.nextChange() == .replaced && client.program == nil)
     try peer.send(#"{"type":"program","name":"sleep"}"#, opcode: .text)
     try await output("\u{1b}]2;Finished\u{7}")
     #expect(client.program == "sleep")
     try peer.send(#"{"type":"exit"}"#, opcode: .text)
-    #expect(try await client.actor.nextEvent() == .closed)
+    #expect(try await client.actor.nextChange() == .closed)
     #expect(client.title == "Finished" && client.status == .closed)
     #expect(client.program == nil)
 }
@@ -92,11 +92,11 @@ import ThrushCore
     client.onNotification = { heard.append("\($0.title): \($0.body)") }
     func output(_ text: String) async throws {
         try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextEvent() == .output)
+        #expect(try await client.actor.nextChange() == .output)
     }
 
     try #require(await client.actor.show())
-    try #require(try await client.actor.nextEvent() == .ready(resumed: false))
+    try #require(try await client.actor.nextChange() == .ready(resumed: false))
     // Nothing else the app sees changes, and the app still hears them.
     try await output("\u{7}\u{7}\u{1b}]9;Tests passed\u{7}\u{1b}]777;notify;Codex;Done; 3 files changed\u{1b}\\")
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed"])
@@ -113,7 +113,7 @@ import ThrushCore
     let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: urlSession)
     func output(_ text: String) async throws {
         try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextEvent() == .output)
+        #expect(try await client.actor.nextChange() == .output)
     }
     func listed(_ expected: [String]) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
@@ -124,7 +124,7 @@ import ThrushCore
     }
 
     try #require(await client.actor.show())
-    try #require(try await client.actor.nextEvent() == .ready(resumed: false))
+    try #require(try await client.actor.nextChange() == .ready(resumed: false))
     try await output("  Local:   http://localhost:5173/\r\n  Network: http://192.168.1.20:5173/\r\n")
     try await output("\u{1b}]8;;http://0.0.0.0:8000/docs\u{7}docs\u{1b}]8;;\u{7}\r\n")
     try await listed(["http://localhost:8000/docs", "http://localhost:5173/"])
@@ -150,11 +150,11 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
                        inputWrites: { bytes in wire.withLock { $0.append("typed " + String(decoding: bytes, as: UTF8.self)) } })
     func output(_ text: String) async throws {
         try peer.send(text, opcode: .binary)
-        #expect(try await client.nextEvent() == .output)
+        #expect(try await client.nextChange() == .output)
     }
 
     try #require(await client.show())
-    try #require(try await client.nextEvent() == .ready(resumed: false))
+    try #require(try await client.nextChange() == .ready(resumed: false))
     for text in ["Last login: today\r\n"] + prompt { try await output(text) }
     try await waitFor("The shell must hear its command") { !peer.receivedBinary.isEmpty }
     #expect(wire.withLock { $0 } == ["Last login: today\r\n"] + prompt + ["typed make test\r"])
@@ -172,11 +172,11 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     func attach(resumed: Bool) async throws {
         peer.resumeNextAttachment = resumed
         try #require(await client.actor.show())
-        try #require(try await client.actor.nextEvent() == .ready(resumed: resumed))
+        try #require(try await client.actor.nextChange() == .ready(resumed: resumed))
     }
-    func output(_ text: String, expecting expected: ClientActor.Event = .output) async throws {
+    func output(_ text: String, expecting expected: ClientActor.Change = .output) async throws {
         try peer.send(text, opcode: .binary)
-        #expect(try await client.actor.nextEvent() == expected)
+        #expect(try await client.actor.nextChange() == expected)
     }
     let (a, c) = ("\u{1b}]133;A\u{7}", "\u{1b}]133;C\u{7}")
     let make = "\(a)$ make\r\n\(c)built\r\n\u{1b}]133;D;2\u{7}\(a)$ sleep 60\r\n\(c)"
@@ -205,13 +205,13 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try await client.actor.sendResize(to: first)
     #expect(client.size == nil)
     try #require(await client.actor.show())
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await client.actor.nextChange() == .ready(resumed: false))
     #expect(client.size == first)
 
     try await client.actor.sendResize(to: next)
     #expect(client.size == first)
     try peer.send(#"{"type":"resize","cols":30,"rows":8}"#, opcode: .text)
-    #expect(try await client.actor.nextEvent() == .output)
+    #expect(try await client.actor.nextChange() == .output)
     #expect(client.size == next)
     await client.close()
 
@@ -219,7 +219,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let app = TerminalClient(pty: { _ in ControlledPTY() })
     try await app.actor.sendResize(to: first)
     try #require(await app.actor.show())
-    #expect(try await app.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await app.actor.nextChange() == .ready(resumed: false))
     try await app.actor.sendResize(to: next)
     #expect(app.size == next)
     await app.close()
@@ -235,18 +235,18 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let rows = String(repeating: "row\r\n", count: 1_500)
     peer.history = 2_000
     let client = await ClientActor(size: .init(columns: 10, rows: 2)) { _ in sockets.webSocketTask(with: url) }
-    #expect(try await client.nextEvent() == .ready(resumed: false))
+    #expect(try await client.nextChange() == .ready(resumed: false))
     try peer.send(rows, opcode: .binary)
-    #expect(try await client.nextEvent() == .output)
+    #expect(try await client.nextChange() == .output)
     #expect(await client.snapshot().history.count == 1_499)
 
     peer.history = 5
     peer.resumeNextAttachment = true
     await client.hide()
     await client.show()
-    #expect(try await client.nextEvent() == .ready(resumed: true))
+    #expect(try await client.nextChange() == .ready(resumed: true))
     try peer.send(rows, opcode: .binary)
-    #expect(try await client.nextEvent() == .replay)
+    #expect(try await client.nextChange() == .replay)
     #expect(await client.snapshot().history.count == 5)
 }
 
@@ -262,7 +262,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     try #require(await actor.show())
 
     try await actor.readUpdates(into: OutputMailbox(), notify: {}) { update in
-        if update.event == .ready(resumed: false) { return false }
+        if update.change == .ready(resumed: false) { return false }
         Issue.record("Expected a fresh shell")
         return false
     }
@@ -307,9 +307,9 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { sockets.invalidateAndCancel() }
     // With no app to hear of it, the copy never reaches the pasteboard.
     let actor = await ClientActor(size: .init(columns: 8, rows: 2)) { _ in sockets.webSocketTask(with: url) }
-    #expect(try await actor.nextEvent() == .ready(resumed: false))
+    #expect(try await actor.nextChange() == .ready(resumed: false))
     try peer.send("\u{1b}]52;c;aGk=\u{7}", opcode: .binary)
-    #expect(try await actor.nextEvent() == .output)
+    #expect(try await actor.nextChange() == .output)
     #expect(await actor.snapshot().copiedText == nil)
 }
 
@@ -376,10 +376,10 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     // A program that asks hears the current focus at once, then each change, even one made while
     // the title it set is being published.
     try #require(await client.actor.show())
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await client.actor.nextChange() == .ready(resumed: false))
     focusDuringReply.withLock { $0 = true }
     try peer.send("\u{1b}]2;oshen\u{7}" + report, opcode: .binary)
-    #expect(try await client.actor.nextEvent() == .output)
+    #expect(try await client.actor.nextChange() == .output)
     await client.actor.setFocused(true)
     await client.actor.setFocused(false)
     try await waitFor("The program must hear each focus change once.") { peer.receivedBinary.count == 3 }
@@ -404,16 +404,16 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
         await client.actor.hide()
         peer.resumeNextAttachment = true
         try #require(await client.actor.show())
-        #expect(try await client.actor.nextEvent() == .ready(resumed: true))
+        #expect(try await client.actor.nextChange() == .ready(resumed: true))
         try peer.send(replay, opcode: .binary)
-        #expect(try await client.actor.nextEvent() == .replay)
+        #expect(try await client.actor.nextChange() == .replay)
     }
     let light = TerminalTheme.light
 
     // Another attachment may have told the shell otherwise, so a resumed program that asked hears the current
     // appearance, and one that hasn't asked hears nothing.
     try #require(await client.actor.show())
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await client.actor.nextChange() == .ready(resumed: false))
     await client.actor.setPalette(light.palette, cursor: light.cursor)
     try await resume(replaying: "\u{1b}[?2031h")
     try await expectWrites(["\u{1b}[?997;2n"], through: "1")
@@ -438,14 +438,14 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     }
     let removed = actor.beginViewLifetime()
     #expect(await shows(removed))
-    #expect(try await actor.nextEvent() == .ready(resumed: false))
+    #expect(try await actor.nextChange() == .ready(resumed: false))
     let current = actor.beginViewLifetime()
 
     await actor.hide(lifetime: removed)
     #expect(await !shows(removed))
     #expect(await shows(current))
     try peer.send("still reading", opcode: .binary)
-    #expect(try await actor.nextEvent() == .output)
+    #expect(try await actor.nextChange() == .output)
     #expect(await actor.status == .connected)
 
     await actor.hide(lifetime: current)
@@ -466,14 +466,14 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     let theme = TerminalTheme.light
     _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
                                 palette: theme.palette, cursor: theme.cursor, cellPixels: nil)
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await client.actor.nextChange() == .ready(resumed: false))
 
     // The second read proves the first one is waiting on the shell.
     var waiting = false
     var ended = false
     let removed = (0..<2).map { _ in
         Task {
-            do { _ = try await client.actor.nextEvent() } catch ClientActor.ConnectionError.concurrentRead {
+            do { _ = try await client.actor.nextChange() } catch ClientActor.ConnectionError.concurrentRead {
                 waiting = true
             } catch is CancellationError {
                 ended = true
@@ -485,11 +485,11 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
     _ = await client.actor.show(lifetime: client.actor.beginViewLifetime(), userInitiated: false,
                                 palette: theme.palette, cursor: theme.cursor, cellPixels: nil)
-    var events: [ClientActor.Event] = []
-    let current = Task { events.append(try await client.actor.nextEvent()) }
+    var changes: [ClientActor.Change] = []
+    let current = Task { changes.append(try await client.actor.nextChange()) }
     defer { current.cancel() }
     try peer.send("after the second show", opcode: .binary)
-    try await waitFor("The second view must read the output.") { events == [.output] && ended }
+    try await waitFor("The second view must read the output.") { changes == [.output] && ended }
     #expect(await client.actor.text(inRow: 0).hasPrefix("after the second show"))
 }
 
@@ -509,7 +509,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     defer { sockets.invalidateAndCancel() }
     let client = TerminalClient(url: try await endpoint(of: peer), id: UUID().uuidString, urlSession: sockets)
     try #require(await client.actor.show())
-    #expect(try await client.actor.nextEvent() == .ready(resumed: false))
+    #expect(try await client.actor.nextChange() == .ready(resumed: false))
 
     await client.close()
     #expect(peer.endedShells == 1 && client.status == .closed)
