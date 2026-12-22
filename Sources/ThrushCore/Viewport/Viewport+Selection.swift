@@ -1,5 +1,5 @@
 /// The selection verbs beside the pointer's: selecting a word or a line, dragging an end of the selection, and where
-/// the selection's cells and ends lie on the canvas, so a host can show handles and a menu at them. Points and places
+/// the selection's cells and ends lie on the canvas, so a view can show handles and a menu at them. Points and places
 /// are in the canvas's device pixels from its top-left corner, shifted by the part like the frame.
 extension Viewport {
     /// Selects the word under a point. Returns whether a cell is there.
@@ -58,7 +58,7 @@ extension Viewport {
         return (place(ends.start), place(ends.end))
     }
 
-    /// The bounds of a selection's cells on the canvas, with wide glyphs whole, or nil when none are on it. A host
+    /// The bounds of a selection's cells on the canvas, with wide glyphs whole, or nil when none are on it. A view
     /// places a menu at the selection's, and VoiceOver's frames at the cells of a line or of a range of text.
     package func bounds(of selection: Selection) -> (left: Double, top: Double, right: Double, bottom: Double)? {
         guard let box, let metrics else { return nil }

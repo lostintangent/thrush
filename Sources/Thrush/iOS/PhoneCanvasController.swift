@@ -23,8 +23,8 @@ import UIKit
     override func loadView() { view = canvas }
 
     /// SwiftUI asks this controller for the status bar's style, rather than reading the view's status bar
-    /// scheme, while the canvas starts inside the safe area, as it does below a host's header or where the
-    /// status bar sits beside the camera. Away from the status bar, the host's own style stands.
+    /// scheme, while the canvas starts inside the safe area, as it does below an app's header or where the
+    /// status bar sits beside the camera. Away from the status bar, the app's own style stands.
     override var preferredStatusBarStyle: UIStatusBarStyle {
         guard let scheme = canvas.statusBarScheme else { return parent?.preferredStatusBarStyle ?? .default }
         return scheme == .dark ? .lightContent : .darkContent
@@ -67,7 +67,7 @@ import UIKit
 
     /// A turn ends at its completion, or once its duration has passed if the completion is late, as it is while
     /// the keyboard's process is busy. A canvas still between sizes then waits to fill its window, for at most
-    /// frameWait after the completion, as when a host lays it out beside a sidebar.
+    /// frameWait after the completion, as when an app lays it out beside a sidebar.
     private func endTurn(completed: Bool) {
         deadline?.cancel()
         guard !canvasLanded else { return finishHold() }
@@ -79,7 +79,7 @@ import UIKit
         }
     }
 
-    /// A host can animate its own layout through a turn, frame by frame, so a canvas that filled its window passes
+    /// An app can animate its own layout through a turn, frame by frame, so a canvas that filled its window passes
     /// through sizes between the two orientations until it fills the window again.
     private var canvasLanded: Bool { !fillsWindow || view.bounds.size == view.window?.bounds.size }
 

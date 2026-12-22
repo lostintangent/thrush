@@ -2,7 +2,7 @@
 /// reader's, who selects text, opens links and clicks. Points are in the canvas's device pixels from its top-left
 /// corner. The link modifier is the platform's own, such as ⌘ on a Mac, and never reaches the program.
 extension Viewport {
-    /// What the host does after a pointer event.
+    /// What the view does after a pointer event.
     package enum PointerOutcome {
         case none
         /// Send the program this report, which goes to a program that tracks the pointer or a shell that asked for
@@ -225,7 +225,7 @@ extension Viewport {
     /// under the pointer, as if it dragged there again. Each step scrolls the whole rows due in the time since the
     /// last, counting at most ``Animation/longestStep`` of it, and the first step only marks the time. Whole rows keep
     /// a step from ending within half a row of the latest, where the scroll would settle back. The program never hears
-    /// it. Returns whether the scroll goes on, so a host steps it at each refresh until it doesn't. It stops at the
+    /// it. Returns whether the scroll goes on, so a view steps it at each refresh until it doesn't. It stops at the
     /// oldest line and at the latest.
     package mutating func scrollSelection(at time: Double) -> Bool {
         let speed = edgeSpeed

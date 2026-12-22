@@ -961,7 +961,7 @@ package final class TerminalMetalView: PlatformView {
     }
 
     /// A hidden view lets go of its copies of the terminal, the one it shows and any it keeps for when it shows, so
-    /// the program's writes don't keep old rows alive. Its host calls this only while newer output waits for the
+    /// the program's writes don't keep old rows alive. ``TerminalView`` calls this only while newer output waits for the
     /// view to take as it shows.
     func releaseTerminal() {
         guard !active else { return }
@@ -970,10 +970,10 @@ package final class TerminalMetalView: PlatformView {
     }
 
     /// A hidden view gives up the surfaces its layer keeps for drawing, the one with its last frame included, and
-    /// draws its first frame again in the transaction that shows it. Its host calls this as a person stops seeing the
-    /// view, such as when its tab hides or its window orders out, but not as its window is covered or minimized, which
-    /// shows its last frame as it comes back. The window server keeps the last frame of a window ordered out until it
-    /// orders in again.
+    /// draws its first frame again in the transaction that shows it. ``TerminalView`` calls this as a person stops
+    /// seeing the view, such as when its tab hides or its window orders out, but not as its window is covered or
+    /// minimized, which shows its last frame as it comes back. The window server keeps the last frame of a window
+    /// ordered out until it orders in again.
     /// It starts in the frame that hides the view.
     func releaseSurfaces() {
         guard !active else { return }
@@ -1057,8 +1057,8 @@ package final class TerminalMetalView: PlatformView {
     }
 
     /// Draws the frame that shows an inactive view whose layer shows none, and nothing after it until the view is
-    /// active. Its host calls this for a view in the key window that AppKit hasn't reported uncovered yet, which it
-    /// reports a few frames after the window shows. The frame shows the newest output, which an inactive view keeps
+    /// active. ``TerminalView`` calls this for a view in the key window that AppKit hasn't reported uncovered yet, which
+    /// it reports a few frames after the window shows. The frame shows the newest output, which an inactive view keeps
     /// aside, as it does what comes after it.
     func drawFirstFrame() {
         guard !active, !showsFrame else { return }

@@ -15,7 +15,7 @@ final class PhoneTerminalInput: UITextView, UITextViewDelegate, UITextPasteDeleg
     private var paper: Terminal.RGB?
     private var isResigning = false
     private lazy var keyRow = KeyRow(
-        host: metalView,
+        metalView: metalView,
         onKey: { [weak self] key in self?.sendKey(key) },
         onHide: { [weak self] in _ = self?.resignFirstResponder() },
         onMove: { [weak self] in self?.metalView?.canvas?.layoutViewport() }

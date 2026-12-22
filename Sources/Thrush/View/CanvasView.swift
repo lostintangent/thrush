@@ -52,7 +52,7 @@ package typealias PlatformView = UIView
     /// The scheme that keeps a navigation bar over the canvas readable, or nil when none overlaps it.
     private(set) var barScheme: ColorScheme?
     /// The scheme that keeps the status bar readable over the canvas, or nil while the canvas doesn't run
-    /// along the window's top edge, so whatever the host shows there keeps its own.
+    /// along the window's top edge, so whatever the app shows there keeps its own.
     private(set) var statusBarScheme: ColorScheme?
     var onBarSchemeChange: (() -> Void)?
     #else

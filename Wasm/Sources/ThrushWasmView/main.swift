@@ -1,1 +1,1 @@
-// A reactor module: the host calls the exports in Exports.swift, and nothing runs at start.
+// A reactor module: JavaScript calls the exports in Exports.swift, and nothing runs at start.

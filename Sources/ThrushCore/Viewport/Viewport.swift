@@ -46,12 +46,12 @@ package struct Viewport {
     /// The canvas's height when a turn began, which the frame keeps until the turn ends.
     private var heldHeight: Int?
     /// The rows the frame adds above and below the held grid while a turn holds it, so the rows the new canvas
-    /// shows past the held grid are drawn before the program answers. There are as many above as below, so a host
+    /// shows past the held grid are drawn before the program answers. There are as many above as below, so a view
     /// that centers the frame on the held grid keeps it in place. They only grow while the hold lasts.
     package private(set) var rowsAround = 0
     /// What the reader's scroll in progress moves, which it picks when it begins.
     private var scrolling: Scroll? { didSet { if scrolling == nil { heading = nil } } }
-    /// Where the scroll in progress is headed while its host carries it, as an animation does, and whether that was the
+    /// Where the scroll in progress is headed while the view carries it, as an animation does, and whether that was the
     /// latest. It's nil while a person moves the scroll.
     package private(set) var heading: (position: Int, isLatest: Bool)?
     /// A scroll moves the position through history. One that begins on the screen while the program takes scrolling
@@ -280,7 +280,7 @@ package struct Viewport {
         case newShell
     }
 
-    /// Shows `next` unless it would lower the lift, and returns whether it did. A host animating the lift holds content
+    /// Shows `next` unless it would lower the lift, and returns whether it did. A view animating the lift holds content
     /// that would lower it until the animation ends.
     package mutating func showIfLiftHolds(_ next: consuming Terminal, as replacement: Replacement? = nil) -> Bool {
         var after = self
@@ -387,7 +387,7 @@ package struct Viewport {
     }
 
     /// Sends the scroll in progress, or a new one, to `target`, or to the latest from within half a row of it. Returns
-    /// the position its host carries it to, and then ``land()`` ends it.
+    /// the position the view carries it to, and then ``land()`` ends it.
     package mutating func head(for target: Int) -> Int {
         beginScroll()
         let target = resting(at: target)
@@ -395,7 +395,7 @@ package struct Viewport {
         return target
     }
 
-    /// Ends a scroll its host carried. One that was headed for the latest and got within half a row of where that was
+    /// Ends a scroll the view carried. One that was headed for the latest and got within half a row of where that was
     /// ends at the latest, so output that arrived on the way is in view. Any other ends where it stopped.
     package mutating func land() {
         guard let heading, heading.isLatest, position >= heading.position - rowHeight / 2 else { return endScroll() }

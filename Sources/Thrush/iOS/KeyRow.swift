@@ -27,7 +27,7 @@ final class KeyRow: UIView {
     private var wasShown = false
     /// UIKit sends a touch above the keyboard's accessory to the window beneath, so the chooser floats in the
     /// terminal's window, over the row's place in the keyboard's own window.
-    private weak var host: UIView?
+    private weak var metalView: UIView?
     private lazy var chooser = ModifierChooser { [weak self] choice in self?.arm(choice == self?.armed ? [] : choice) }
     /// While a hold slides across the chooser: the modifier it would arm, and the one armed before it began.
     private var sliding: (choice: Terminal.Input.Modifiers?, before: Terminal.Input.Modifiers)?
@@ -37,9 +37,9 @@ final class KeyRow: UIView {
     private var capsuleHeight: CGFloat { compact ? 36 : 48 }
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: Self.height(compact: compact)) }
 
-    init(host: UIView?, onKey: @escaping (Terminal.Input.Key) -> Void, onHide: @escaping () -> Void,
+    init(metalView: UIView?, onKey: @escaping (Terminal.Input.Key) -> Void, onHide: @escaping () -> Void,
          onMove: @escaping () -> Void) {
-        self.host = host
+        self.metalView = metalView
         self.onKey = onKey
         self.onMove = onMove
         super.init(frame: CGRect(x: 0, y: 0, width: 393, height: Self.height(compact: false)))
@@ -261,7 +261,7 @@ final class KeyRow: UIView {
     private func showChooser(_ shows: Bool) {
         guard shows != chooser.shown else { return }
         if shows {
-            guard window != nil, let canvas = host?.window else { return }
+            guard window != nil, let canvas = metalView?.window else { return }
             if chooser.superview !== canvas {
                 chooser.removeFromSuperview()
                 canvas.addSubview(chooser)

@@ -148,7 +148,7 @@ import UIKit
     let host = UIView(frame: window.bounds)
     // The row floats in the keyboard's own window, here lower on the screen than the terminal's.
     let keyboard = testWindow(.init(x: 0, y: 100, width: 402, height: 874))
-    let keyRow = KeyRow(host: host, onKey: { _ in }, onHide: {}, onMove: {})
+    let keyRow = KeyRow(metalView: host, onKey: { _ in }, onHide: {}, onMove: {})
     window.addSubview(host)
     keyboard.addSubview(keyRow)
     window.isHidden = false

@@ -1,5 +1,5 @@
 /// Holds a program's synchronized output, DEC mode 2026, so a view never shows half an update, while the terminal
-/// keeps parsing. A hold that hasn't ended after `limit` seconds shows anyway, and its host calls `release(at:)` at
+/// keeps parsing. A hold that hasn't ended after `limit` seconds shows anyway, and the view calls `release(at:)` at
 /// the `deadline`. While inactive, as for a hidden view, it keeps the latest output that would have shown, and hands
 /// it over when it becomes active again.
 package struct SynchronizedOutputGate {
