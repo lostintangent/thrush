@@ -79,6 +79,10 @@ import ThrushFixtures
     _ = viewport.release(at(0, 8), modifiers: .shift)
     _ = viewport.press(2, before(0, 0), modifiers: .shift)
     #expect(selectedText(viewport) == "alpha ")
+    // A selection that runs backward extends from its end.
+    _ = viewport.release(before(0, 0), modifiers: .shift)
+    _ = viewport.press(1, before(0, 10), modifiers: .shift)
+    #expect(selectedText(viewport) == "beta")
 
     _ = viewport.press(1, at(0, 0))
     #expect(viewport.selection == nil)
@@ -92,6 +96,7 @@ import ThrushFixtures
     #expect(named(viewport.press(1, at(0, 7), button: .right)) == "menu")
     viewport.selectWord(at: at(0, 7))
     #expect(named(viewport.drag(at(0, 13))) == "none" && selectedText(viewport) == "beta")
+    #expect(named(viewport.press(1, at(0, 7), button: .middle)) == "none")
 }
 
 @Test func aDragStaysOnItsTextAsOutputMovesItAndEndsWhenHistoryDropsIt() {
@@ -122,6 +127,18 @@ import ThrushFixtures
     #expect(selectedText(viewport)?.hasPrefix(first ?? "?") == true)
     viewport.display("next\r\n", from: &terminal)
     #expect(named(viewport.drag(at(3, 3))) == "none")
+
+    // A triple click's line stays whole as history drops the rows above it, and its press ends once history drops the
+    // line's first row, though the pressed row stays.
+    let wrapped = String(repeating: "w", count: 15)
+    terminal = Terminal(columns: 10, rows: 4, historyLimit: 2, "top\r\n\(wrapped)\r\nshort")
+    viewport = mac(terminal)
+    _ = viewport.press(3, at(2, 1))
+    viewport.display("\r\na\r\nb\r\nc", from: &terminal)
+    _ = viewport.drag(at(0, 2))
+    #expect(selectedText(viewport) == "\(wrapped)\nshort")
+    viewport.display("\r\nd", from: &terminal)
+    #expect(named(viewport.drag(at(0, 3))) == "none")
 }
 
 @Test func aDragEndsWhenTheGridOrTheScreenChanges() {
@@ -189,7 +206,9 @@ import ThrushFixtures
     #expect(named(viewport.press(1, at(0, 1), linkModifier: true)) == "none")
     #expect(named(viewport.release(at(0, 1), linkModifier: true)) == "open https://b.io")
     #expect(selectedText(viewport) == "docs")
-    #expect(named(viewport.press(1, at(0, 6), linkModifier: true)) == "report")
+    // A press the program hears lets go of a link held down before it.
+    _ = viewport.press(1, at(0, 1), linkModifier: true)
+    #expect(named(viewport.press(1, at(0, 6), linkModifier: true)) == "report" && viewport.engagedLink == nil)
 }
 
 @Test func aClickIsOnePlainPressAndReleaseThatDidntMoveOrGetCancelled() {
@@ -234,7 +253,7 @@ import ThrushFixtures
     _ = viewport.drag((29, 15))
     #expect(selectedText(viewport) == "ab")
     _ = viewport.drag((31, 15))
-    #expect(selectedText(viewport) == "ab翼")
+    #expect(selectedText(viewport) == "ab翼" && viewport.edge(at: (31, 15))?.column == 4)
 }
 
 @Test func blankCellsPastARowsTextAreItsEnd() {
@@ -280,6 +299,7 @@ import ThrushFixtures
     #expect(named(viewport.hover(modifiers: [], at: at(1, 6))) == "none")
     #expect(sent(viewport.release(at(1, 5), modifiers: .shift), to: terminal) == "\(esc)[<4;6;2m")
     #expect(sent(viewport.hover(modifiers: [], at: at(1, 6)), to: terminal) == "\(esc)[<35;7;2M")
+    #expect(named(viewport.hover(modifiers: .shift, at: at(1, 7))) == "none")
 
     // History isn't the program's, so a button it holds goes quiet there.
     #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\(esc)[<0;4;3M")
@@ -296,6 +316,7 @@ import ThrushFixtures
     var terminal = Terminal(columns: 30, rows: 10, "\(esc)[?1000;1006h")
     var viewport = mac(terminal)
     #expect(sent(viewport.press(1, at(2, 3)), to: terminal) == "\(esc)[<0;4;3M")
+    #expect(sent(viewport.press(1, at(2, 3), modifiers: .shift), to: terminal) == "\(esc)[<4;4;3M")
     #expect(sent(viewport.release(at(2, 3), cancelled: true), to: terminal) == "\(esc)[<0;4;3m")
     _ = viewport.press(1, at(2, 3), button: .right)
     #expect(sent(viewport.release(at(2, 3), button: .right, modifiers: .shift), to: terminal) == "\(esc)[<6;4;3m")
@@ -305,10 +326,11 @@ import ThrushFixtures
     _ = viewport.release(at(2, 3), button: .right)
     #expect(sent(viewport.release(at(2, 3), modifiers: .shift), to: terminal) == "\(esc)[<4;4;3m")
 
-    // Once the program tracks the pointer another way, or stops hearing it, it holds no buttons, so Shift keeps the
-    // release for the person.
+    // Once the program tracks the pointer another way, or stops hearing it, it holds no buttons, so it hears no drag
+    // and Shift keeps the release for the person.
     _ = viewport.press(1, at(2, 3))
     viewport.display("\(esc)[?1002h", from: &terminal)
+    #expect(named(viewport.drag(at(2, 4))) == "none")
     #expect(named(viewport.release(at(2, 3), modifiers: .shift)) == "none")
     _ = viewport.press(1, at(2, 3))
     viewport.programListens = false
@@ -495,6 +517,8 @@ import ThrushFixtures
     #expect(edges.start! == (20, 10, 20) && edges.end! == (40, 10, 20))
     #expect(viewport.bounds(of: viewport.selection!)! == (20, 10, 40, 20))
     #expect(viewport.isSelected(at: at(1, 2)))
+    viewport.selection = Selection(anchor: .init(row: 3, column: 2), head: .init(row: 3, column: 2))
+    #expect(viewport.isSelected(at: at(1, 3)))
 
     // A start above the drawn rows has no edge, and the bounds cover only the rows drawn.
     viewport.selection = Selection(anchor: .init(row: 4, column: 0), head: .init(row: 0, column: 1))
@@ -578,6 +602,10 @@ import ThrushFixtures
     viewport.releaseLink(b)
     viewport.engageLink(at: at(0, 7), linkModifier: true)
     #expect(viewport.engagedLink == .init(number: b, pressed: false))
+    // A menu lets go of the link under the pointer, which engages again only when the pointer next asks.
+    viewport.holdLink(a)
+    viewport.releaseLink(a)
+    #expect(viewport.engagedLink == nil)
 
     // A reset takes the menu's link, and its close comes too late to let go of a finger's press on the new screen.
     viewport.holdLink(a, lifted: true)
