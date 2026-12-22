@@ -62,14 +62,12 @@ extension Terminal {
 
         /// Sets a row's command mark, since a command's end marks its prompt, which can be here by then.
         mutating func mark(_ index: Int, as mark: CommandMark, generation: UInt64) {
-            let (page, offset) = slot(of: index)
-            if page == openIndex {
-                open[offset].mark = mark
-                open[offset].generation = generation
-            } else {
-                pages[page][offset].mark = mark
-                pages[page][offset].generation = generation
+            func set(_ row: inout Row) {
+                row.mark = mark
+                row.generation = generation
             }
+            let (page, offset) = slot(of: index)
+            if page == openIndex { set(&open[offset]) } else { set(&pages[page][offset]) }
         }
 
         @inline(__always)
@@ -97,15 +95,7 @@ extension Terminal {
         }
 
         /// Cleared rows count as evicted, so absolute positions stay comparable from one copy to the next.
-        mutating func removeAll() {
-            evictedRows &+= count
-            previousShellCount = 0
-            pages = []
-            open = []
-            openIndex = 0
-            head = 0
-            count = 0
-        }
+        mutating func removeAll() { self = History([], limit: limit, evictedRows: evictedRows &+ count) }
 
         /// Moves `row` into history and leaves in its place a row the caller can clear and reuse.
         /// Once history is full, that's the oldest row, which this append evicts.

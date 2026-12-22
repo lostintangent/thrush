@@ -439,11 +439,8 @@ public struct Terminal: Sendable {
             saveCursor()
             return
         case .restoreCursor: restoreCursor()
-        case .applicationKeypad:
-            modes.applicationKeypad = true
-            return
-        case .numericKeypad:
-            modes.applicationKeypad = false
+        case .applicationKeypad, .numericKeypad:
+            modes.applicationKeypad = function == .applicationKeypad
             return
         case .index:
             endPendingWrap()
@@ -516,21 +513,14 @@ public struct Terminal: Sendable {
             }
         case .eraseInLine, .selectiveEraseInLine:
             if let range = EraseRange(rawValue: parameter(0)) { eraseLine(range) }
-        case .insertLines:
+        case .insertLines, .deleteLines:
             // IL and DL act only inside the scroll region, and return to the first column there.
             endPendingWrap()
-            if screen.scrollRegion.contains(screen.row) {
-                screen.scroll(screen.row...screen.scrollRegion.upperBound, down: parameter(0, default: 1),
-                              style: pen.eraseStyle)
-                screen.move(toColumn: 0)
-            }
-        case .deleteLines:
-            endPendingWrap()
-            if screen.scrollRegion.contains(screen.row) {
-                screen.scroll(screen.row...screen.scrollRegion.upperBound, up: parameter(0, default: 1),
-                              style: pen.eraseStyle)
-                screen.move(toColumn: 0)
-            }
+            guard screen.scrollRegion.contains(screen.row) else { break }
+            let rows = screen.row...screen.scrollRegion.upperBound, count = parameter(0, default: 1)
+            if function == .insertLines { screen.scroll(rows, down: count, style: pen.eraseStyle) }
+            else { screen.scroll(rows, up: count, style: pen.eraseStyle) }
+            screen.move(toColumn: 0)
         case .deleteCharacters:
             endPendingWrap()
             screen.shift(inRow: screen.row, from: screen.column, by: -parameter(0, default: 1), style: pen.eraseStyle)
@@ -561,17 +551,11 @@ public struct Terminal: Sendable {
             // XTVERSION answers with the name alone, so a program can tell it's in Thrush where DA2 answers as xterm.
             if parameter(0) == 0 { reply += "\u{1b}P>|Thrush\u{1b}\\".utf8 }
             return
-        case .setMode:
-            setModes(enabled: true, in: chunk)
+        case .setMode, .resetMode:
+            setModes(enabled: function == .setMode, in: chunk)
             return
-        case .resetMode:
-            setModes(enabled: false, in: chunk)
-            return
-        case .setPrivateMode:
-            setPrivateModes(enabled: true, in: chunk, reply: &reply)
-            return
-        case .resetPrivateMode:
-            setPrivateModes(enabled: false, in: chunk, reply: &reply)
+        case .setPrivateMode, .resetPrivateMode:
+            setPrivateModes(enabled: function == .setPrivateMode, in: chunk, reply: &reply)
             return
         case .graphicRendition:
             // Write gives SGR to the pen.

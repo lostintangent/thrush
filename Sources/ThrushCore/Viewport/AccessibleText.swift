@@ -78,9 +78,6 @@ package struct AccessibleText {
         resets = box?.terminal.resets ?? 0
     }
 
-    /// The length of the text.
-    package var count: Int { units.count }
-
     package var text: String { String(decoding: units, as: UTF16.self) }
 
     package func text(in range: Range<Int>) -> String {

@@ -24,11 +24,11 @@ struct AccessibleTextTiming: Encodable {
         }
         let build = try Timing(warmups: 3, passes: 50) { pass in
             let built = pass.measure { viewport.accessibleText() }
-            guard built.count == text.count, built.lines == text.lines else {
+            guard built.text == text.text, built.lines == text.lines else {
                 throw BenchmarkError("The linked \(grid) log read differently between passes.")
             }
         }
-        return AccessibleTextTiming(screen: "Linked log", grid: grid, lines: text.lines.count, units: text.count,
+        return AccessibleTextTiming(screen: "Linked log", grid: grid, lines: text.lines.count, units: text.text.utf16.count,
                                     build: build)
     }
 }
