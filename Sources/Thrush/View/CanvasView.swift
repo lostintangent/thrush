@@ -212,23 +212,22 @@ package typealias PlatformView = UIView
     }
 
     var isDrawingVisible: Bool {
-        guard isShellPresented, let window else { return false }
         #if os(macOS)
-        // A window that can't hide, such as a Spotlight-style panel, shows while the app is hidden.
-        return (!NSApp.isHidden || !window.canHide) && window.isVisible && !window.isMiniaturized
-            && window.occlusionState.contains(.visible)
+        isWindowPresented && window?.occlusionState.contains(.visible) == true
         #else
-        return sceneActivation == .foregroundActive
+        isShellPresented && window != nil && sceneActivation == .foregroundActive
         #endif
     }
 
     #if os(macOS)
     /// Whether the terminal shows in the key window while AppKit doesn't report the window uncovered, as before it
     /// does a few frames after the window shows.
-    var isInUnreportedKeyWindow: Bool {
-        guard isShellPresented, let window, window.isKeyWindow else { return false }
+    var isInUnreportedKeyWindow: Bool { isWindowPresented && window?.isKeyWindow == true && !isDrawingVisible }
+
+    /// A window that can't hide, such as a Spotlight-style panel, shows while the app is hidden.
+    private var isWindowPresented: Bool {
+        guard isShellPresented, let window else { return false }
         return (!NSApp.isHidden || !window.canHide) && window.isVisible && !window.isMiniaturized
-            && !window.occlusionState.contains(.visible)
     }
     #endif
 

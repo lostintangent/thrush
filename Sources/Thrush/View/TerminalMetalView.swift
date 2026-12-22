@@ -828,16 +828,23 @@ package final class TerminalMetalView: PlatformView {
     /// frames in order.
     private var lastFrameCommands: MTLCommandBuffer?
     #endif
-    private(set) var active = true
+    /// What a view draws. Only one that shows draws every frame.
+    private enum Drawing {
+        case everyFrame
+        /// The frame that shows an inactive view, as in a window AppKit hasn't reported uncovered, and then nothing.
+        case firstFrame
+        /// Nothing, while the layer keeps the last frame.
+        case nothing
+        /// Nothing, and the hidden view gives up its drawable's surfaces.
+        case released
+    }
+    private var drawing = Drawing.everyFrame
+    var active: Bool { drawing == .everyFrame }
     private var dirty = true
     /// Whether the layer shows one of the view's frames, rather than nothing before the first or the clear pixel that
     /// took the place of the last.
     private var showsFrame = false
-    /// Whether an inactive view draws the frame that shows it, as in a window AppKit hasn't reported uncovered.
-    private var drawsFirstFrame = false
-    /// Whether the hidden view gives up its drawable's surfaces, and while one is on its way, the commands that present
-    /// a clear pixel in their place.
-    private var releasesSurfaces = false
+    /// The commands that present a clear pixel in place of the surfaces a hidden view gives up, while it's on its way.
     private var clearPixel: (any MTLCommandBuffer)?
     /// The frames the GPU hasn't finished, counted down on the main actor. The view draws no more while three are.
     private(set) var inFlight = 0
@@ -932,15 +939,13 @@ package final class TerminalMetalView: PlatformView {
     /// reaches Metal when the surface becomes visible again.
     func setDrawingVisible(_ visible: Bool) {
         guard active != visible else { return }
-        drawsFirstFrame = false
-        active = visible
+        drawing = visible ? .everyFrame : .nothing
         updateCursorSpinner()
         show(synchronizedOutput.setActive(visible && isInOpenWindow, at: CACurrentMediaTime()))
         if visible {
             // A view that let go of its copy shows the newest output at once, as a new view does, rather than nothing
             // while a synchronized update finishes.
             if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
-            releasesSurfaces = false
             #if os(macOS)
             if showsFrame { invalidateFrame() } else { needsLayout = true }
             #else
@@ -972,8 +977,7 @@ package final class TerminalMetalView: PlatformView {
     /// It starts in the frame that hides the view.
     func releaseSurfaces() {
         guard !active else { return }
-        drawsFirstFrame = false
-        releasesSurfaces = true
+        drawing = .released
         releaseSurfacesOnceDrawn()
     }
 
@@ -983,7 +987,7 @@ package final class TerminalMetalView: PlatformView {
     /// layer lets them go as its size changes back. Its commands complete before the screen gives back the last
     /// frame's surface, and a layer back at its size by then would keep that surface.
     private func releaseSurfacesOnceDrawn() {
-        guard releasesSurfaces, showsFrame, inFlight == 0, let queue = renderer?.context.queue else { return }
+        guard drawing == .released, showsFrame, inFlight == 0, let queue = renderer?.context.queue else { return }
         metalLayer.drawableSize = CGSize(width: 1, height: 1)
         guard let drawable = metalLayer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
             #if os(macOS)
@@ -1049,7 +1053,7 @@ package final class TerminalMetalView: PlatformView {
 
     #if os(macOS)
     private func drawAsItLaysOut() {
-        if active || drawsFirstFrame, !showsFrame { drawAsItShows() }
+        if active || drawing == .firstFrame, !showsFrame { drawAsItShows() }
     }
 
     /// Draws the frame that shows an inactive view whose layer shows none, and nothing after it until the view is
@@ -1059,8 +1063,7 @@ package final class TerminalMetalView: PlatformView {
     func drawFirstFrame() {
         guard !active, !showsFrame else { return }
         show(synchronizedOutput.handOver(at: CACurrentMediaTime(), endingHold: viewport.source == nil))
-        drawsFirstFrame = true
-        releasesSurfaces = false
+        drawing = .firstFrame
         drawAsItShows()
     }
     #endif
@@ -1155,7 +1158,7 @@ package final class TerminalMetalView: PlatformView {
     /// Submits the pending terminal frame when the pacer, or the display pass on iPhone, asks the view to draw.
     /// The frame's cost runs from when it was `due` until its GPU work ends.
     package func draw(due: Double = CACurrentMediaTime()) {
-        guard active || drawsFirstFrame, dirty, inFlight < 3, isInOpenWindow else { return }
+        guard active || drawing == .firstFrame, dirty, inFlight < 3, isInOpenWindow else { return }
         if let clearPixel {
             // The pixel presents as its commands complete, and the frame must replace it rather than come before it.
             clearPixel.waitUntilCompleted()
@@ -1242,7 +1245,7 @@ package final class TerminalMetalView: PlatformView {
             }
             dirty = false
             showsFrame = true
-            drawsFirstFrame = false
+            if drawing == .firstFrame { drawing = .nothing }
             // An inactive view's frame wakes nothing after it, such as a blink.
             framePacer.drew(next: active ? nextFrame(after: time) : nil, moves: active && viewportFrame?.moves == true)
             inFlight += 1
