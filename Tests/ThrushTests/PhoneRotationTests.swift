@@ -275,7 +275,7 @@ private extension CanvasView {
         var shell = Terminal(size: startGrid)
         _ = shell.write("before the turn\r\n".utf8)
         metalView.display(shell)
-        let held = try #require(metalView.viewport.source)
+        let held = try #require(metalView.viewport.terminal)
         let heldDrawable = metalView.metalLayer.drawableSize
         var published: [Terminal.Size] = []
         metalView.onGridSizeChange = { published.append($0) }
@@ -291,7 +291,7 @@ private extension CanvasView {
         _ = shell.write("\u{1b}[Hredrawn".utf8)
         metalView.display(shell)
         #expect(metalView.holdsGridGeometry)
-        #expect(metalView.viewport.source?.generation == held.generation)
+        #expect(metalView.viewport.terminal?.generation == held.generation)
         // A taller canvas draws rows around the held grid, so the drawable grows by them and stays centered on it.
         let around = metalView.viewport.rowsAround
         let rowHeight = try #require(metalView.metrics).rowHeightPixels
@@ -304,7 +304,7 @@ private extension CanvasView {
         #expect(!metalView.holdsGridGeometry)
         #expect(metalView.contentMode == .topLeft)
         #expect(metalView.bounds.size == host.canvas.viewportSize)
-        #expect(metalView.viewport.source?.generation == shell.generation)
+        #expect(metalView.viewport.terminal?.generation == shell.generation)
         #expect(published == [grid])
     }
 }

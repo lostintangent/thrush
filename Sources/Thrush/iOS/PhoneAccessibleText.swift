@@ -24,12 +24,12 @@ final class PhoneAccessibleText {
         var next: [LineID: UIAccessibilityElement] = [:]
         var occurrences: [UInt64: Int] = [:]
         let viewport = metalView.viewport
-        if let source = viewport.source {
+        if let terminal = viewport.terminal {
             let text = viewport.accessibleText()
             for line in text.lines {
                 let label = text.text(in: line.range)
                 guard !label.isEmpty else { continue }
-                let generation = source.row(atAbsoluteIndex: line.rows.lowerBound).generation
+                let generation = terminal.row(atAbsoluteIndex: line.rows.lowerBound).generation
                 let id = LineID(generation: generation, occurrence: occurrences[generation, default: 0])
                 occurrences[generation, default: 0] += 1
                 let element = rows[id] ?? UIAccessibilityElement(accessibilityContainer: view)
@@ -37,7 +37,7 @@ final class PhoneAccessibleText {
                 element.accessibilityTraits = .staticText
                 let row = line.rows.lowerBound
                 let frame = metalView.cellRect(.init(row: row, column: 0))
-                    .union(metalView.cellRect(.init(row: line.rows.upperBound, column: source.size.columns - 1)))
+                    .union(metalView.cellRect(.init(row: line.rows.upperBound, column: terminal.size.columns - 1)))
                 // Before the view has metrics, its cells have no size.
                 element.accessibilityFrameInContainerSpace = frame.isEmpty ? .zero
                     : view.convert(frame, from: metalView)

@@ -124,10 +124,10 @@ func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
     let next = try #require(view.gridSize)
     #expect(next.columns < grid.columns)
     try await waitForFrame(of: view, "The frame the answer missed")
-    #expect(view.viewport.isResizedAhead && view.viewport.source?.size == next)
+    #expect(view.viewport.isResizedAhead && view.viewport.terminal?.size == next)
 
     terminal.resize(to: next)
-    #expect(view.viewport.source?.generation == terminal.generation)
+    #expect(view.viewport.terminal?.generation == terminal.generation)
     view.display(terminal)
     #expect(!view.viewport.isResizedAhead)
 }

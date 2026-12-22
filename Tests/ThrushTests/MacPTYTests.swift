@@ -111,7 +111,7 @@ import ThrushFixtures
     opening.continuation.yield()
     usleep(400_000)
     let view = try #require(metalView(in: hostingView))
-    try await waitFor("the fresh shell") { view.viewport.source != nil }
+    try await waitFor("the fresh shell") { view.viewport.terminal != nil }
     try await Task.sleep(for: .milliseconds(100))
     #expect(view.cursorSpinnerFrameInWindow == nil)
     #expect(!view.subviews.contains { $0 is CursorSpinner })
@@ -139,7 +139,7 @@ import ThrushFixtures
 
     try await waitFor("the settled grid") { await pty.resizes.last == settled }
     #expect(await pty.resizes == [settled])
-    try await waitFor("the settled grid on screen") { view.viewport.source?.size == settled }
+    try await waitFor("the settled grid on screen") { view.viewport.terminal?.size == settled }
     await client.close()
 }
 

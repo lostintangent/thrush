@@ -76,7 +76,7 @@ final class MacWindowLifecycleProbe {
             guard let self else { return }
             submitted += 1
             drawn = Drawn(offset: host.view.viewport.offset, focused: host.view.drawsFocused, gridTop: grid.minY)
-            if let generation = host.view.viewport.source?.generation { inFlight[time] = generation }
+            if let generation = host.view.viewport.terminal?.generation { inFlight[time] = generation }
         }
         host.view.onFrameCompleted = { [weak self] frame in
             guard let self, let generation = inFlight.removeValue(forKey: frame.submittedAt), frame.gpuCompleted else { return }
@@ -92,7 +92,7 @@ final class MacWindowLifecycleProbe {
         let deadline = CACurrentMediaTime() + 60
         while !(await predicate()) {
             guard CACurrentMediaTime() < deadline else {
-                throw Failure("\(description); frontmost=\(frontmost ?? "none"), windowVisible=\(visible), windowKey=\(window.isKeyWindow), ready=\(readyEvents), submitted=\(submitted), nativeGeneration=\(String(describing: host.view.viewport.source?.generation)), completedGeneration=\(String(describing: lastCompleted)), offset=\(host.view.viewport.offset), drawnOffset=\(String(describing: drawn?.offset)), focused=\(host.view.drawsFocused).")
+                throw Failure("\(description); frontmost=\(frontmost ?? "none"), windowVisible=\(visible), windowKey=\(window.isKeyWindow), ready=\(readyEvents), submitted=\(submitted), nativeGeneration=\(String(describing: host.view.viewport.terminal?.generation)), completedGeneration=\(String(describing: lastCompleted)), offset=\(host.view.viewport.offset), drawnOffset=\(String(describing: drawn?.offset)), focused=\(host.view.drawsFocused).")
             }
             try await Task.sleep(for: .milliseconds(60))
         }
@@ -110,7 +110,7 @@ final class MacWindowLifecycleProbe {
         let command = #"if test -t 0; then i=0; while test "$i" -lt 12; do printf 'thrush-tick %s %s\n' "$$" "$i"; i=$((i+1)); sleep 1; done; fi"#
         try NativeWorkflowActions.input(.text(command + "\r"), view: host.view)
         try await wait("The window must draw the shell's first tick") {
-            guard let shown = host.view.viewport.source, marker(in: shown) != nil else { return false }
+            guard let shown = host.view.viewport.terminal, marker(in: shown) != nil else { return false }
             return (lastCompleted ?? 0) >= shown.generation
         }
         try await captureBeforeScrolling()
@@ -120,7 +120,7 @@ final class MacWindowLifecycleProbe {
         guard attempts == 1, ready == 1 else {
             throw Failure("Expected one socket and one ready, observed \(attempts) and \(ready).")
         }
-        try await wait("The shell's ticks must finish") { marker(in: host.view.viewport.source)?.tick == 11 }
+        try await wait("The shell's ticks must finish") { marker(in: host.view.viewport.terminal)?.tick == 11 }
         host.keepsRunningWithoutWindows = true
         let reopened = try await reopen()
         await host.client?.close()
@@ -191,7 +191,7 @@ final class MacWindowLifecycleProbe {
         // The shell fills history.
         try NativeWorkflowActions.input(.text("i=0; while [ $i -lt 90 ]; do echo fill-$i; i=$((i+1)); done\r"), view: host.view)
         try await wait("The shell's output must fill history and draw") {
-            guard let shown = host.view.viewport.source, shown.rows.contains(where: { $0.text == "fill-89" }) else { return false }
+            guard let shown = host.view.viewport.terminal, shown.rows.contains(where: { $0.text == "fill-89" }) else { return false }
             return (lastCompleted ?? 0) >= shown.generation
         }
         try await settle()
@@ -283,9 +283,9 @@ final class MacWindowLifecycleProbe {
 
     /// Waits until the view's terminal has held still for a second.
     private func settle() async throws {
-        var last = host.view.viewport.source?.generation, since = CACurrentMediaTime()
+        var last = host.view.viewport.terminal?.generation, since = CACurrentMediaTime()
         try await wait("The shell's output must settle") {
-            let now = host.view.viewport.source?.generation
+            let now = host.view.viewport.terminal?.generation
             if now != last { (last, since) = (now, CACurrentMediaTime()) }
             return CACurrentMediaTime() - since >= 1
         }

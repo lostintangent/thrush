@@ -198,7 +198,7 @@ extension Terminal {
         }
     }
 
-    /// A rotating viewport makes the usual full-height scroll O(1), independent of scrollback.
+    /// A rotating viewport makes the usual full-height scroll O(1), however long history is.
     struct Buffer: Sendable {
         var size: Size
         var rows: [Row]
@@ -309,7 +309,8 @@ extension Terminal {
         // Both buffers and every shell in history share one table, so a style's link means the same
         // wherever its row goes.
         private(set) var links = Links()
-        private var revision: UInt64 = 0
+        /// The newest row's generation.
+        private var generation: UInt64 = 0
         private(set) var resets: UInt64 = 0
 
         var row: Int { active.row }
@@ -349,7 +350,7 @@ extension Terminal {
         }
 
         init(size: Size, historyLimit: Int, generation: UInt64 = 0) {
-            revision = generation
+            self.generation = generation
             active = Buffer(size: size, historyLimit: historyLimit, generation: generation)
             inactive = Buffer(size: size, alternate: true, rows: 0)
         }
@@ -368,11 +369,11 @@ extension Terminal {
             let normal = normal, history = normal.history
             var previousShells = includingCurrentShell ? Array(history) : Array(history.prefix(history.previousShellCount))
             if includingCurrentShell {
-                // Keep blank lines within the transcript and omit unused space below it.
+                // Keep blank lines within the shell's output and omit unused space below it.
                 let rows = normal.visible
                 if let last = rows.lastIndex(where: { $0.hasContent || $0.isWrapped }) { previousShells += rows[...last] }
             }
-            var next = Self(size: size, historyLimit: historyLimit, generation: revision &+ 1)
+            var next = Self(size: size, historyLimit: historyLimit, generation: generation &+ 1)
             next.links = links
             next.resets = resets
             let count = previousShells.count
@@ -380,10 +381,10 @@ extension Terminal {
                                           previousShellCount: count)
             if size != normal.size {
                 // The lines rewrap above a blank screen of the old size.
-                var transcript = Buffer(size: normal.size)
-                transcript.history = next.active.history
-                transcript.resize(to: size, keepingRowsAbove: 0, revision: &next.revision)
-                next.active.history = transcript.history
+                var rewrapped = Buffer(size: normal.size)
+                rewrapped.history = next.active.history
+                rewrapped.resize(to: size, keepingRowsAbove: 0, generation: &next.generation)
+                next.active.history = rewrapped.history
             }
             return next
         }
@@ -416,8 +417,8 @@ extension Terminal {
             let row = active.row
             let column = active.column
             if enabled {
-                revision &+= 1
-                var alternate = Buffer(size: size, alternate: true, generation: revision, style: pen.eraseStyle)
+                generation &+= 1
+                var alternate = Buffer(size: size, alternate: true, generation: generation, style: pen.eraseStyle)
                 alternate.saved = inactive.saved
                 alternate.keyboard = inactive.keyboard
                 inactive = alternate
@@ -432,7 +433,7 @@ extension Terminal {
         /// than any drawn before.
         mutating func reset() {
             let resets = resets &+ 1
-            self = Self(size: size, historyLimit: normal.history.limit, generation: revision &+ 1)
+            self = Self(size: size, historyLimit: normal.history.limit, generation: generation &+ 1)
             self.resets = resets
         }
 
@@ -441,13 +442,13 @@ extension Terminal {
             inactive.keyboard = KeyboardStack()
         }
 
-        /// Changes a row and gives it a revision of its own, so a renderer draws it again.
+        /// Changes a row and gives it a generation of its own, so a renderer draws it again.
         @inline(__always)
         private mutating func change(_ row: Int, _ body: (inout Row) -> Void) {
-            revision &+= 1
+            generation &+= 1
             let index = active.index(of: row)
             body(&active.rows[index])
-            active.rows[index].generation = revision
+            active.rows[index].generation = generation
         }
 
         // MARK: Print
@@ -558,14 +559,14 @@ extension Terminal {
         /// Text that reaches the right margin continues at the start of the next row, which continues this
         /// row's line. At the bottom margin the region scrolls up, and below the region the last row stays.
         private mutating func wrap(pen: Style) {
-            revision &+= 1
+            generation &+= 1
             active.column = 0
             if row == scrollRegion.upperBound {
                 active.scroll(scrollRegion, up: 1, style: pen.eraseStyle, intoHistory: true, wrapped: true,
-                              generation: revision)
+                              generation: generation)
             } else {
                 active.row = min(row + 1, size.rows - 1)
-                active.setWrapped(true, at: row, generation: revision)
+                active.setWrapped(true, at: row, generation: generation)
             }
         }
 
@@ -592,14 +593,14 @@ extension Terminal {
         /// Moves the rows of a range up by `count` and blanks the rows that arrive at its bottom in `style`.
         /// With `intoHistory`, the rows leaving the top of the screen go to history instead of away.
         mutating func scroll(_ rows: ClosedRange<Int>, up count: Int, style: Style, intoHistory: Bool = false) {
-            revision &+= 1
-            active.scroll(rows, up: count, style: style, intoHistory: intoHistory, wrapped: false, generation: revision)
+            generation &+= 1
+            active.scroll(rows, up: count, style: style, intoHistory: intoHistory, wrapped: false, generation: generation)
         }
 
         /// Moves the rows of a range down by `count` and blanks the rows that arrive at its top in `style`.
         mutating func scroll(_ rows: ClosedRange<Int>, down count: Int, style: Style) {
-            revision &+= 1
-            active.scroll(rows, down: count, style: style, generation: revision)
+            generation &+= 1
+            active.scroll(rows, down: count, style: style, generation: generation)
         }
 
         // MARK: Shift
@@ -620,9 +621,9 @@ extension Terminal {
 
         /// Replaces whole rows with blanks in `style`, each starting a new line.
         mutating func erase(rows: Range<Int>, style: Style) {
-            revision &+= 1
+            generation &+= 1
             for row in rows {
-                active.rows[active.index(of: row)].clear(columns: size.columns, generation: revision, style: style)
+                active.rows[active.index(of: row)].clear(columns: size.columns, generation: generation, style: style)
             }
         }
 
@@ -637,16 +638,16 @@ extension Terminal {
 
         /// Makes a row start a new line rather than continue the one above it.
         mutating func startLine(at row: Int) {
-            revision &+= 1
-            active.setWrapped(false, at: row, generation: revision)
+            generation &+= 1
+            active.setWrapped(false, at: row, generation: generation)
         }
 
         /// Sets a row's command mark, counting rows from the oldest in history.
         mutating func mark(_ row: Int, as mark: CommandMark) {
             let history = active.history.count
             if row < history {
-                revision &+= 1
-                active.history.mark(row, as: mark, generation: revision)
+                generation &+= 1
+                active.history.mark(row, as: mark, generation: generation)
             } else {
                 change(row - history) { $0.mark = mark }
             }
@@ -655,8 +656,8 @@ extension Terminal {
         /// Keeps `prompt` rows above the active screen's cursor as they are, with the cursor's line.
         mutating func resize(to size: Size, keepingRowsAbove prompt: Int) {
             guard size != active.size else { return }
-            active.resize(to: size, keepingRowsAbove: prompt, revision: &revision)
-            inactive.resize(to: size, keepingRowsAbove: 0, revision: &revision)
+            active.resize(to: size, keepingRowsAbove: prompt, generation: &generation)
+            inactive.resize(to: size, keepingRowsAbove: 0, generation: &generation)
         }
 
         /// Leaves both buffers only the history a resize to `size` can bring onto their screens.

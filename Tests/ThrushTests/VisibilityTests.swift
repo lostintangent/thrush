@@ -78,7 +78,7 @@ import ThrushCore
     update(selected: false)
     try peer.send("\r\nwritten after hiding", opcode: .binary)
     try await waitFor("the unseen output") { client.hasUnseenOutput }
-    #expect(metalView.viewport.source == nil)
+    #expect(metalView.viewport.terminal == nil)
     // An app that clears the mark, as one that mutes the tab does, hears the program's next write.
     client.hasUnseenOutput = false
     try await Task.sleep(for: .milliseconds(200))
@@ -102,7 +102,7 @@ import ThrushCore
     let remounted = mountTestView(metalView)
     defer { withExtendedLifetime(remounted) {} }
     metalView.setVisible(true)
-    #expect(metalView.viewport.source == nil)
+    #expect(metalView.viewport.terminal == nil)
 }
 
 /// A closed window the app keeps to show again, as a SwiftUI `Window` scene does, keeps its shell and draws nothing.
@@ -502,16 +502,16 @@ import ThrushCore
     var terminal = Terminal(size: .init(columns: 40, rows: 10))
     _ = terminal.write("Build running\r\n".utf8)
     view.display(terminal)
-    let initial = try #require(view.viewport.source?.generation)
+    let initial = try #require(view.viewport.terminal?.generation)
     let submissions = view.submissionCount
     view.setVisible(false)
     for line in 1...60 {
         _ = terminal.write("Completed step \(line)\r\n".utf8)
         view.display(terminal)
     }
-    #expect(view.viewport.source?.generation == initial)
+    #expect(view.viewport.terminal?.generation == initial)
     #expect(view.submissionCount == submissions)
     view.setVisible(true)
-    #expect(view.viewport.source?.generation == terminal.generation)
+    #expect(view.viewport.terminal?.generation == terminal.generation)
     #expect(view.viewport.shown.contains { $0.text == "Completed step 60" })
 }

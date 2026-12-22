@@ -235,7 +235,7 @@ extension Terminal {
             return Cell(text: text, width: cell.width, style: style(of: cell, at: column))
         }
 
-        // A printed space or an erased cell with a background belongs to the transcript.
+        // A printed space or an erased cell with a background is part of the row's text.
         var hasContent: Bool { cells[..<length].contains { !$0.isEmpty } }
 
         // Out of line, so the readers of a row's text share one copy.

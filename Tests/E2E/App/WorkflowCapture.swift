@@ -30,7 +30,7 @@ struct WorkflowCapture: Encodable {
         @MainActor init?(view: TerminalMetalView, drawableGrid: CGRect) {
             let drawn = view.metalLayer.drawableSize
             guard let window = view.window, !view.bounds.isEmpty, !drawableGrid.isEmpty, drawn.width > 0, drawn.height > 0,
-                  let rows = view.viewport.source?.size.rows, rows > 0 else { return nil }
+                  let rows = view.viewport.terminal?.size.rows, rows > 0 else { return nil }
             let sx = view.bounds.width / drawn.width
             let sy = view.bounds.height / drawn.height
             (firstRow, offset) = (view.firstGridRow, view.viewport.offset)
@@ -131,7 +131,7 @@ extension TerminalMetalView {
     /// The drawn row at the grid's top. On iPhone the drawing rests on rows above the screen. On Mac it starts at
     /// the grid's top, and away from the latest it shows one more row below it.
     var firstGridRow: Int {
-        guard let source = viewport.source else { return 0 }
+        guard let source = viewport.terminal else { return 0 }
         let history = source.isAlternate ? 0 : source.history.count
         let top = Int((Double(viewport.position) / Double(viewport.rowHeight)).rounded(.down))
         return max(0, viewport.offset - (history - top))
@@ -139,7 +139,7 @@ extension TerminalMetalView {
 
     /// The drawn rows the grid shows.
     var gridRows: [String] {
-        guard let rows = viewport.source?.size.rows else { return [] }
+        guard let rows = viewport.terminal?.size.rows else { return [] }
         return viewport.shown.dropFirst(firstGridRow).prefix(rows).map(\.text)
     }
 }

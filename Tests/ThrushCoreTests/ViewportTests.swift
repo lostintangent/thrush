@@ -23,7 +23,7 @@ import ThrushFixtures
 }
 
 /// The text under a viewport's selection, whose rows count from the oldest in history.
-private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.flatMap { viewport.source?.text(in: $0) } }
+private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.flatMap { viewport.terminal?.text(in: $0) } }
 
 @Test func scrollingAndSelectionStayOnTheSameRowsThroughRingEviction() {
     var terminal = Terminal(size: .init(columns: 20, rows: 4))
@@ -31,9 +31,9 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -5)
-    viewport.selection = viewport.source?.line(through: viewport.top + 1)
-    let firstLine = viewport.source?.text(in: .init(anchor: .init(row: viewport.top, column: 0),
-                                                    head: .init(row: viewport.top, column: 19)))
+    viewport.selection = viewport.terminal?.line(through: viewport.top + 1)
+    let firstLine = viewport.terminal?.text(in: .init(anchor: .init(row: viewport.top, column: 0),
+                                                      head: .init(row: viewport.top, column: 19)))
     let selectedLine = selectedText(viewport)
     #expect(firstLine == "row 1092")
     #expect(selectedLine == "row 1093")
@@ -56,23 +56,23 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.release()
-    #expect(viewport.source == nil)
+    #expect(viewport.terminal == nil)
     for i in 20..<40 { _ = terminal.write("row \(i)\r\n".utf8) }
     viewport.display(terminal.snapshot())
     #expect(viewport.isAtLatest && viewport.shown[0].text == "row 37")
 
     viewport.scroll(by: -5)
     viewport.release()
-    #expect(viewport.source != nil)
+    #expect(viewport.terminal != nil)
     viewport.scrollToLatest()
-    viewport.selection = viewport.source?.line(through: viewport.top)
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
     viewport.release()
-    #expect(viewport.source != nil)
+    #expect(viewport.terminal != nil)
     viewport.selection = nil
     viewport.find("row 3", matchCase: false, next: true)
     viewport.scrollToLatest()
     viewport.release()
-    #expect(viewport.source != nil)
+    #expect(viewport.terminal != nil)
 }
 
 @Test func reflowPreservesReaderAndCopyAcrossTheNewWraps() {
@@ -81,7 +81,7 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     var viewport = Viewport()
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -(viewport.historyCount - 1))
-    viewport.selection = viewport.source?.line(through: viewport.top + 1)
+    viewport.selection = viewport.terminal?.line(through: viewport.top + 1)
     let selected = selectedText(viewport)
     #expect(selected == "0128  units/café/界/long-source-path")
     terminal.resize(to: .init(columns: 11, rows: 4))
@@ -114,7 +114,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     var reader = Viewport()
     reader.display(replayScreen(["apple", "birch", "cedar", "elm", "fern", "ivy"]))
     reader.scroll(by: -(reader.historyCount - 2))
-    reader.selection = reader.source?.line(through: reader.top)
+    reader.selection = reader.terminal?.line(through: reader.top)
     reader.replace(replayScreen(["first", "elm", "spruce", "birch", "end"]))
     #expect(reader.shown.first?.text == "elm")
     #expect(reader.selection == nil)
@@ -128,7 +128,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     var reader = Viewport()
     reader.display(replayScreen(["one", "repeat", "two", "tag", "repeat", "end", "live"]))
     reader.scroll(by: -(reader.historyCount - 1))
-    reader.selection = reader.source?.line(through: reader.top)
+    reader.selection = reader.terminal?.line(through: reader.top)
     reader.replace(replayScreen(["new", "one", "repeat", "two", "tag", "repeat", "end", "live"]))
     #expect(selectedText(reader) == "repeat")
     #expect(reader.shown[1].text == "two")
@@ -138,7 +138,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     reader = Viewport()
     reader.display(replayScreen(["a", "repeat", "b", "a", "repeat", "b", "live"]))
     reader.scroll(by: -(reader.historyCount - 1))
-    reader.selection = reader.source?.line(through: reader.top)
+    reader.selection = reader.terminal?.line(through: reader.top)
     reader.replace(replayScreen(["a", "repeat", "b", "live"]))
     #expect(reader.selection == nil)
 }
@@ -180,7 +180,7 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     }
     let (old, plain, new) = (replayed("https://old.example.com/a"), replayed("completely harmless plain text"),
                              replayed("https://new.example.com/b"))
-    // Each replay writes its first row once, so all three rows carry the same revision.
+    // Each replay writes its first row once, so all three rows carry the same generation.
     #expect(Set([old, plain, new].map { $0.rows[0].generation }).count == 1)
     var viewport = Viewport()
     viewport.display(old)
@@ -229,9 +229,9 @@ private extension Viewport {
 
     /// The lines above the inset, from the canvas's top: the rows the view draws at the offset, raised by the lift.
     var canvasLines: [String] {
-        guard let source else { return [] }
+        guard let terminal else { return [] }
         let rows = max(1, (height - inset) / rowHeight), first = rowsOnCanvas.lowerBound
-        return (first..<(first + rows)).map { $0 < source.rowCount ? source.row(atAbsoluteIndex: $0).text : "" }
+        return (first..<(first + rows)).map { $0 < terminal.rowCount ? terminal.row(atAbsoluteIndex: $0).text : "" }
     }
 }
 
@@ -771,7 +771,7 @@ private extension Viewport {
     for i in 0..<5 { _ = terminal.write("row \(i)\r\n".utf8) }
     var viewport = mac(terminal)
     _ = viewport.press(1, before(0, 0))
-    #expect(viewport.source?.row(atAbsoluteIndex: viewport.top).text == "row 2")
+    #expect(viewport.terminal?.row(atAbsoluteIndex: viewport.top).text == "row 2")
     _ = terminal.write("row 5\r\nrow 6\r\n".utf8)
     viewport.display(terminal.snapshot())
     _ = viewport.drag(at(2, 4))
@@ -790,7 +790,7 @@ private extension Viewport {
     viewport.display(terminal.snapshot())
     viewport.scroll(by: -viewport.position)
     #expect(viewport.top == 0)
-    let first = viewport.source?.row(atAbsoluteIndex: viewport.top + 1).text
+    let first = viewport.terminal?.row(atAbsoluteIndex: viewport.top + 1).text
     _ = viewport.press(1, before(1, 0))
     _ = terminal.write("next\r\n".utf8)
     viewport.display(terminal.snapshot())
@@ -830,11 +830,11 @@ private extension Viewport {
     // The new screen's first link takes the number of the link the press holds.
     _ = terminal.write("\u{1b}c\u{1b}]8;;https://old.example\u{7}old\u{1b}]8;;\u{7}".utf8)
     viewport.display(terminal.snapshot())
-    let number = viewport.source!.rows[0][0].style.link
+    let number = viewport.terminal!.rows[0][0].style.link
     _ = viewport.press(1, at(0, 1), linkModifier: true)
     _ = terminal.write("\u{1b}c\u{1b}]8;;https://new.example\u{7}new\u{1b}]8;;\u{7}".utf8)
     viewport.display(terminal.snapshot())
-    #expect(viewport.source!.rows[0][0].style.link == number)
+    #expect(viewport.terminal!.rows[0][0].style.link == number)
     #expect(viewport.engagedLink == nil)
     #expect(named(viewport.release(at(0, 1), linkModifier: true)) == "none")
 }
@@ -843,7 +843,7 @@ private extension Viewport {
     var terminal = Terminal(size: .init(columns: 20, rows: 2))
     _ = terminal.write("\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7} more".utf8)
     var viewport = mac(terminal)
-    let number = viewport.source!.rows[0][0].style.link
+    let number = viewport.terminal!.rows[0][0].style.link
     #expect(named(viewport.press(1, at(0, 1), linkModifier: true)) == "none")
     #expect(viewport.engagedLink == .init(number: number, pressed: true))
     _ = viewport.drag(at(0, 6))
@@ -1052,7 +1052,7 @@ private extension Viewport {
     #expect(Viewport.pages(for: .key(.pageUp, modifiers: [])) == nil)
     viewport.scrollPage(by: -1)
     #expect(viewport.canvasLines.first == "row 40" && !viewport.isAtLatest)
-    viewport.selection = viewport.source?.line(through: viewport.top)
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
     viewport.prepareForInput()
     #expect(viewport.isAtLatest && viewport.selection == nil)
 }
@@ -1062,7 +1062,7 @@ private extension Viewport {
     var changes = [viewport.prepareForInput()]
     viewport.scrollPage(by: -1)
     changes.append(viewport.prepareForInput())
-    viewport.selection = viewport.source?.line(through: viewport.top)
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
     changes.append(viewport.prepareForInput())
     changes.append(viewport.prepareForInput())
     #expect(changes == [false, true, true, false])
@@ -1209,7 +1209,7 @@ private extension Viewport {
     var lift = Double(viewport.lift)
     _ = viewport.press(1, (45, 105 + lift))
     _ = viewport.drag((45, 250 + lift))
-    var last = viewport.selection.flatMap { viewport.source?.row(atAbsoluteIndex: $0.head.row).text }
+    var last = viewport.selection.flatMap { viewport.terminal?.row(atAbsoluteIndex: $0.head.row).text }
     #expect(last == viewport.canvasLines.last)
 
     // Ten points below the keyboard's top, history scrolls a row each twentieth of a second as the view rises.
@@ -1217,12 +1217,12 @@ private extension Viewport {
     _ = viewport.scrollSelection(at: 0)
     let scrolls = viewport.scrollSelection(at: 0.05)
     #expect(scrolls && Double(viewport.lift) == lift + 10)
-    last = viewport.selection.flatMap { viewport.source?.row(atAbsoluteIndex: $0.head.row).text }
+    last = viewport.selection.flatMap { viewport.terminal?.row(atAbsoluteIndex: $0.head.row).text }
     #expect(last == viewport.canvasLines.last)
     var time = 0.05, steps = 0
     while viewport.scrollSelection(at: time), steps < 200 { (time, steps) = (time + 0.05, steps + 1) }
     lift = Double(viewport.lift)
-    last = viewport.selection.flatMap { viewport.source?.row(atAbsoluteIndex: $0.head.row).text }
+    last = viewport.selection.flatMap { viewport.terminal?.row(atAbsoluteIndex: $0.head.row).text }
     #expect(viewport.isAtLatest && lift == 190)
     #expect(last == viewport.canvasLines.last && last?.hasPrefix("$") == true)
 }
@@ -1281,7 +1281,7 @@ private extension Viewport {
     let files = "\u{1b}]8;;file:///a.txt\u{7}a.txt\u{1b}]8;;\u{7} \u{1b}]8;;file:///b.txt\u{7}b.txt\u{1b}]8;;\u{7}"
     _ = terminal.write(files.utf8)
     var viewport = mac(terminal)
-    let a = viewport.source!.rows[0][0].style.link, b = viewport.source!.rows[0][6].style.link
+    let a = viewport.terminal!.rows[0][0].style.link, b = viewport.terminal!.rows[0][6].style.link
     var pressed = viewport.pressLink(at: at(0, 15))
     #expect(!pressed && viewport.engagedLink == nil)
 
@@ -1429,7 +1429,7 @@ private func barred(_ terminal: Terminal) -> Viewport {
     #expect(stops == ["$ false", "$ printf hi", "$ seq 6", "4"] && viewport.isAtLatest)
 
     func output(at point: (x: Double, y: Double)) -> String? {
-        viewport.output(at: point).map { viewport.source?.text(in: $0) ?? "" }
+        viewport.output(at: point).map { viewport.terminal?.text(in: $0) ?? "" }
     }
     #expect(output(at: at(1, 0)) == "1\n2\n3\n4\n5\n6")
     // The last command hasn't finished.
@@ -1729,7 +1729,7 @@ private func commandLine() -> Terminal {
 @Test func selectOutputTakesTheCommandAtTheTopOrTheLastFinishedAtTheLatest() {
     var viewport = mac(commandSession())
     func output(barHeight: Int = 0) -> String? {
-        viewport.output(barHeight: barHeight).map { viewport.source?.text(in: $0) ?? "" }
+        viewport.output(barHeight: barHeight).map { viewport.terminal?.text(in: $0) ?? "" }
     }
     #expect(output() == "1\n2\n3\n4\n5\n6")
     viewport.scroll(by: -75)

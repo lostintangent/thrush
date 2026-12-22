@@ -20,8 +20,8 @@ package struct Viewport {
     }
 
     /// The terminal the viewport shows, as a reader's copy holds it.
-    package var source: Terminal? { box?.terminal }
-    /// The source, which the viewport reads in place.
+    package var terminal: Terminal? { box?.terminal }
+    /// The terminal, which the viewport reads in place.
     var box: Box? {
         didSet { (taken, found) = (nil, nil) }
     }
@@ -516,7 +516,7 @@ package struct Viewport {
     /// agreement names it alone in both terminals, since a repeated line can't prove which copy a person
     /// was reading.
     private struct Lines {
-        let source: Terminal
+        let terminal: Terminal
         private(set) var lines: [(rows: ClosedRange<Int>, text: Int)] = []
         private(set) var lineAtRow: [Int] = []
         /// A number for each distinct text, keyed by its bytes, so lines compare as numbers. Lines matched
@@ -525,15 +525,15 @@ package struct Viewport {
         /// The lines with each text, in order.
         private var linesWithText: [[Int]]
 
-        init(_ source: Terminal, numberedLike other: Lines? = nil) {
-            self.source = source
+        init(_ terminal: Terminal, numberedLike other: Lines? = nil) {
+            self.terminal = terminal
             numbers = other?.numbers ?? [:]
-            numbers.reserveCapacity(numbers.count + source.rowCount)
-            lineAtRow.reserveCapacity(source.rowCount)
+            numbers.reserveCapacity(numbers.count + terminal.rowCount)
+            lineAtRow.reserveCapacity(terminal.rowCount)
             var start = 0
-            while start < source.rowCount {
-                let rows = source.logicalRows(containing: start)
-                let line = source.text(of: rows)
+            while start < terminal.rowCount {
+                let rows = terminal.logicalRows(containing: start)
+                let line = terminal.text(of: rows)
                 let text = numbers[line] ?? numbers.count
                 numbers[line] = text
                 lineAtRow.append(contentsOf: repeatElement(lines.count, count: rows.count))
@@ -590,9 +590,9 @@ package struct Viewport {
             let row = min(max(0, cell.row), old.lineAtRow.count - 1)
             let line = old.lineAtRow[row]
             guard let target = match(line, from: old, nearest: nearest) else { return nil }
-            let offset = old.source.cellOffset(of: .init(row: row, column: max(0, cell.column)), in: old.lines[line].rows)
+            let offset = old.terminal.cellOffset(of: .init(row: row, column: max(0, cell.column)), in: old.lines[line].rows)
             let rows = lines[target].rows
-            return source.cell(at: offset, in: rows) ?? .init(row: rows.upperBound, column: source.size.columns - 1)
+            return terminal.cell(at: offset, in: rows) ?? .init(row: rows.upperBound, column: terminal.size.columns - 1)
         }
 
         /// Where row `row` of `old` is here: on its matched line, or else at the near edge of the closest line around

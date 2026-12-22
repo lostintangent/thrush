@@ -19,9 +19,9 @@ extension TerminalMetalView {
     }
 
     var acceptsTerminalInput: Bool { inputAvailability != .blocked }
-    var selectedText: String? { viewport.selection.map { viewport.source?.text(in: $0) ?? "" } }
+    var selectedText: String? { viewport.selection.map { viewport.terminal?.text(in: $0) ?? "" } }
     /// VoiceOver reads what a sighted reader sees, so concealed text is blank. Copy keeps it.
-    var spokenSelectedText: String? { viewport.selection.map { viewport.source?.text(in: $0, spoken: true) ?? "" } }
+    var spokenSelectedText: String? { viewport.selection.map { viewport.terminal?.text(in: $0, spoken: true) ?? "" } }
 
     /// Sends input to the program from the latest. The view keeps Shift-Page Up and Shift-Page Down, which page
     /// through history once the native scroll in progress stops.

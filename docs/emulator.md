@@ -319,7 +319,7 @@ Storage is shaped so that printing writes each cell once, scrolling moves no cel
 
 The viewport keeps the copy it shows behind a reference, so the viewport stays small and its own copies don't move the whole terminal. It builds the rows it shows from the copy, the screen's and as many from history as a scroll, a taller canvas or a resize's wait brings into view.
 
-A renderer reads cells through `row[column]`, which returns a `Cell` with its text, width and resolved `style`, and caches each row's geometry by `row.generation`. Every write, erase and recycle stamps the row with a new screen revision, as creating a blank row does, so a cleared row never matches geometry cached for its old content. Both stay the same through every storage step, so the view doesn't change. The conformance harness checks after every step of every case that each generation names one row's cells.
+A renderer reads cells through `row[column]`, which returns a `Cell` with its text, width and resolved `style`, and caches each row's geometry by `row.generation`. Every write, erase and recycle stamps the row with a new generation, as creating a blank row does, so a cleared row never matches geometry cached for its old content. Both stay the same through every storage step, so the view doesn't change. The conformance harness checks after every step of every case that each generation names one row's cells.
 
 ## Writing Swift for the core
 

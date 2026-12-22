@@ -31,35 +31,35 @@ package struct LinkFinder {
     private static let first: UInt32 = 1 << 31
     private var next = first
 
-    /// What the last call found in each line it read, known by the revisions of its soft-wrapped rows, which change
+    /// What the last call found in each line it read, known by the generations of its soft-wrapped rows, which change
     /// with any change to their cells. A line keeps its links and their numbers until its rows change or it leaves
     /// the viewport.
     private var lines: [[UInt64]: [Found]] = [:]
 
     package init() {}
 
-    /// Reads every line again, as for another terminal, whose rows' revisions count on their own. Numbers carry
+    /// Reads every line again, as for another terminal, whose rows' generations count on their own. Numbers carry
     /// on, so a link held by its number never names one found later.
     package mutating func reset() { lines.removeAll() }
 
-    /// The URLs in `shown`, the rows of `transcript` in view. A URL that starts above them or ends below them is read
+    /// The URLs in `shown`, the rows of `terminal` in view. A URL that starts above them or ends below them is read
     /// whole, as far as a URI can run.
-    package mutating func find(in transcript: Terminal, rows shown: Range<Int>) -> [Found] {
-        let columns = transcript.size.columns
+    package mutating func find(in terminal: Terminal, rows shown: Range<Int>) -> [Found] {
+        let columns = terminal.size.columns
         let reach = Terminal.Links.uriLimit / max(1, columns) + 1
         var start = shown.lowerBound
-        while start > max(0, shown.lowerBound - reach), transcript.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
+        while start > max(0, shown.lowerBound - reach), terminal.row(atAbsoluteIndex: start).isWrapped { start -= 1 }
         var found: [Found] = []
         var read: [[UInt64]: [Found]] = [:]
         while start < shown.upperBound {
-            var rows = [transcript.row(atAbsoluteIndex: start)]
-            while start + rows.count < min(transcript.rowCount, shown.upperBound + reach) {
-                let row = transcript.row(atAbsoluteIndex: start + rows.count)
+            var rows = [terminal.row(atAbsoluteIndex: start)]
+            while start + rows.count < min(terminal.rowCount, shown.upperBound + reach) {
+                let row = terminal.row(atAbsoluteIndex: start + rows.count)
                 guard row.isWrapped else { break }
                 rows.append(row)
             }
             let line = rows.map { $0.generation }
-            let matches = read[line] ?? lines[line] ?? scan(rows, from: start, in: transcript)
+            let matches = read[line] ?? lines[line] ?? scan(rows, from: start, in: terminal)
             read[line] = matches
             for match in matches {
                 let runs = match.runs.compactMap { run in
@@ -74,15 +74,15 @@ package struct LinkFinder {
         return found
     }
 
-    /// Reads `rows`, which start at row `first` of `transcript`.
-    private mutating func scan(_ rows: [Terminal.Row], from first: Int, in transcript: Terminal) -> [Found] {
-        let columns = transcript.size.columns
+    /// Reads `rows`, which start at row `first` of `terminal`.
+    private mutating func scan(_ rows: [Terminal.Row], from first: Int, in terminal: Terminal) -> [Found] {
+        let columns = terminal.size.columns
         // Each cell's first scalar and its place. A blank cell reads as a space, and a wide cell's second
         // column is skipped.
         var scalars: [Unicode.Scalar] = []
         var places: [(row: Int, column: Int, width: Int)] = []
         for (index, row) in rows.enumerated() {
-            let end = transcript.textEnd(in: first + index)
+            let end = terminal.textEnd(in: first + index)
             var column = 0
             while column < end {
                 let cell = row.stored(at: column)
@@ -92,7 +92,7 @@ package struct LinkFinder {
             }
         }
         var matches: [Found] = []
-        let cut = transcript.isAlternate && rows[rows.count - 1].trimmedLength == columns
+        let cut = terminal.isAlternate && rows[rows.count - 1].trimmedLength == columns
         urls: for range in Self.urls(in: scalars, cut: cut) {
             var uri = ""
             var runs: [LinkRun] = []

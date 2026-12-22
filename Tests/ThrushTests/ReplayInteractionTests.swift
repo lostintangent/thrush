@@ -24,13 +24,13 @@ import UIKit
     view.sendInput(.text(" status"))
     #expect(writes == [Array(" status".utf8)])
     #expect(view.cursorRect == cursor)
-    #expect(view.viewport.source?.modes.cursorVisible == true)
+    #expect(view.viewport.terminal?.modes.cursorVisible == true)
     #expect(!view.viewport.reportsPointer)
 
     _ = shell.write("\u{1b}[?25l".utf8)
     view.replaceDisplayedTerminal(shell.snapshot())
     view.inputAvailability = .live
-    #expect(view.viewport.source?.modes.cursorVisible == false)
+    #expect(view.viewport.terminal?.modes.cursorVisible == false)
     #expect(view.viewport.reportsPointer)
 }
 

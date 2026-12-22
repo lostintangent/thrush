@@ -77,10 +77,10 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     func refresh() {
         if !metalView.acceptsTerminalInput { discardComposition() }
-        if previousGeneration != metalView.viewport.source?.generation || previousOffset != metalView.viewport.offset {
+        if previousGeneration != metalView.viewport.terminal?.generation || previousOffset != metalView.viewport.offset {
             accessibilityText = nil
             accessibleLinks = nil
-            previousGeneration = metalView.viewport.source?.generation
+            previousGeneration = metalView.viewport.terminal?.generation
             previousOffset = metalView.viewport.offset
             if isInOpenWindow, NSWorkspace.shared.isVoiceOverEnabled {
                 NSAccessibility.post(element: self, notification: .valueChanged)
@@ -100,7 +100,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         }
         syncHistory()
         // A program shapes the pointer as it draws, under a pointer that holds still.
-        if let shape = metalView.viewport.source?.pointerShape, shape != programCursor.shape {
+        if let shape = metalView.viewport.terminal?.pointerShape, shape != programCursor.shape {
             programCursor = (shape, Self.cursor(named: shape))
             if pointerLocation != nil { showCursor() }
         }
@@ -396,7 +396,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     override func selectAll(_ sender: Any?) {
-        guard let size = metalView.viewport.source?.size else { return }
+        guard let size = metalView.viewport.terminal?.size else { return }
         let top = metalView.viewport.top
         metalView.selection = .init(anchor: .init(row: top, column: 0),
                                     head: .init(row: top + size.rows - 1, column: size.columns - 1))
@@ -407,7 +407,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         switch menuItem.action {
         case #selector(copy(_:)): metalView.selectedText?.isEmpty == false
         case #selector(paste(_:)): metalView.acceptsTerminalInput && NSPasteboard.general.availableType(from: [.string]) != nil
-        case #selector(selectAll(_:)): metalView.viewport.source != nil
+        case #selector(selectAll(_:)): metalView.viewport.terminal != nil
         case #selector(selectOutput(_:)): menuItem.representedObject is Selection || metalView.output(barHeight: barHeight) != nil
         case #selector(performTextFinderAction(_:)), #selector(performFindPanelAction(_:)):
             NSTextFinder.Action(rawValue: menuItem.tag).map(canFind) ?? false
@@ -556,7 +556,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     }
 
     private func canFind(_ action: NSTextFinder.Action) -> Bool {
-        guard metalView.viewport.source != nil else { return false }
+        guard metalView.viewport.terminal != nil else { return false }
         switch action {
         case .showFindInterface, .nextMatch, .previousMatch: return true
         case .setSearchString: return metalView.findableSelection != nil
@@ -941,7 +941,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     /// the link under the pointer when it shows.
     private func installLinkToolTips(at time: TimeInterval) {
         let viewport = metalView.viewport
-        let layout = LinkToolTipLayout(generation: viewport.source?.generation, offset: viewport.offset,
+        let layout = LinkToolTipLayout(generation: viewport.terminal?.generation, offset: viewport.offset,
                                        cell: metalView.cellRect(.init(row: viewport.top, column: 0)))
         if let linkToolTips, linkToolTips.layout == layout || time - linkToolTips.installed < 0.25 { return }
         linkToolTips = (layout, time)
@@ -1277,8 +1277,8 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         let text = accessible.text
         if let selection = metalView.viewport.selection { return NSRange(text.range(of: selection)) }
         if let readingCaret, let index = text.index(of: readingCaret) { return NSRange(location: index, length: 0) }
-        guard let source = metalView.viewport.source else { return NSRange(location: 0, length: 0) }
-        let cursor = Viewport.Cell(row: source.history.count + source.cursorRow, column: source.cursorColumn)
+        guard let terminal = metalView.viewport.terminal else { return NSRange(location: 0, length: 0) }
+        let cursor = Viewport.Cell(row: terminal.history.count + terminal.cursorRow, column: terminal.cursorColumn)
         return NSRange(location: text.range(of: cursor).lowerBound, length: 0)
     }
 

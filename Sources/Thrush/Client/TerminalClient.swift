@@ -249,11 +249,11 @@ import UIKit
 }
 
 extension TerminalClient {
-    /// A change and the screen from the same turn of the client actor.
+    /// A change and the terminal from the same turn of the client actor.
     struct Update: Sendable {
         let change: ClientActor.Change
         /// The terminal, blank until a shell has drawn in it.
-        let screen: Terminal
+        let terminal: Terminal
         /// Whether there's a screen to show. A closed client always has its final one.
         let hasScreen: Bool
         /// Whether this update includes bytes from the wire, as a resize answer doesn't.
@@ -283,12 +283,12 @@ extension ClientActor {
             let update = update(try await nextChange())
             try Task.checkCancellation()
             let wasSynchronized = synchronized
-            synchronized = update.screen.modes.synchronizedOutput
+            synchronized = update.terminal.modes.synchronizedOutput
             if update.change == .output, !wasSynchronized, !synchronized {
-                if output.offer(update.screen, carriesBytes: update.carriesBytes) { Task { @MainActor in notify() } }
+                if output.offer(update.terminal, carriesBytes: update.carriesBytes) { Task { @MainActor in notify() } }
                 continue
             }
-            output.keep(update.screen)
+            output.keep(update.terminal)
             guard await deliver(update) else { return }
         }
     }
@@ -316,7 +316,7 @@ extension ClientActor {
 
     private func update(_ change: Change) -> TerminalClient.Update {
         defer { pendingBytes = false }
-        return .init(change: change, screen: snapshot(), hasScreen: hasScreen || status == .closed,
+        return .init(change: change, terminal: snapshot(), hasScreen: hasScreen || status == .closed,
                      carriesBytes: pendingBytes, shellRevision: shellRevision)
     }
 }

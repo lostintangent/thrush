@@ -21,8 +21,8 @@ import ThrushCore
     _ = terminal.write("\r\u{1b}[2K\u{1b}[32m~\u{1b}[0m # ".utf8)
     #expect(mailbox.offer(terminal.snapshot(), carriesBytes: true))
     let first = try #require(mailbox.take(notification: true))
-    #expect(first.screen.rows.last?.text == "~ # ")
-    view.display(first.screen)
+    #expect(first.terminal.rows.last?.text == "~ # ")
+    view.display(first.terminal)
 
     // These two reads can complete while the main actor is obtaining its drawable.
     _ = terminal.write("\u{1b}[32mclear\u{1b}[0m".utf8)
@@ -30,14 +30,14 @@ import ThrushCore
     _ = terminal.write("\r\n".utf8)
     #expect(!mailbox.offer(terminal.snapshot(), carriesBytes: true))
     let encode = try #require(mailbox.take())
-    #expect(encode.screen.rows.map(\.text) == ["~ # clear", ""])
-    view.display(encode.screen)
-    #expect(view.viewport.source?.generation == encode.screen.generation)
+    #expect(encode.terminal.rows.map(\.text) == ["~ # clear", ""])
+    view.display(encode.terminal)
+    #expect(view.viewport.terminal?.generation == encode.terminal.generation)
 
     // Drawing takes the latest frame without queuing a second wakeup.
     _ = terminal.write("X".utf8)
     #expect(!mailbox.offer(terminal.snapshot(), carriesBytes: true))
-    #expect(mailbox.take(notification: true)?.screen.rows.last?.text == "X")
+    #expect(mailbox.take(notification: true)?.terminal.rows.last?.text == "X")
     #expect(mailbox.take() == nil)
 }
 
@@ -65,16 +65,16 @@ import ThrushCore
     var seen: [String] = []
     // Leave ordinary frames for the next barrier, as if the view were still preparing its drawable.
     try await actor.readUpdates(into: mailbox, notify: {}) { update in
-        if let earlier = mailbox.take() { seen.append("pending " + earlier.screen.rows[0].text) }
-        let screen = update.screen
+        if let earlier = mailbox.take() { seen.append("pending " + earlier.terminal.rows[0].text) }
+        let terminal = update.terminal
         switch update.change {
         case .output:
-            #expect(await actor.snapshot().generation == screen.generation)
-            let state = screen.modes.synchronizedOutput ? "synchronized " : "released "
-            seen.append(state + screen.rows[0].text)
-        case .replay: seen.append("replay " + screen.rows[0].text)
+            #expect(await actor.snapshot().generation == terminal.generation)
+            let state = terminal.modes.synchronizedOutput ? "synchronized " : "released "
+            seen.append(state + terminal.rows[0].text)
+        case .replay: seen.append("replay " + terminal.rows[0].text)
         case .closed:
-            seen.append("ended " + screen.rows[0].text)
+            seen.append("ended " + terminal.rows[0].text)
             return false
         default:
             Issue.record("Unexpected client transition")

@@ -122,7 +122,7 @@ final class WorkflowDriver {
         let originalSubmitHook = view.onFrameSubmitted
         view.onFrameSubmitted = { [weak self] time, size, grid in
             originalSubmitHook?(time, size, grid)
-            guard let self, size != nil, let shown = view.viewport.source,
+            guard let self, size != nil, let shown = view.viewport.terminal,
                   let layout = WorkflowCapture.Layout(view: view, drawableGrid: grid) else { return }
             submittedGeneration = shown.generation
             inFlight[time] = SubmittedFrame(submittedAt: time, generation: shown.generation,
@@ -256,7 +256,7 @@ final class WorkflowDriver {
             if received == state.outputBytes {
                 let live = await client.actor.snapshot()
                 // The content the view shows, without the rows the drawing adds around the screen.
-                let accepted = view.viewport.source
+                let accepted = view.viewport.terminal
                 // The first draw can run before Core Animation has a drawable to give.
                 // Ask the native view to retry that dirty frame while the fixture holds its output.
                 if let accepted, submittedGeneration != accepted.generation, ContinuousClock.now >= redrawAfter {
@@ -322,11 +322,11 @@ final class WorkflowDriver {
 
     private func capture(_ entry: Entry) async throws {
         let base = String(format: "capture-%03d", entry.eventIndex), name = entry.name
-        guard let accepted = view.viewport.source, accepted.generation == entry.acceptedGeneration,
+        guard let accepted = view.viewport.terminal, accepted.generation == entry.acceptedGeneration,
               let frame = lastFrame, frame.generation == entry.renderedGeneration else {
             throw Failure("Missing the submitted grid for " + name)
         }
-        try verifyShowsScreen(view.viewport.source)
+        try verifyShowsScreen(view.viewport.terminal)
         let marker = WorkflowCapture(name: name, eventIndex: entry.eventIndex, view: view,
                                      terminal: accepted, layout: frame.layout, copied: entry.copiedText)
         try save(marker, as: base + ".json")

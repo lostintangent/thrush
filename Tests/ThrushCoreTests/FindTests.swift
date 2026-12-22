@@ -28,8 +28,8 @@ private func cells(_ anchorRow: Int, _ anchorColumn: Int, _ headRow: Int, _ head
 
 /// The text of the logical line through the current match.
 private func currentLine(_ viewport: Viewport) -> String? {
-    guard let source = viewport.source, let index = viewport.currentMatch else { return nil }
-    return source.text(in: source.line(through: viewport.matches[index].anchor.row))
+    guard let terminal = viewport.terminal, let index = viewport.currentMatch else { return nil }
+    return terminal.text(in: terminal.line(through: viewport.matches[index].anchor.row))
 }
 
 @Test func aMatchIsWholeCellsOnOneLineAcrossSoftWrapsAndMatchesNeverOverlap() {
@@ -171,7 +171,7 @@ private func fourErrors() -> Terminal {
     }
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.count == 1_004 && viewport.currentMatch == nil)
-    #expect(viewport.matches.allSatisfy { viewport.source?.text(in: $0) == "error" })
+    #expect(viewport.matches.allSatisfy { viewport.terminal?.text(in: $0) == "error" })
     var fresh = mac(terminal)
     fresh.find("error", matchCase: false, next: true)
     #expect(viewport.matches == fresh.matches)
@@ -194,7 +194,7 @@ private func fourErrors() -> Terminal {
     terminal.resize(to: .init(columns: 7, rows: 4))
     viewport.display(terminal.snapshot())
     #expect(viewport.matches.count == 8 && currentLine(viewport) == "say error 7")
-    #expect(viewport.matches.allSatisfy { viewport.source?.text(in: $0) == "error" })
+    #expect(viewport.matches.allSatisfy { viewport.terminal?.text(in: $0) == "error" })
 
     var replayed = Terminal(size: terminal.size)
     _ = replayed.write(terminal.replay())
@@ -207,7 +207,7 @@ private func fourErrors() -> Terminal {
     viewport.find("error", matchCase: false, next: true)
     _ = terminal.write("\u{1b}cerror".utf8)
     viewport.display(terminal.snapshot())
-    #expect(viewport.matches.last.map { viewport.source?.text(in: $0) } == "error" && viewport.currentMatch == nil)
+    #expect(viewport.matches.last.map { viewport.terminal?.text(in: $0) } == "error" && viewport.currentMatch == nil)
 }
 
 @Test func eachMatchFindShowsPopsAndSettlesUnlessTheViewReducesMotion() {

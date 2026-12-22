@@ -21,7 +21,7 @@ extension Terminal.Buffer {
     /// Puts history's rows and the screen's in one list, changes the height and then the width there, and takes the
     /// screen back from around the cursor. Keeps `prompt` rows above the cursor as they are, with the cursor's line, as
     /// `reflow` says.
-    mutating func resize(to newSize: Terminal.Size, keepingRowsAbove prompt: Int, revision: inout UInt64) {
+    mutating func resize(to newSize: Terminal.Size, keepingRowsAbove prompt: Int, generation: inout UInt64) {
         // A saved cursor stays on the screen, since a replay can only save it there. It's all an inactive
         // alternate screen has to resize.
         defer {
@@ -39,7 +39,7 @@ extension Terminal.Buffer {
                                                        history: history.currentShellCount)
         var lines = history.removeRows()
         lines += visible
-        fill(&lines, to: top + newSize.rows, columns: newSize.columns, generation: revision)
+        fill(&lines, to: top + newSize.rows, columns: newSize.columns, generation: generation)
         // Rows that history has no room for go before a wider screen can join them.
         let dropped = max(0, top - limit)
         lines.removeFirst(dropped)
@@ -56,15 +56,15 @@ extension Terminal.Buffer {
                 // screen that hasn't scrolled, it moves with its line, as far as the bottom row.
                 let row = top > shell ? cursor - top : newSize.rows - 1
                 lines = reflow(lines, to: newSize, keeping: max(shell, cursor - prompt)...cursor, shell: &shell,
-                               cursor: &cursor, saved: &savedRow, generation: revision)
+                               cursor: &cursor, saved: &savedRow, generation: generation)
                 top = max(shell, cursor - row)
-                fill(&lines, to: top + newSize.rows, columns: newSize.columns, generation: revision)
+                fill(&lines, to: top + newSize.rows, columns: newSize.columns, generation: generation)
             }
         }
         // Distinct row generations let a renderer recognize moving lines after the next scroll.
         for index in lines.indices {
-            revision &+= 1
-            lines[index].generation = revision
+            generation &+= 1
+            lines[index].generation = generation
         }
         rows = Array(lines[top...])
         // A screen that takes every row shares their storage, so history lets it go rather than copy it.

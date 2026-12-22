@@ -237,7 +237,7 @@ func pointer(handle: Int, event: Int, button: Int, clicks: Int, modifiers: Int, 
 /// length, which is 0 while the view's own shows.
 @_expose(wasm, "thrush_pointer_shape")
 func pointerShape(handle: Int) -> Int {
-    withViewport(handle) { output.store($0.source?.pointerShape ?? "") }
+    withViewport(handle) { output.store($0.terminal?.pointerShape ?? "") }
 }
 
 /// A wheel turns `distance` device pixels toward newer lines at a point, with `modifiers` as `thrush_key` takes
@@ -294,8 +294,8 @@ func link(handle: Int, x: Double, y: Double) -> Int {
 @_expose(wasm, "thrush_selected_text")
 func selectedText(handle: Int) -> Int {
     withViewport(handle) { viewport in
-        guard let selection = viewport.selection, let source = viewport.source else { return 0 }
-        return output.store(source.text(in: selection))
+        guard let selection = viewport.selection, let terminal = viewport.terminal else { return 0 }
+        return output.store(terminal.text(in: selection))
     }
 }
 
@@ -706,7 +706,7 @@ private final class View {
         output.put(viewport.currentMatchNumber)
         if let colors = frame.colors {
             for color in colors { output.put(color) }
-            output.put(theme.backgroundOpacity(under: viewport.source?.programColors ?? .init()))
+            output.put(theme.backgroundOpacity(under: viewport.terminal?.programColors ?? .init()))
         }
         for row in frame.rows {
             output.put(row.id)

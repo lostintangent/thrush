@@ -55,7 +55,7 @@ enum NativeWorkflowActions {
             throw Failure("The accessible text contains multiple matches for the requested selection.")
         }
         try probe.select(range, in: fullText)
-        guard let selection = view.selection, let shown = view.viewport.source else {
+        guard let selection = view.selection, let shown = view.viewport.terminal else {
             throw Failure("The native view did not retain its compiler-path selection.")
         }
         let endRow = copy.end.column == 0 ? copy.end.row - 1 : copy.end.row

@@ -303,8 +303,8 @@ import ThrushCore
                 clientLifetime = view.client.actor.beginViewLifetime()
                 // A view that takes a client another view let go of, as a tab moved to another window does, draws
                 // that view's newest screen as it shows, rather than nothing until the client answers.
-                if !hasScreen, let screen = view.client.output?.newest {
-                    metalView?.replaceDisplayedTerminal(screen)
+                if !hasScreen, let terminal = view.client.output?.newest {
+                    metalView?.replaceDisplayedTerminal(terminal)
                     hasScreen = true
                 }
                 // A view that attaches again holds keys until its client answers, as it does while it reconnects,
@@ -471,7 +471,7 @@ import ThrushCore
                                                         cellPixels: metalView.metrics?.cellPixels),
                   lifetime == stamp, await apply(first, stamp: stamp) else { return }
 
-            let mailbox = OutputMailbox(screen: first.hasScreen ? first.screen : nil)
+            let mailbox = OutputMailbox(terminal: first.hasScreen ? first.terminal : nil)
             output = mailbox
             client.output = mailbox
             // The producer keeps only the client actor and this attachment's mailbox while waiting.
@@ -503,7 +503,7 @@ import ThrushCore
         }
 
         private func present(_ output: Output) {
-            metalView?.display(output.screen)
+            metalView?.display(output.terminal)
             hasScreen = true
             if output.carriesBytes { noteOutput() }
         }
@@ -515,18 +515,18 @@ import ThrushCore
         }
 
         private func apply(_ update: TerminalClient.Update, stamp: UInt64) async -> Bool {
-            let screen = update.screen
+            let terminal = update.terminal
             shellRevision = update.shellRevision
             switch update.change {
             case .ready(resumed: false):
                 metalView?.reset()
-                metalView?.display(screen)
+                metalView?.display(terminal)
                 hasScreen = true
                 phase = .connected
                 probe.observe?(.ready(resumed: false))
             case .replaced:
                 metalView?.cancelPendingInput()
-                metalView?.replaceDisplayedTerminal(screen, as: .newShell)
+                metalView?.replaceDisplayedTerminal(terminal, as: .newShell)
                 hasScreen = true
                 phase = .connected
                 probe.observe?(.ready(resumed: false))
@@ -534,9 +534,9 @@ import ThrushCore
             case .ready(resumed: true):
                 probe.observe?(.ready(resumed: true))
             case .output:
-                present(Output(screen: screen, carriesBytes: update.carriesBytes))
+                present(Output(terminal: terminal, carriesBytes: update.carriesBytes))
             case .replay:
-                metalView?.replaceDisplayedTerminal(screen)
+                metalView?.replaceDisplayedTerminal(terminal)
                 hasScreen = true
                 phase = .connected
                 if update.carriesBytes { probe.observe?(.output) }
@@ -544,13 +544,13 @@ import ThrushCore
                 // A view without a screen shows the one the client kept, so a parked shell reattaches under its last
                 // output. Replacing one it shows would drop captured buttons, the pointer and held synchronized output.
                 if !hasScreen, update.hasScreen {
-                    metalView?.replaceDisplayedTerminal(screen)
+                    metalView?.replaceDisplayedTerminal(terminal)
                     hasScreen = true
                 }
                 phase = update.change == .displaced ? .displaced : .connecting
                 return phase != .displaced
             case .closed:
-                await finishClose(screen, stamp: stamp)
+                await finishClose(terminal, stamp: stamp)
                 return false
             }
             return true

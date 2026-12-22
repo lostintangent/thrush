@@ -26,7 +26,7 @@ private func viewport(_ terminal: Terminal, metrics: GridMetrics = metrics) -> V
 
 private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at time: Double = 0,
                   reducesMotion: Bool = false) -> Viewport.Frame {
-    let canvas = viewport.metrics!.canvas(for: viewport.source!.size)
+    let canvas = viewport.metrics!.canvas(for: viewport.terminal!.size)
     return viewport.frame(width: canvas.width, height: canvas.height, theme: .dark, accent: accent, at: time,
                           reducesMotion: reducesMotion)!
 }
@@ -620,19 +620,19 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     // A turn holds the 2-row frame while the canvas grows by a row, which draws around the held rows.
     viewport.beginHold()
     viewport.layout(height: metrics.canvas(for: .init(columns: 16, rows: 3)).height, metrics: metrics, inset: 0)
-    let source = try #require(viewport.source)
+    let shown = try #require(viewport.terminal)
     #expect(viewport.top == 2 && viewport.shown.count == 3 && viewport.rowsAround == 1)
-    viewport.selection = source.line(through: 2)
+    viewport.selection = shown.line(through: 2)
     viewport.pointedLink = viewport.foundLinks[0].number
 
     // A row above and below the shown ones, so the held rows start at row 1 of the content and end on the cursor's,
     // on a canvas the held grid's 2 rows and the 2 around them fill.
-    let held = (1..<source.rowCount).map(source.row(atAbsoluteIndex:))
+    let held = (1..<shown.rowCount).map(shown.row(atAbsoluteIndex:))
     let size = Terminal.Size(columns: 16, rows: 4)
     let canvas = metrics.canvas(for: size)
     let frame = viewport.frame(width: canvas.width, height: canvas.height, theme: .dark)
-    #expect(pictured(frame) == expected(source, rows: held, cursorRow: held.count - 1, on: size,
-                                          selection: source.line(through: 2).shifted(by: -1),
+    #expect(pictured(frame) == expected(shown, rows: held, cursorRow: held.count - 1, on: size,
+                                          selection: shown.line(through: 2).shifted(by: -1),
                                           links: [RowLinks(found: [0..<14]), RowLinks(),
                                                   RowLinks(found: [0..<14], engaged: [0..<14]), RowLinks(),
                                                   RowLinks()]))
@@ -667,7 +667,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     var resized = terminal
     resized.resize(to: narrow)
     #expect(viewport.isResizedAhead)
-    #expect(try #require(viewport.source).text(lastLines: 20) == resized.text(lastLines: 20))
+    #expect(try #require(viewport.terminal).text(lastLines: 20) == resized.text(lastLines: 20))
     #expect(pictured(draw(narrow)) == expected(resized, links: links(resized)))
 
     // The answer follows output the program wrote at the old size. The copy numbered its rows on its own, so the

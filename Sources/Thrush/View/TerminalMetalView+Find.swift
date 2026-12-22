@@ -36,9 +36,9 @@ extension TerminalMetalView {
     private func announceMatches(stepped: Bool) {
         let status = matchStatus
         guard !status.isEmpty else { return }
-        guard stepped, let source = viewport.source, let index = viewport.currentMatch else { return announce(status) }
-        let line = source.line(through: viewport.matches[index].anchor.row)
-        announce("\(status), \(source.text(in: line, spoken: true))")
+        guard stepped, let terminal = viewport.terminal, let index = viewport.currentMatch else { return announce(status) }
+        let line = terminal.line(through: viewport.matches[index].anchor.row)
+        announce("\(status), \(terminal.text(in: line, spoken: true))")
     }
 
     /// The selection as a query, which can't hold a line break.
@@ -74,7 +74,7 @@ extension TerminalMetalView {
 
     package override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
-        case #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)): viewport.source != nil
+        case #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)): viewport.terminal != nil
         case #selector(useSelectionForFind(_:)): findableSelection != nil
         default: super.canPerformAction(action, withSender: sender)
         }

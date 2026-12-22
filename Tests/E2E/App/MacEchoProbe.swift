@@ -94,7 +94,7 @@ final class MacEchoProbe {
     /// The text on the cursor's row before the cursor, as the view shows it. A program can move the cursor past a space
     /// without writing it, as Codex does over an erased cell, so the cells the cursor passed read as spaces.
     private var beforeCursor: String {
-        guard let shown = host.view.viewport.source else { return "" }
+        guard let shown = host.view.viewport.terminal else { return "" }
         let before = shown.text(inRow: shown.cursorRow).prefix(shown.cursorColumn)
         return before + String(repeating: " ", count: max(0, shown.cursorColumn - before.count))
     }
@@ -102,7 +102,7 @@ final class MacEchoProbe {
     private func shows(_ typed: String) -> Bool { beforeCursor.hasSuffix(typed) }
 
     private func screenContains(_ text: String) -> Bool {
-        guard let shown = host.view.viewport.source else { return false }
+        guard let shown = host.view.viewport.terminal else { return false }
         return (0..<shown.size.rows).contains { shown.text(inRow: $0).contains(text) }
     }
 
@@ -119,10 +119,10 @@ final class MacEchoProbe {
 
     /// Waits until the screen hasn't changed for `seconds`.
     private func settle(_ seconds: Double = 1) async throws {
-        var generation = host.view.viewport.source?.generation
+        var generation = host.view.viewport.terminal?.generation
         var since = CACurrentMediaTime()
         try await wait("The screen must settle", seconds: 60) {
-            let now = host.view.viewport.source?.generation
+            let now = host.view.viewport.terminal?.generation
             if now != generation { (generation, since) = (now, CACurrentMediaTime()) }
             return CACurrentMediaTime() - since >= seconds
         }
@@ -159,14 +159,14 @@ final class MacEchoProbe {
         programs.append(Program(name: "shell", echoes: echoes))
 
         try NativeWorkflowActions.input(.text("vim\r"), view: host.view)
-        try await wait("Vim must start") { host.view.viewport.source?.isAlternate == true && screenContains("~") }
+        try await wait("Vim must start") { host.view.viewport.terminal?.isAlternate == true && screenContains("~") }
         try await settle()
         try press("i")
         echoes = []
         for line in 0..<Self.lines {
             if line > 0 {
                 try press("\r")
-                try await wait("Vim must start a new line") { host.view.viewport.source?.cursorRow == line }
+                try await wait("Vim must start a new line") { host.view.viewport.terminal?.cursorRow == line }
             }
             try await settle(Self.pause)
             echoes += try await type()
@@ -175,7 +175,7 @@ final class MacEchoProbe {
         try press("\u{1b}")
         try NativeWorkflowActions.input(.text(":q!\r"), view: host.view)
         try await wait("Vim must quit to the prompt") {
-            host.view.viewport.source?.isAlternate == false && beforeCursor.hasSuffix("thrush$ ")
+            host.view.viewport.terminal?.isAlternate == false && beforeCursor.hasSuffix("thrush$ ")
         }
 
         try NativeWorkflowActions.input(.text("codex\r"), view: host.view)

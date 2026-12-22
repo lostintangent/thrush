@@ -401,7 +401,7 @@ package final class TerminalMetalView: PlatformView {
         gridSize = next
         #if os(macOS)
         // The program answers a grid at once, so the frame for the new canvas waits for the answer to fill it.
-        if onGridSizeChange != nil, let shown = viewport.source?.size { framePacer.awaitsAnswer = shown != next }
+        if onGridSizeChange != nil, let shown = viewport.terminal?.size { framePacer.awaitsAnswer = shown != next }
         #endif
         onGridSizeChange?(next)
     }
@@ -582,7 +582,7 @@ package final class TerminalMetalView: PlatformView {
 
     /// Follows the colors the displayed program set over the theme.
     private func showProgramColors() {
-        let colors = viewport.source?.programColors ?? .init()
+        let colors = viewport.terminal?.programColors ?? .init()
         guard colors != programColors else { return }
         let background = (color(.background), backgroundOpacity)
         programColors = colors
@@ -628,11 +628,11 @@ package final class TerminalMetalView: PlatformView {
         // replaces it.
         let isSettled = !viewport.isResizedAhead
         #endif
-        if replacement == nil, isSettled, viewport.source?.generation == next.generation { return }
+        if replacement == nil, isSettled, viewport.terminal?.generation == next.generation { return }
         guard applyToViewport(next, as: replacement, holdsForLift: holdsForLift) else { return }
         #if os(macOS)
         if replacement != nil { macInput.invalidateAccessibleText() }
-        if viewport.source?.size == gridSize { framePacer.awaitsAnswer = false }
+        if viewport.terminal?.size == gridSize { framePacer.awaitsAnswer = false }
         #endif
         showProgramColors()
         #if os(iOS)
@@ -647,7 +647,7 @@ package final class TerminalMetalView: PlatformView {
     private func applyToViewport(_ next: Terminal, as replacement: Viewport.Replacement?, holdsForLift: Bool) -> Bool {
         #if os(iOS)
         if holdsGridGeometry {
-            if waitingFrame != nil || next.size != viewport.source?.size {
+            if waitingFrame != nil || next.size != viewport.terminal?.size {
                 holdFrame(next, as: replacement)
                 if next.size == heldGrid {
                     heldGrid = nil
@@ -680,7 +680,7 @@ package final class TerminalMetalView: PlatformView {
     /// A frame drawn before the program answers the canvas's grid shows the terminal resized ahead of the answer,
     /// rather than the old grid with a blank strip where the canvas grew or cut off where it shrank.
     private func resizeAheadOfAnswer() {
-        guard onGridSizeChange != nil, let gridSize, let shown = viewport.source?.size, shown != gridSize else { return }
+        guard onGridSizeChange != nil, let gridSize, let shown = viewport.terminal?.size, shown != gridSize else { return }
         viewport.resizeAhead(to: gridSize)
         refreshInteraction()
     }
@@ -746,7 +746,7 @@ package final class TerminalMetalView: PlatformView {
             // The new bounds and the first frame drawn for them commit together.
             nextFramePresentsWithTransaction = true
             updateGeometry()
-            if let waiting { take(waiting.screen, as: waiting.replacement) }
+            if let waiting { take(waiting.terminal, as: waiting.replacement) }
         }
     }
     /// Called when a frame at the grid the hold waits for arrives. It waits until the hold ends.
@@ -755,20 +755,20 @@ package final class TerminalMetalView: PlatformView {
     private var heldGrid: Terminal.Size?
     /// A frame the held picture can't show waits for the turn or lift animation to end, and a later frame takes
     /// its place. It's still a replacement when one it took the place of was.
-    private var waitingFrame: (screen: Terminal, replacement: Viewport.Replacement?)?
+    private var waitingFrame: (terminal: Terminal, replacement: Viewport.Replacement?)?
 
     /// Publishes the grid that fits the canvas's destination viewport above the inset while the held frame stays on
     /// screen, in the turn's animation with the keyboard down and again when it ends. Returns whether the hold still
     /// waits for a frame at that grid. It doesn't once the newest frame, waiting or shown, is at it, as when a turn
     /// and its reverse coalesce into no resize at all.
     func publishHeldGrid(for viewport: CGSize) -> Bool {
-        guard holdsGridGeometry, let metrics, self.viewport.source != nil, viewport.width > 0, viewport.height > 0 else {
+        guard holdsGridGeometry, let metrics, self.viewport.terminal != nil, viewport.width > 0, viewport.height > 0 else {
             return false
         }
         let next = metrics.size(in: viewport, inset: canvasLayout?.inset ?? 0)
         publishGrid(next)
         // Measured after publishing, so a frame that answers at once counts.
-        heldGrid = (waitingFrame?.screen ?? self.viewport.source)?.size != next ? next : nil
+        heldGrid = (waitingFrame?.terminal ?? self.viewport.terminal)?.size != next ? next : nil
         return heldGrid != nil
     }
 
@@ -812,7 +812,7 @@ package final class TerminalMetalView: PlatformView {
                 layer.removeAnimation(forKey: key)
             }
         }
-        take(waiting.screen, as: waiting.replacement, holdsForLift: false)
+        take(waiting.terminal, as: waiting.replacement, holdsForLift: false)
     }
     #endif
 
@@ -945,7 +945,7 @@ package final class TerminalMetalView: PlatformView {
         if visible {
             // A view that let go of its copy shows the newest output at once, as a new view does, rather than nothing
             // while a synchronized update finishes.
-            if viewport.source == nil { show(synchronizedOutput.release(at: .infinity)) }
+            if viewport.terminal == nil { show(synchronizedOutput.release(at: .infinity)) }
             #if os(macOS)
             if showsFrame { invalidateFrame() } else { needsLayout = true }
             #else
@@ -1062,7 +1062,7 @@ package final class TerminalMetalView: PlatformView {
     /// aside, as it does what comes after it.
     func drawFirstFrame() {
         guard !active, !showsFrame else { return }
-        show(synchronizedOutput.handOver(at: CACurrentMediaTime(), endingHold: viewport.source == nil))
+        show(synchronizedOutput.handOver(at: CACurrentMediaTime(), endingHold: viewport.terminal == nil))
         drawing = .firstFrame
         drawAsItShows()
     }
@@ -1189,7 +1189,7 @@ package final class TerminalMetalView: PlatformView {
         #endif
         prepareRenderer()
         guard let renderer, let metrics, metalLayer.drawableSize != .zero else { return }
-        guard viewport.source != nil || submissionCount > 0 else {
+        guard viewport.terminal != nil || submissionCount > 0 else {
             // A view that has no screen yet and has drawn nothing leaves its layer empty, and the layer's background,
             // or the canvas's while it's translucent, shows what the cleared frame would. Its first frame comes with
             // the first screen its client hands it, so a new tab spends nothing on a drawable before then.
@@ -1229,7 +1229,7 @@ package final class TerminalMetalView: PlatformView {
                 if frame.gpuCompleted { finishFinalFrame() } else { invalidateFrame() }
             }
             let timing = presented == nil && onFrameCompleted == nil ? nil : FrameTiming(
-                .init(generation: viewport.source?.generation ?? 0, submittedAt: submitted),
+                .init(generation: viewport.terminal?.generation ?? 0, submittedAt: submitted),
                 drawable: drawable, completed: onFrameCompleted, presented: presented)
             buffer.addCompletedHandler { [weak self] command in
                 let completed = command.status == .completed
@@ -1262,7 +1262,7 @@ package final class TerminalMetalView: PlatformView {
             #endif
             if let onFrameSubmitted {
                 // The screen's cells, below the rows the viewport shows above them.
-                let (size, top) = (viewport.source?.size, viewport.offset)
+                let (size, top) = (viewport.terminal?.size, viewport.offset)
                 let grid = CGRect(x: CGFloat(metrics.x(0)), y: CGFloat(metrics.y(top) - Float(viewport.part)),
                                   width: CGFloat(metrics.x(size?.columns ?? 0) - metrics.x(0)),
                                   height: CGFloat(metrics.y(top + (size?.rows ?? 0)) - metrics.y(top)))

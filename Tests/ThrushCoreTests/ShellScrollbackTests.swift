@@ -38,7 +38,7 @@ func newShellMovesTheNormalScreenIntoHistory(inAlternateScreen: Bool) throws {
     #expect(end.last?.isWrapped == true)
 }
 
-// Clearing a row keeps its old cells in storage, and they aren't part of the transcript.
+// Clearing a row keeps its old cells in storage, and a new shell's history leaves them out.
 @Test func newShellKeepsNothingBelowTheLastLineAfterAClear() {
     var terminal = Terminal(size: .init(columns: 6, rows: 4))
     _ = terminal.write("one\r\ntwo\r\nthree\r\nfour\u{1b}[2J\u{1b}[Hhi".utf8)
