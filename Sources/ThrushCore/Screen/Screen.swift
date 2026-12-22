@@ -29,10 +29,12 @@ extension Terminal {
 
         /// Keeps the newest `limit` rows. Popping a row moves it rather than copying it, so the rows pass through
         /// `newestFirst` on their way into pages.
-        init(_ rows: consuming [Row], limit: Int, evictedRows: Int = 0) {
+        init(_ rows: consuming [Row], limit: Int, evictedRows: Int = 0, previousShellCount: Int = 0) {
             self.limit = limit
             count = Swift.min(rows.count, limit)
-            self.evictedRows = evictedRows &+ (rows.count - count)
+            let evicted = rows.count - count
+            self.evictedRows = evictedRows &+ evicted
+            self.previousShellCount = Swift.max(0, previousShellCount - evicted)
             var newestFirst: [Row] = []
             newestFirst.reserveCapacity(count)
             for _ in 0..<count { newestFirst.append(rows.removeLast()) }
@@ -50,13 +52,6 @@ extension Terminal {
 
         /// The rows this shell added, which a taller grid can pull back onto the screen.
         package var currentShellCount: Int { count - previousShellCount }
-
-        func retainingPreviousShells() -> Self {
-            if previousShellCount == count { return self }
-            return Self(Array(prefix(previousShellCount)), limit: limit, evictedRows: evictedRows)
-        }
-
-        mutating func markPreviousShells() { previousShellCount = count }
 
         package var startIndex: Int { 0 }
         package var endIndex: Int { count }
@@ -367,21 +362,29 @@ extension Terminal {
             links = links.linksOnly
         }
 
+        /// A blank screen for a new shell, with the previous shells above it in history, and the current one's lines too
+        /// when it has ended.
         func startingShell(at size: Size, historyLimit: Int, includingCurrentShell: Bool) -> Self {
-            let history = includingCurrentShell ? normal.history : normal.history.retainingPreviousShells()
-            // The new shell's limit can differ, and a smaller one evicts the oldest rows.
-            var previousShells = History(Array(history), limit: historyLimit, evictedRows: history.evictedRows)
+            let normal = normal, history = normal.history
+            var previousShells = includingCurrentShell ? Array(history) : Array(history.prefix(history.previousShellCount))
             if includingCurrentShell {
                 // Keep blank lines within the transcript and omit unused space below it.
                 let rows = normal.visible
-                if let last = rows.lastIndex(where: { $0.hasContent || $0.isWrapped }) {
-                    for var row in rows[...last] { previousShells.append(&row) }
-                }
+                if let last = rows.lastIndex(where: { $0.hasContent || $0.isWrapped }) { previousShells += rows[...last] }
             }
             var next = Self(size: size, historyLimit: historyLimit, generation: revision &+ 1)
             next.links = links
             next.resets = resets
-            next.active.prependPreviousShells(previousShells, fromColumns: normal.size.columns, revision: &next.revision)
+            let count = previousShells.count
+            next.active.history = History(consume previousShells, limit: historyLimit, evictedRows: history.evictedRows,
+                                          previousShellCount: count)
+            if size != normal.size {
+                // The lines rewrap above a blank screen of the old size.
+                var transcript = Buffer(size: normal.size)
+                transcript.history = next.active.history
+                transcript.resize(to: size, keepingRowsAbove: 0, revision: &next.revision)
+                next.active.history = transcript.history
+            }
             return next
         }
 

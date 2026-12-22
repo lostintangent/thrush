@@ -313,6 +313,14 @@ func historyKeepsItsTerminalsLimit(limit: Int) {
     #expect(snapshot.history.allSatisfy { $0.isWrapped && $0[0].width == 2 && $0[1].width == 0 })
 }
 
+/// Without history, narrowing keeps the end of the line that runs off the top, in the reference's rows.
+@Test func narrowingWithoutHistoryKeepsTheEndOfTheTopLine() {
+    var terminal = Terminal(size: .init(columns: 10, rows: 6), historyLimit: 0)
+    _ = terminal.write("abcdefghijklmnopqrst\r\nABCDEFGHIJKLMNOPQRST\r\nx".utf8)
+    terminal.resize(to: .init(columns: 5, rows: 6))
+    #expect(terminal.snapshot().rows.map(\.text) == ["pqrst", "ABCDE", "FGHIJ", "KLMNO", "PQRST", "x"])
+}
+
 @Test func aResizeKeepsTheCursorOnItsLineWhenALineBelowItRewraps() {
     // The line below takes the blank rows under it, and the cursor and the one it saved stay on x.
     var fresh = Terminal(size: .init(columns: 10, rows: 5))

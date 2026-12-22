@@ -147,8 +147,8 @@ func shellBoundaryPreservesHostSettingsAndResetsProgramState(replaying: Bool) {
 @Test func historyKeepsCountingPastTheLargestInt() {
     let blank = Terminal.Row(columns: 4, generation: 0)
     let limit = 1_000
-    var history = Terminal.History(Array(repeating: blank, count: limit - 2), limit: limit, evictedRows: .max - 1)
-    history.markPreviousShells()
+    var history = Terminal.History(Array(repeating: blank, count: limit - 2), limit: limit, evictedRows: .max - 1,
+                                   previousShellCount: limit - 2)
     for _ in 0..<5 {
         var row = blank
         history.append(&row)

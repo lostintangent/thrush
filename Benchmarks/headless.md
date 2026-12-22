@@ -1,6 +1,6 @@
 # Headless recording measurements
 
-Thrush sustained **1,595.59 MiB/s** at 80 × 24 and resized a grid with 1,000 history rows in **0.662 ms at p95** in the slowest full-history case. The benchmark exercises the emulator directly, from incoming bytes to updated cells and generated replies.
+Thrush sustained **1,595.59 MiB/s** at 80 × 24 and resized a grid with 1,000 history rows in **0.255 ms at p95** in the slowest full-history case. The benchmark exercises the emulator directly, from incoming bytes to updated cells and generated replies.
 
 ## Recorded Mac measurements
 
@@ -51,19 +51,29 @@ A view holds a copy of the terminal it draws while output streams, so the runner
 | 1,000 rows, copy held | 80 × 24 | 497.2 | 10.000 |
 | 10,000 rows, copy held | 80 × 24 | 471.3 | 12.380 |
 
-Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 14 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call.
+Resizing the normal screen can reflow its history even while Vim’s alternate screen is visible. The table includes every resize that began with **1,000 rows in the normal screen’s history**. Across all 20 recorded resize operations, every p95 fell within the 8.333 ms budget for one 120 Hz frame. The timer measures the synchronous resize call. Each p95 is the median of three Release runs on the Mac above under one-minute loads near 90.
 
 | Active screen | Grid change | Resize p95 (ms) |
 | --- | --- | ---: |
-| Normal | 80 × 24 → 40 × 32 | 0.660 |
-| Normal | 40 × 32 → 80 × 14 | 0.286 |
-| Normal | 80 × 14 → 80 × 24 | 0.071 |
-| Alternate | 80 × 24 → 40 × 32 | 0.662 |
-| Alternate | 40 × 32 → 80 × 14 | 0.285 |
-| Normal, at zsh’s prompt | 80 × 24 → 40 × 32 | 0.298 |
-| Normal, at zsh’s prompt | 40 × 32 → 80 × 14 | 0.197 |
+| Normal | 80 × 24 → 40 × 32 | 0.194 |
+| Normal | 40 × 32 → 80 × 14 | 0.255 |
+| Normal | 80 × 14 → 80 × 24 | 0.022 |
+| Alternate | 80 × 24 → 40 × 32 | 0.184 |
+| Alternate | 40 × 32 → 80 × 14 | 0.158 |
+| Normal, at zsh’s prompt | 80 × 24 → 40 × 32 | 0.223 |
+| Normal, at zsh’s prompt | 40 × 32 → 80 × 14 | 0.213 |
 
-The last two rows resize at a two-line zsh prompt marked `redraw=1` under 1,100 lines of build output, where the resize keeps the prompt’s rows for zsh to draw again. After each resize the runner plays zsh’s redraw, untimed, and checks that the prompt shows once below the output. They ran later than the rest, with a load near 300.
+The last two rows resize at a two-line zsh prompt marked `redraw=1` under 1,100 lines of build output, where the resize keeps the prompt’s rows for zsh to draw again. After each resize the runner plays zsh’s redraw, untimed, and checks that the prompt shows once below the output.
+
+A resize rewraps history and the screen as one list in one walk from the bottom up, so narrowing stops as soon as it has filled history, while widening walks all of it, since joining lines frees rows that older lines then fill. That one walk makes widening 6% to 17% slower than walking each direction its own way, and makes narrowing 21% to 36% faster and preparing a replay twice as fast, so a drag that narrows and widens again comes out ahead. Measured outside the runner, on a build log that fills the 10,000 rows an app can keep, with the median of three runs of 25 resizes under one-minute loads near 165:
+
+| Grid change at 10,000 rows | Resize p50 (ms) | Resize p95 (ms) |
+| --- | ---: | ---: |
+| 80 × 24 → 40 × 32 | 1.996 | 2.060 |
+| 40 × 32 → 80 × 14 | 1.901 | 1.954 |
+| 120 × 40 → 200 × 50 | 1.252 | 1.363 |
+| 200 × 50 → 240 × 60 | 0.962 | 1.240 |
+| 80 × 14 → 80 × 24 | 0.176 | 0.199 |
 
 ## Recorded interaction measurements
 
