@@ -182,6 +182,14 @@ func aResizeReflowsThePromptOfAShellThatDoesntRedrawIt(mark: String) {
     #expect(second.history.map(\.isWrapped) == [false, true, false])
     #expect(second.history[1][2].style.bold)
     #expect(first.history[0].text == "ABCDEF")
+
+    // Deleting a shell's top line can leave a wrapped row first, and it still doesn't join the previous shell's.
+    var deleted = Terminal(columns: 5, rows: 3, "prev")
+    deleted.startNewShell(at: .init(columns: 5, rows: 3))
+    deleted.write("abcdefgh\(esc)[H\(esc)[M\(esc)[3H")
+    deleted.resize(to: .init(columns: 10, rows: 3))
+    #expect(deleted.snapshot().history.map(\.text) == ["prev"])
+    #expect(deleted.snapshot().rows.map(\.text) == ["fgh", "", ""])
 }
 
 /// A view puts the old grid where the resized screen will show its rows, by the rule the resize follows, so the
