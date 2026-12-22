@@ -24,7 +24,7 @@ let package = Package(
                 resources: [.embedInCode("Shells")]),
         // The server for development and the live checks, with an isolated home and any shell.
         .executableTarget(name: "thrush-server", dependencies: ["ThrushServer"]),
-        .testTarget(name: "ThrushServerTests", dependencies: ["ThrushServer"]),
+        .testTarget(name: "ThrushServerTests", dependencies: ["Thrush", "ThrushServer", "thrush-server"]),
         .target(
             name: "ThrushFixtures",
             dependencies: ["ThrushCore"],
