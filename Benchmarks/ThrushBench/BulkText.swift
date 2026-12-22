@@ -15,6 +15,10 @@ struct BulkText: Encodable {
     static func measure() throws -> [BulkText] {
         let line = Array(String(repeating: "abcdefghij", count: 8).utf8.prefix(78))
         let bytes = Array(repeating: line + [13, 10], count: 13_108).flatMap { $0 }, chunks = bytes.chunks
+        // The runner times this workload first, and after a launch the processor can take 50 ms to raise its clock,
+        // so a terminal no case times takes the output 100 times before the first case starts.
+        var warmup = Terminal(size: BenchmarkGrid.desktop.size)
+        for _ in 0..<100 { for chunk in chunks { _ = warmup.write(chunk) } }
         // Each pass on the first three grids starts a new terminal, which fills its history as it goes. The wide pair
         // keeps one terminal whose warmup fills its history, so every measured pass writes over a full one, and the
         // most history an app can keep outgrows the processor's caches. The last pair also writes over a full history,
