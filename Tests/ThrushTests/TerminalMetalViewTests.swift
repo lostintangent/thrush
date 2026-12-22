@@ -9,7 +9,7 @@ import AppKit
 import UIKit
 #endif
 
-@MainActor @Test func hitTestingFollowsTheDrawnOffset() throws {
+@Test func hitTestingFollowsTheDrawnOffset() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -31,7 +31,7 @@ import UIKit
     #expect(view.cell(at: .init(x: moved.midX, y: moved.minY + 0.01))?.row == row)
 }
 
-@MainActor @Test func eachGridSizeIsReportedOnce() {
+@Test func eachGridSizeIsReportedOnce() {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 720, height: 454))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -56,7 +56,7 @@ import UIKit
     #expect(zip(sizes, sizes.dropFirst()).allSatisfy { $0 != $1 })
 }
 
-@MainActor @Test func aLinkIsHitInPointsAndItsMenuClearsEveryRowItWraps() throws {
+@Test func aLinkIsHitInPointsAndItsMenuClearsEveryRowItWraps() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 360, height: 200))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -89,7 +89,7 @@ import UIKit
 #if os(macOS)
 /// SwiftUI reopens a `Window` scene in the same window it closed, with the view still in it. A scroll and a blink
 /// each draw there as they did before the window closed.
-@MainActor @Test
+@Test
 func aReopenedWindowDrawsScrollsAndBlinks() async throws {
     let (view, window) = try frontTestView()
     defer { window.close() }
@@ -109,7 +109,7 @@ func aReopenedWindowDrawsScrollsAndBlinks() async throws {
 
 /// A frame the program's answer misses draws the terminal resized to the canvas's grid, and the answer replaces it,
 /// though a resize from the same lines numbers it the same.
-@MainActor @Test
+@Test
 func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
     let (view, window) = try frontTestView()
     defer { window.close() }
@@ -135,7 +135,7 @@ func aFrameTheAnswerMissesDrawsTheTerminalResizedAhead() async throws {
 
 /// A window's live resize grows each terminal's drawable a step at a time rather than at every new size, so most of its
 /// frames reuse the layer's surfaces. As the resize ends, the drawable takes the view's size again.
-@MainActor @Test
+@Test
 func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     _ = NSApplication.shared
     /// A window a test resizes as a person dragging its edge would.
@@ -181,7 +181,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
     #expect(targets.last == pixels(view.bounds.size))
 }
 
-@MainActor private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
+private func frontTestView() throws -> (TerminalMetalView, NSWindow) {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
     let window = testWindow(view.frame, style: [.titled, .closable])
     window.contentView = view
@@ -195,7 +195,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 #if os(iOS)
 /// A change that isn't output, such as a selection, draws in Core Animation's next display pass, with nothing else
 /// asking the view to draw.
-@MainActor @Test func aSelectionDrawsInTheNextDisplayPass() async throws {
+@Test func aSelectionDrawsInTheNextDisplayPass() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
     let window = testWindow(view.frame)
     window.addSubview(view)
@@ -214,7 +214,7 @@ func aLiveResizeGrowsTheDrawableInStepsAndEndsAtTheViewsSize() async throws {
 
 /// A new view draws no frame until its client hands it a screen, since its layer shows the cleared frame's background
 /// without one, a theme's that changes meanwhile included. The spinner shows over the cursor's cell meanwhile.
-@MainActor @Test
+@Test
 func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 480, height: 240))
     // Its renderer is ready as it lays out, as every view's after the first is.
@@ -244,7 +244,7 @@ func aViewWithNoScreenDrawsNoFrameUntilItsFirstScreen() async throws {
     try await waitForFrame(of: view, "the first screen")
 }
 
-@MainActor private func waitForFrame(of view: TerminalMetalView, _ change: String) async throws {
+private func waitForFrame(of view: TerminalMetalView, _ change: String) async throws {
     let drawn = view.submissionCount
     try await waitFor("a frame of \(change)") { view.submissionCount > drawn }
 }

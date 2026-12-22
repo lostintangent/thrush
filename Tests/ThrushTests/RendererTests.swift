@@ -66,7 +66,6 @@ private func viewport(_ terminal: Terminal, metrics: GridMetrics = .init(scale: 
 
 /// A view drawing offscreen, with the rows its viewport keeps. A viewport starts its rows over when it shows another
 /// terminal, so each terminal draws with a host of its own.
-@MainActor
 private final class OffscreenTerminal {
     let device: any MTLDevice
     let renderer: MetalRenderer
@@ -172,7 +171,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
 }
 
-@MainActor @Test func wideningADrawableRevealsTheRestOfACachedRow() async throws {
+@Test func wideningADrawableRevealsTheRestOfACachedRow() async throws {
     let host = try await OffscreenTerminal()
     let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lABCDEFGZ")
     let narrow = try host.draw(terminal, theme: .dark, width: 128)
@@ -182,7 +181,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(try host.draw(terminal, theme: .dark).rowsPrepared == 0)
 }
 
-@MainActor @Test func newMetricsRasterizeEveryGlyphAgain() async throws {
+@Test func newMetricsRasterizeEveryGlyphAgain() async throws {
     let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAb─\(esc)[1mAb")
     let host = try await OffscreenTerminal()
     // A size no other test draws at, so no other renderer has filled these atlases.
@@ -195,7 +194,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(changed.bytes == fresh.bytes)
 }
 
-@MainActor @Test func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
+@Test func aBlankFrameAtOtherMetricsStartsTheRowsOver() async throws {
     let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAb─")
     let host = try await OffscreenTerminal()
     let first = try host.draw(terminal, theme: .dark)
@@ -206,7 +205,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(again.bytes == first.bytes)
 }
 
-@MainActor @Test func aFontFamilyDrawsInItsOwnFacesAndOneItCantUseDrawsTheSystemFont() async throws {
+@Test func aFontFamilyDrawsInItsOwnFacesAndOneItCantUseDrawsTheSystemFont() async throws {
     let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAb0l\(esc)[1mAb")
     // A size no other test draws at, so no other renderer has filled these atlases.
     let system = GridMetrics(scale: 2, pointSize: 19), menlo = GridMetrics(scale: 2, fontFamily: "Menlo", pointSize: 19)
@@ -229,7 +228,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     }
 }
 
-@MainActor @Test func rowsDrawPartWayUpAndClipAtThePadding() async throws {
+@Test func rowsDrawPartWayUpAndClipAtThePadding() async throws {
     let host = try await OffscreenTerminal()
     // Five rows of different backgrounds, for a canvas where three whole rows fit.
     let fills: [UInt32] = [0x400000, 0x004000, 0x000040, 0x404000, 0x004040]
@@ -271,7 +270,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
 /// Text carries the ink an app's own text does, as Core Text smooths it onto an opaque view, within 1% in both themes
 /// at either scale, in regular, bold at the font's bold weight and an ANSI color. The ink is how far each pixel goes
 /// from the background to the text's color, summed.
-@MainActor @Test func textCarriesTheInkOfAnAppsOwnText() async throws {
+@Test func textCarriesTheInkOfAnAppsOwnText() async throws {
     let lines = ["The quick brown fox jumps over the lazy dog 0123456789", "~/src main $ git log --oneline -3 | cat -A"]
     let styles: [(name: String, pen: String, weight: NSFont.Weight, ansi: Int?)] = [
         ("Regular", "", .regular, nil), ("Bold", "\(esc)[1m", .bold, nil), ("Red", "\(esc)[31m", .regular, 1),
@@ -334,7 +333,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
 }
 #endif
 
-@MainActor @Test func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
+@Test func dimInkMaintainsContrastOnCodexComposerBackgrounds() async throws {
     // Foreground and composer background bytes from the dark and light themes.
     // Expected glyph interiors use 70% foreground and 30% background in the UNORM target.
     let cases: [(TerminalTheme, String, UInt32, UInt32, UInt32)] = [
@@ -372,7 +371,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     }
 }
 
-@MainActor @Test func livePaletteChangesRecolorCachedRows() async throws {
+@Test func livePaletteChangesRecolorCachedRows() async throws {
     var terminal = Terminal(columns: 8, rows: 3)
     // The first row includes direct RGB and a color-cube index. The next two rows
     // put each customizable ANSI background through the shader and into the readback.
@@ -411,7 +410,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     }
 }
 
-@MainActor @Test func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async throws {
+@Test func programColorsPaintTheCanvasWhileItsChromeAndSelectionKeepTheTheme() async throws {
     let host = try await OffscreenTerminal()
     let canvas = CanvasView(metalView: host.view)
     // A mounted view displays each copy of the terminal as it arrives. A dark title bar overlaps the canvas on the Mac, and a
@@ -502,7 +501,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #endif
 }
 
-@MainActor @Test func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
+@Test func aTranslucentBackgroundShowsTheGridAsTheOpaqueThemeDoes() async throws {
     let host = try await OffscreenTerminal()
     let canvas = CanvasView(metalView: host.view)
     func layerIsOpaque() -> Bool? { (host.view.layer as CALayer?)?.isOpaque }
@@ -558,7 +557,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
 
 /// While a window's live resize steps the drawable up, each frame lays out at the view's size in the drawable's top-left
 /// corner, which is all the view shows, so a resize looks as it would with a drawable of the view's own size.
-@MainActor @Test func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
+@Test func aDrawableLargerThanTheViewShowsWhatOneItsSizeWould() async throws {
     let terminal = Terminal(columns: 8, rows: 2, "\(esc)[41mHi\(esc)[0m \u{2502}\(esc)[1mB\r\n\(esc)[4mline")
     let rowBytes = Probe.canvasWidth * 4
     for theme in [TerminalTheme.dark, .light] {
@@ -581,9 +580,9 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     }
 }
 
-@MainActor @Observable private final class Translucency { var opacity = 0.7 }
+@Observable private final class Translucency { var opacity = 0.7 }
 
-@MainActor private struct TranslucentTerminal: View {
+private struct TranslucentTerminal: View {
     let client: TerminalClient
     let translucency: Translucency
     var body: some View {
@@ -595,7 +594,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
 
 /// An app fades a terminal's background by changing the theme's opacity in an animated transaction, as a split
 /// does when it takes or loses focus, and a change outside one shows at once, as a theme's preview does.
-@MainActor @Test func theBackgroundFadesToANewOpacityInAnAnimatedTransaction() async throws {
+@Test func theBackgroundFadesToANewOpacityInAnAnimatedTransaction() async throws {
     func canvas(in view: PlatformView) -> CanvasView? {
         if let canvas = view as? CanvasView { return canvas }
         return view.subviews.lazy.compactMap { canvas(in: $0) }.first
@@ -672,7 +671,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(abs(shown() - 0.5) < 0.001)
 }
 
-@MainActor @Test func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
+@Test func boxDrawingCharactersMeetTheirNeighborsWithNoSeam() async throws {
     let host = try await OffscreenTerminal()
     let theme = TerminalTheme.dark
     let ink = pack(theme.palette.foreground)
@@ -709,7 +708,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(drawn[Probe.edges[2] + 1, Probe.top + 2 * Probe.height - 1] == 0x000000)
 }
 
-@MainActor @Test func powerlineSeparatorsCarryASegmentsColorIntoTheNextWithNoSeam() async throws {
+@Test func powerlineSeparatorsCarryASegmentsColorIntoTheNextWithNoSeam() async throws {
     let host = try await OffscreenTerminal()
     let (blue, green) = (pack(.init(red: 0, green: 0, blue: 255)), pack(.init(red: 0, green: 255, blue: 0)))
     // Blue segments end in an arrow and a half circle, each drawn in blue on the green segment after them, and a
@@ -733,7 +732,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(shot[Probe.edges[5], middle] != blue && shot[Probe.edges[5], top] == blue)
 }
 
-@MainActor @Test func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async throws {
+@Test func aGlyphWiderThanItsCellCrossesABlankNextCellOrShrinksIntoItsOwn() async throws {
     let host = try await OffscreenTerminal()
     // A pepper a program counts as one column, before a blank cell and before a letter.
     let terminal = Terminal(columns: 8, rows: 2, "🌶 \r\n🌶b")
@@ -755,7 +754,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(shrunk.height * 5 < crossing.height * 3)
 }
 
-@MainActor @Test func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
+@Test func wideCellsAndSelectionCoverTheirPhysicalColumns() async throws {
     let host = try await OffscreenTerminal()
     let terminal = Terminal(columns: 8, rows: 2, "A翼🐦Z")
     let dark = try host.draw(terminal, theme: .dark)
@@ -791,7 +790,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(tinted.colors(in: 1..<3).contains(0xf7e6c8))
 }
 
-@MainActor @Test func cursorShapeMovesWithItsCopy() async throws {
+@Test func cursorShapeMovesWithItsCopy() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(columns: 8, rows: 2)
     var theme = TerminalTheme.dark
@@ -828,7 +827,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(retained.bytes == block.bytes)
 }
 
-@MainActor @Test func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws {
+@Test func unfocusedBlockCursorOutlinesItsCellAndLeavesTheGlyphsColors() async throws {
     let host = try await OffscreenTerminal()
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
@@ -866,7 +865,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     }
 }
 
-@MainActor @Test func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
+@Test func concealedTextKeepsItsCellsAndCopyButDrawsNoInk() async throws {
     let host = try await OffscreenTerminal()
     var theme = TerminalTheme.dark
     theme.cursor = .init(red: 130, green: 32, blue: 48)
@@ -887,7 +886,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(terminal.text(in: selection) == "HH")
 }
 
-@MainActor @Test func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
+@Test func underlineStylesDrawInTheirOwnColorAndRunOnAcrossCells() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(columns: 8, rows: 3)
     // Red single, double and curly underlines, then dotted and dashed ones, then an overlined and struck H
@@ -932,7 +931,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(shot.colors(in: 1..<2, row: 2).contains(0xffffff) && !shot.colors(in: 1..<2, row: 2).contains(red))
 }
 
-@MainActor @Test func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
+@Test func linksCarryAQuietMarkOnTouchUntilEngagedOrPressed() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(columns: 8, rows: 3)
     // A program's link, then a plain address the view found. Below them, a link the program underlines in red.
@@ -978,7 +977,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(lifted.colors(in: 5..<8) == [paper] && line(lifted, 0..<4) == mark)
 }
 
-@MainActor @Test func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
+@Test func blinkingInkFadesOverSteadyCellsWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(columns: 8, rows: 2)
     // A blinking underlined H on the program's own red, a steady H, then a blinking H under the block cursor.
@@ -1004,7 +1003,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(zip(channels, [241, 172, 178]).allSatisfy { abs($0 - $1) <= 1 }, "Measured \(channels)")
 }
 
-@MainActor @Test func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
+@Test func blinkingCursorHidesInItsOwnDrawWithoutRebuildingRows() async throws {
     let host = try await OffscreenTerminal()
     var terminal = Terminal(columns: 8, rows: 2, "HH\(esc)[1;1H")
     let snapshot = terminal.snapshot()
@@ -1027,7 +1026,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(try host.draw(terminal, theme: .dark).colors(in: 0..<2) == bare.colors(in: 0..<2))
 }
 
-@MainActor @Test func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() async throws {
+@Test func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() async throws {
     let host = try await OffscreenTerminal()
     let terminal = Terminal(columns: 8, rows: 2, "\(esc)[?25lAB  CD")
     var viewport = viewport(terminal)
@@ -1059,7 +1058,7 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
 }
 
 #if os(macOS)
-@MainActor @Test func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
+@Test func motionAndOutputTickAtTheDisplaysRateAndAFadeAtSixtyHertz() throws {
     let view = TerminalMetalView(frame: .zero)
     let pacer = FramePacer(view: view)
     defer { pacer.stop() }
@@ -1158,14 +1157,14 @@ private func pack(_ color: Terminal.RGB) -> UInt32 {
     #expect(schedule.margin < work + FramePacer.Schedule.slack + 0.0001)
 }
 
-@MainActor @Test func simultaneousViewsShareOneContext() async throws {
+@Test func simultaneousViewsShareOneContext() async throws {
     async let first = MetalContext.make()
     async let next = MetalContext.make()
     let (a, b) = try await (first, next)
     #expect(a.pipeline === b.pipeline && a.queue === b.queue && MetalContext.shared?.pipeline === a.pipeline)
 }
 
-@MainActor @Test func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
+@Test func viewsShareAnAtlasWithItsMetricsAndBuildTheirRowsAgainWhenAnotherStartsItOver() async throws {
     // A size no other test draws at, so this test's views are the only ones on the atlas, and large enough that
     // two rows of letters fill its page.
     let metrics = GridMetrics(scale: 2, pointSize: 96)
@@ -1215,7 +1214,7 @@ private func commandSession(marked: Bool = true) -> Terminal {
     return terminal
 }
 
-@MainActor @Test func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARedDot() async throws {
+@Test func aSessionThatMarksItsCommandsDrawsAsOneThatDoesntUntilOneFailsWhichDrawsARedDot() async throws {
     // In the Mac's 12 points of padding, the dot's left edge falls 3, 7 and 10 pixels in, and in the iPhone's 10
     // points, 2, 5 and 7.
     #if os(macOS)
@@ -1251,7 +1250,7 @@ private func commandSession(marked: Bool = true) -> Terminal {
     }
 }
 
-@MainActor @Test func anAppearanceSwitchRecolorsAFailedCommandsDotWithoutBuildingItsRow() async throws {
+@Test func anAppearanceSwitchRecolorsAFailedCommandsDotWithoutBuildingItsRow() async throws {
     let host = try await OffscreenTerminal()
     let terminal = commandSession()
     let metrics = GridMetrics(scale: 2)
@@ -1262,7 +1261,7 @@ private func commandSession(marked: Bool = true) -> Terminal {
     #expect(light.rowsPrepared == 0 && light[x, y] == pack(TerminalTheme.light.palette.ansi[1]))
 }
 
-@MainActor @Test func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHangsFromItsRedDot() async throws {
+@Test func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHangsFromItsRedDot() async throws {
     let terminal = commandSession()
     let metrics = GridMetrics(scale: 2)
     let bar = try #require(metrics.commandBar)
@@ -1338,7 +1337,6 @@ private func picture(width: Int, height: Int,
     return [UInt8](data as Data)
 }
 
-@MainActor
 @Test(.timeLimit(.minutes(1)))
 func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
     let host = try await OffscreenTerminal()
@@ -1371,7 +1369,6 @@ func anImageDrawsEachPixelFromItsTexelOnceItsTextureIsReady() async throws {
     #expect(wrong.isEmpty, "\(wrong.count) pixels differ, first at \(wrong.first.map { "\($0)" } ?? "")")
 }
 
-@MainActor
 @Test(.timeLimit(.minutes(1)))
 func anImageKeepsItsTextureThroughAStartOverAndItsBuffersNewPictureUntilItDecodesAndGoesOnceUnlisted() async throws {
     let host = try await OffscreenTerminal()
@@ -1426,14 +1423,13 @@ private struct Capture: Decodable {
     let events: [Event]?
 }
 
-private let browserReferences = ProcessInfo.processInfo.environment["THRUSH_BROWSER_REFERENCES"]
+nonisolated private let browserReferences = ProcessInfo.processInfo.environment["THRUSH_BROWSER_REFERENCES"]
 
 /// Draws every program capture at each checkpoint as the Mac view does, in both default themes, for
 /// Wasm/test/browser to compare the browser view with. Each frame is a PNG at the capture's path, then its event's
 /// index and theme, such as `workflows/git/12-dark.png`. Find's pop and a copy's glow, part way through, a failed
 /// command and an image are `animations/pop-dark.png` and the like. `font.css` gives a browser without the system's monospaced
 /// font its four styles from their files, at the weight and variations Core Text draws them with.
-@MainActor
 @Test(.enabled(if: browserReferences != nil, "Set THRUSH_BROWSER_REFERENCES to a directory to write them"))
 func writesTheBrowserViewsReferences() async throws {
     let fixtures = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Fixtures/reference")

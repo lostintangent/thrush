@@ -6,7 +6,7 @@ import ThrushFixtures
 import UIKit
 @testable import Thrush
 
-@MainActor @Test func iPhoneSceneInterruptionKeepsItsSocketUntilBackground() async throws {
+@Test func iPhoneSceneInterruptionKeepsItsSocketUntilBackground() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -89,7 +89,7 @@ import UIKit
 }
 
 // With the keyboard down the terminal takes no typing, so its cursor draws hollow and holds steady.
-@MainActor @Test func iPhoneCursorDrawsFocusedOnlyWhileTheTerminalTakesTyping() async throws {
+@Test func iPhoneCursorDrawsFocusedOnlyWhileTheTerminalTakesTyping() async throws {
     let client = TerminalClient(pty: { _ in ControlledPTY() })
     let metalView = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 550))
     metalView.prefersNonBlinkingCursor = false

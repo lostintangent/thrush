@@ -50,7 +50,8 @@ let package = Package(
         .target(name: "Thrush", dependencies: ["ThrushCore", "ThrushProtocol"]),
         .target(name: "ThrushFixtures", dependencies: ["ThrushCore"], path: "Tests/Fixtures",
                 exclude: ["reference"], resources: [.copy("recordings")]),
-        .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"]),
+        .testTarget(name: "ThrushTests", dependencies: ["Thrush", "ThrushCore", "ThrushFixtures"],
+                    swiftSettings: [.defaultIsolation(MainActor.self)]),
     ],
     swiftLanguageModes: [.v6]
 )

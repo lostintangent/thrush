@@ -8,7 +8,7 @@ import AppKit
 import UIKit
 #endif
 
-@MainActor @Test func heldInputKeepsTheConfirmedCursorAndSuspendsMouseReporting() throws {
+@Test func heldInputKeepsTheConfirmedCursorAndSuspendsMouseReporting() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -33,7 +33,7 @@ import UIKit
     #expect(view.viewport.reportsPointer)
 }
 
-@MainActor @Test func replacingDisplayedReplayPreservesCompositionFocusAndSingleCommit() throws {
+@Test func replacingDisplayedReplayPreservesCompositionFocusAndSingleCommit() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }

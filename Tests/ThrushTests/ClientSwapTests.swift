@@ -3,18 +3,18 @@ import Testing
 import ThrushFixtures
 @testable import Thrush
 
-@MainActor @Observable private final class SelectedClient {
+@Observable private final class SelectedClient {
     var client: TerminalClient
     init(_ client: TerminalClient) { self.client = client }
 }
 
-@MainActor private struct ClientTab: View {
+private struct ClientTab: View {
     let selected: SelectedClient
     let confirmPaste: @MainActor (String) async -> Bool
     var body: some View { TerminalView(selected.client, confirmPaste: confirmPaste) }
 }
 
-@MainActor @Test func switchingClientsReusesTheMetalViewAndRoutesNewInput() async throws {
+@Test func switchingClientsReusesTheMetalViewAndRoutesNewInput() async throws {
     func mountedCanvas(in view: PlatformView) -> CanvasView? {
         if let canvas = view as? CanvasView { return canvas }
         return view.subviews.lazy.compactMap { mountedCanvas(in: $0) }.first

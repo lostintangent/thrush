@@ -8,7 +8,7 @@ import AppKit
 import UIKit
 #endif
 
-@MainActor @Test func cursorSpinnerFollowsTheGridWithoutMovingText() throws {
+@Test func cursorSpinnerFollowsTheGridWithoutMovingText() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
     view.fontSize = 20
     let window = mountTestView(view)

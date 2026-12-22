@@ -6,7 +6,7 @@ import Testing
 import ThrushCore
 import ThrushFixtures
 
-@MainActor private final class ChangeCount {
+private final class ChangeCount {
     private(set) var count = 0
 
     func observe(_ read: () -> Void) {
@@ -16,7 +16,7 @@ import ThrushFixtures
     }
 }
 
-@MainActor @Test func observingClientMetadataAcrossAttachments() async throws {
+@Test func observingClientMetadataAcrossAttachments() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -67,7 +67,7 @@ import ThrushFixtures
     #expect(client.program == nil)
 }
 
-@MainActor @Test func theAppHearsEachReadsBellOnceAndEveryNotificationInOrder() async throws {
+@Test func theAppHearsEachReadsBellOnceAndEveryNotificationInOrder() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -84,7 +84,7 @@ import ThrushFixtures
     #expect(heard == ["bell", ": Tests passed", "Codex: Done; 3 files changed", "bell"])
 }
 
-@MainActor @Test func aClientListsTheLocalAddressesItsProgramsPrintAMomentAfterOutput() async throws {
+@Test func aClientListsTheLocalAddressesItsProgramsPrintAMomentAfterOutput() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -105,7 +105,7 @@ import ThrushFixtures
 /// A client types its command once the shell's line editor reads its first line: once it draws the prompt after the
 /// prompt's mark, or once it turns on bracketed paste. A mark a hook prints before the line editor starts isn't
 /// enough, since the terminal would still echo the command above the prompt.
-@MainActor @Test(arguments: [["\(esc)]133;A\u{7}", "% "], ["\(esc)[?2004h"]])
+@Test(arguments: [["\(esc)]133;A\u{7}", "% "], ["\(esc)[?2004h"]])
 func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
@@ -122,7 +122,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     #expect(wire.withLock { $0 } == ["Last login: today\r\n"] + prompt + ["typed make test\r"])
 }
 
-@MainActor @Test func theAppHearsEachCommandStartAndEndButNoneAReplayRestores() async throws {
+@Test func theAppHearsEachCommandStartAndEndButNoneAReplayRestores() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -148,7 +148,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 }
 
 // A size badge reads the grid the screen shows, so it follows the server's answer, not the view's request.
-@MainActor @Test func clientSizeChangesWhereTheAnswerLands() async throws {
+@Test func clientSizeChangesWhereTheAnswerLands() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -176,7 +176,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 }
 
 /// A client keeps as many rows of history as its server says it keeps, for live output and for a replay.
-@MainActor @Test func aClientKeepsTheHistoryItsServerKeeps() async throws {
+@Test func aClientKeepsTheHistoryItsServerKeeps() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let rows = String(repeating: "row\r\n", count: 1_500)
@@ -192,7 +192,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     #expect(await client.snapshot().history.count == 5)
 }
 
-@MainActor @Test func releasingClientInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
+@Test func releasingClientInterruptsQuietWebSocketReadAndPreservesTheShell() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     var client: TerminalClient? = peer.client()
@@ -238,7 +238,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 }
 
 /// The client takes text a program copies as the terminal applies it, so a view's copy can't keep megabytes of it.
-@MainActor @Test func aViewsCopyHoldsNoTextForThePasteboard() async throws {
+@Test func aViewsCopyHoldsNoTextForThePasteboard() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     // With no app to hear of it, the copy never reaches the pasteboard.
@@ -293,7 +293,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     }
 }
 
-@MainActor @Test func programsHearTheCurrentFocusEvenWhenItChangesDuringAReply() async throws {
+@Test func programsHearTheCurrentFocusEvenWhenItChangesDuringAReply() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -317,7 +317,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     withExtendedLifetime(client) {}
 }
 
-@MainActor @Test func aResumedProgramHearsTheCurrentAppearance() async throws {
+@Test func aResumedProgramHearsTheCurrentAppearance() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -346,7 +346,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 /// A view SwiftUI removes after another view attached the client, as when a tab moves to another window, names the
 /// lifetime it began, so whichever of the two shows and hides first, the client stays attached and keeps reading for
 /// the view that has it now.
-@MainActor @Test func aDetachNamingAnEarlierViewsLifetimeLeavesTheClientAttached() async throws {
+@Test func aDetachNamingAnEarlierViewsLifetimeLeavesTheClientAttached() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -373,7 +373,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
 /// A view that shows the client while the view it replaces still waits on the shell hears the shell's next output,
 /// and the replaced view's read ends.
-@MainActor @Test func anAttachWhileAnotherViewReadsTakesTheShellsNextOutput() async throws {
+@Test func anAttachWhileAnotherViewReadsTakesTheShellsNextOutput() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -410,7 +410,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
 /// Closing returns once the server has heard the exit and closed the socket, so an app that quits right after closing
 /// its terminal leaves no shell running behind it, even when the server takes a while to end the shell.
-@MainActor @Test func closingWaitsForTheServerToEndTheShell() async throws {
+@Test func closingWaitsForTheServerToEndTheShell() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     peer.exitDelay = .milliseconds(300)
@@ -423,7 +423,7 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
 
 /// A server that takes the socket and never answers holds up an app that's dismissing its terminal only for the
 /// close's cap, and the exit keeps trying after close returns.
-@MainActor @Test func closingWaitsOutItsCapWhenTheServerNeverAnswers() async throws {
+@Test func closingWaitsOutItsCapWhenTheServerNeverAnswers() async throws {
     let peer = try await ShellTestPeer(answers: false)
     defer { peer.stop() }
     let client = peer.client()

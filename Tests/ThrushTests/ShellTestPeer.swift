@@ -4,7 +4,7 @@ import Testing
 @testable import Thrush
 
 /// A loopback server whose shell is the test. It sends what the test says and keeps what the client sends.
-@MainActor final class ShellTestPeer {
+final class ShellTestPeer {
     private let listener: NWListener
     private var sockets: [NWConnection] = []
     private let urlSession = URLSession(configuration: .ephemeral)

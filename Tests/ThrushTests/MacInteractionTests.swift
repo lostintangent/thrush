@@ -6,7 +6,6 @@ import ThrushFixtures
 import ThrushCore
 @testable import Thrush
 
-@MainActor
 private struct MacInputFixture {
     let view: TerminalMetalView
     let window: NSWindow
@@ -50,7 +49,7 @@ private struct MacInputFixture {
 
 // A terminal whose window opens or becomes key with no view holding the keyboard takes it, so the person can type
 // and a program that tracks focus hears it. A field the app focused keeps it, and so does the first of two terminals.
-@MainActor @Test func appKitTerminalTakesTheKeyboardOnlyWhileNoViewHoldsIt() {
+@Test func appKitTerminalTakesTheKeyboardOnlyWhileNoViewHoldsIt() {
     let window = testWindow(CGRect(x: 0, y: 0, width: 640, height: 180), style: .titled)
     let content = NSView(frame: CGRect(x: 0, y: 0, width: 640, height: 180))
     window.contentView = content
@@ -76,12 +75,12 @@ private struct MacInputFixture {
 }
 
 /// A panel that counts as the key window of an active app, which a test process's windows never are.
-@MainActor private final class KeyPanel: NSPanel {
+private final class KeyPanel: NSPanel {
     override var isKeyWindow: Bool { true }
 }
 
 /// A terminal an app follows with SwiftUI's `FocusState`.
-@MainActor private struct FocusedTerminal: View {
+private struct FocusedTerminal: View {
     let client: TerminalClient
     let metalView: TerminalMetalView
     let heard: (Bool) -> Void
@@ -97,7 +96,7 @@ private struct MacInputFixture {
 
 // A terminal that takes the keyboard as it joins a window draws its first frame focused, and SwiftUI hears it has the
 // keyboard, so an app's `FocusState` reads true. A tab moved to a new window shows its screen in that first frame.
-@MainActor @Test func appKitTerminalThatTakesTheKeyboardAsItJoinsAWindowDrawsFocusedAndTellsSwiftUI() async throws {
+@Test func appKitTerminalThatTakesTheKeyboardAsItJoinsAWindowDrawsFocusedAndTellsSwiftUI() async throws {
     // Its renderer is ready as it lays out, as every view's after the first is, so it draws as it shows.
     _ = try await MetalContext.make()
     let pty = ControlledPTY()
@@ -129,7 +128,7 @@ private struct MacInputFixture {
     await client.close()
 }
 
-@MainActor @Test func appKitKeepsCompositionLocalAndCommitsExactlyOnce() throws {
+@Test func appKitKeepsCompositionLocalAndCommitsExactlyOnce() throws {
     let host = try MacInputFixture()
     let terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
@@ -156,7 +155,7 @@ private struct MacInputFixture {
     #expect(writes.count == 1)
 }
 
-@MainActor @Test func appKitFrozenViewAllowsCopyAndDropsPendingComposition() throws {
+@Test func appKitFrozenViewAllowsCopyAndDropsPendingComposition() throws {
     let host = try MacInputFixture()
     let shell = Terminal(columns: 20, rows: 4, "final output")
     host.view.display(shell)
@@ -183,7 +182,7 @@ private struct MacInputFixture {
     #expect(board.string(forType: .string) == "final output")
 }
 
-@MainActor @Test func appKitKeysAndPasteUseCurrentTerminalModes() throws {
+@Test func appKitKeysAndPasteUseCurrentTerminalModes() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
@@ -217,7 +216,7 @@ private struct MacInputFixture {
 
 /// Only the Option keys the app makes Meta send Escape and the key, or a kitty report once the program asks for one.
 /// Option on the other side, and on either while neither is Meta, goes to the text system to type.
-@MainActor @Test func appKitOptionIsMetaOnlyOnTheSidesTheAppChose() throws {
+@Test func appKitOptionIsMetaOnlyOnTheSidesTheAppChose() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
@@ -246,7 +245,7 @@ private struct MacInputFixture {
 
 /// Dropped files type their paths as one paste, quoted only where a shell needs it, each followed by a space, and
 /// dropped text pastes as it is.
-@MainActor @Test func appKitDropsPasteFilesQuotedPathsOrText() throws {
+@Test func appKitDropsPasteFilesQuotedPathsOrText() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
@@ -282,7 +281,7 @@ private struct MacInputFixture {
     #expect(writes.count == 2)
 }
 
-@MainActor @Test func appKitSelectsWrappedWordsAndHandsReportedDragsToTheShell() throws {
+@Test func appKitSelectsWrappedWordsAndHandsReportedDragsToTheShell() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 8, rows: 4, "Read a wrapped word")
     host.view.display(terminal)
@@ -306,7 +305,7 @@ private struct MacInputFixture {
 
 /// A click on the line typed at a prompt that marks its end walks the shell's cursor there, with arrows in the
 /// program's cursor keys mode, and a drag across it selects instead.
-@MainActor @Test func appKitClickOnTheCommandLineWalksTheShellsCursor() throws {
+@Test func appKitClickOnTheCommandLineWalksTheShellsCursor() throws {
     let host = try MacInputFixture()
     let terminal = Terminal(columns: 20, rows: 4, "\(esc)[?1h$ \(esc)]133;B\u{7}echo hi")
     host.view.display(terminal)
@@ -324,7 +323,7 @@ private struct MacInputFixture {
 }
 
 /// A click whose pointer wobbles within half a cell is still a click, so it reclaims a displaced terminal.
-@MainActor @Test func appKitClickThatWobblesReclaimsADisplacedTerminal() async throws {
+@Test func appKitClickThatWobblesReclaimsADisplacedTerminal() async throws {
     let host = try MacInputFixture()
     let terminal = Terminal(columns: 20, rows: 4, "shared")
     host.view.display(terminal)
@@ -340,7 +339,7 @@ private struct MacInputFixture {
 
 /// A drag held above the rows scrolls history at each refresh, selecting the lines that move under the pointer, until
 /// the oldest line shows.
-@MainActor @Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
+@Test func appKitDragHeldAboveTheRowsScrollsHistoryAndSelectsIt() async throws {
     let window = testWindow(CGRect(x: 0, y: 0, width: 320, height: 180), uncovered: true)
     let view = TerminalMetalView(frame: window.contentLayoutRect)
     window.contentView = view
@@ -370,7 +369,7 @@ private struct MacInputFixture {
     #expect(view.selectedText?.hasSuffix("\nLine 38\nLi") == true)
 }
 
-@MainActor @Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
+@Test func appKitShiftPageAndLatestMoveTheReadingLine() throws {
     let host = try MacInputFixture()
     fit(host.view, rows: 4)
     var terminal = Terminal(columns: 12, rows: 4)
@@ -386,7 +385,7 @@ private struct MacInputFixture {
 }
 
 /// Wheels and trackpads scroll a program that takes scrolling, and Shift keeps them local.
-@MainActor @Test func appKitScrollingReachesFullScreenProgramsAsWheelReportsOrArrows() throws {
+@Test func appKitScrollingReachesFullScreenProgramsAsWheelReportsOrArrows() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4)
     host.view.display(terminal)
@@ -408,7 +407,7 @@ private struct MacInputFixture {
 
 /// A new terminal adds its history scroll view only when a scroll of history needs it, so no tab's frame lays one out.
 /// Before then a full-screen program still hears the wheel and the mouse, and VoiceOver reads the screen.
-@MainActor @Test func appKitNewTerminalScrollsReportsAndSpeaksBeforeItsHistoryScrollView() throws {
+@Test func appKitNewTerminalScrollsReportsAndSpeaksBeforeItsHistoryScrollView() throws {
     let host = try MacInputFixture()
     func history() -> NSScrollView? { host.input.subviews.compactMap { $0 as? NSScrollView }.first }
     var terminal = Terminal(columns: 20, rows: 4, "\(esc)[?1049hEditing")
@@ -434,7 +433,7 @@ private struct MacInputFixture {
 }
 
 /// A ⌘-click opens a web link without reaching a program that tracks the mouse.
-@MainActor @Test func appKitCommandClickOpensWebLinks() throws {
+@Test func appKitCommandClickOpensWebLinks() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4)
     terminal.write("see \(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\\(esc)[?1000;1006h")
@@ -452,7 +451,7 @@ private struct MacInputFixture {
 
 /// Over a view an app floats above the terminal, the pointer is that view's, the arrow for a plain one, rather than
 /// the terminal's I-beam, link or tooltip showing through. Back on the terminal, its own cursor returns.
-@MainActor @Test func appKitPointerOverAViewOnTopIsThatViewsOwn() throws {
+@Test func appKitPointerOverAViewOnTopIsThatViewsOwn() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4,
                             "\(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\")
@@ -483,7 +482,7 @@ private struct MacInputFixture {
 
 /// The app's own items follow a separator below Select All, asked for each time the menu opens, and VoiceOver offers
 /// them as custom actions.
-@MainActor @Test func appKitMenuEndsWithTheAppsOwnItems() throws {
+@Test func appKitMenuEndsWithTheAppsOwnItems() throws {
     let host = try MacInputFixture()
     host.view.display(Terminal(columns: 20, rows: 4))
     var opens = 0
@@ -521,7 +520,7 @@ private final class Counter: NSObject {
 }
 
 /// A link's menu and tooltip name where it goes, and a file link only copies its path.
-@MainActor @Test func appKitLinksExplainThemselvesInMenusAndTooltips() throws {
+@Test func appKitLinksExplainThemselvesInMenusAndTooltips() throws {
     let host = try MacInputFixture()
     var terminal = Terminal(columns: 20, rows: 4,
                             "see \(esc)]8;;https://example.com/docs\(esc)\\the docs\(esc)]8;;\(esc)\\")
@@ -558,7 +557,7 @@ private final class Counter: NSObject {
 
 /// ⌘F opens find with the field holding the keyboard, typing finds the newest match, Return goes up to the next,
 /// and Esc ends find with the match selected and the keyboard back in the terminal.
-@MainActor @Test func appKitFindGoesUpThroughHistoryAndEndsOnTheMatch() throws {
+@Test func appKitFindGoesUpThroughHistoryAndEndsOnTheMatch() throws {
     let host = try MacInputFixture()
     host.input.findPasteboard = NSPasteboard.withUniqueName()
     fit(host.view, rows: 4)
@@ -595,7 +594,7 @@ private final class Counter: NSObject {
 
 /// ⌘E puts the selection on the find pasteboard and ⌘G finds it with the bar closed, leaving the keyboard with the
 /// terminal. The Find menu's items reach the terminal through the field, and Match Case narrows the matches.
-@MainActor @Test func appKitFindSharesTheQueryAndAnswersTheFindMenu() throws {
+@Test func appKitFindSharesTheQueryAndAnswersTheFindMenu() throws {
     let host = try MacInputFixture()
     host.input.findPasteboard = NSPasteboard.withUniqueName()
     let terminal = Terminal(columns: 20, rows: 4, "Error\r\nerror\r\nERROR")

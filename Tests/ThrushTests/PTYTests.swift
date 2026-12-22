@@ -5,7 +5,7 @@ import Thrush
 import ThrushFixtures
 
 // A one-use acknowledgement. The deadline only reports a missing callback.
-private struct Acknowledgement: Sendable {
+nonisolated private struct Acknowledgement: Sendable {
     private let signalStream = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
     func signal() {
@@ -26,7 +26,7 @@ private struct Acknowledgement: Sendable {
     }
 }
 
-enum FailingPTYOperation: CaseIterable, Sendable { case read, write, resize }
+nonisolated enum FailingPTYOperation: CaseIterable, Sendable { case read, write, resize }
 
 actor ControlledPTY: PTY {
     enum Failure: Error { case interrupted }
@@ -99,7 +99,7 @@ private actor RecordingPTY: PTY {
     func close() {}
 }
 
-@MainActor @Test func ptyPlaysTheFirstBytesToExit() async throws {
+@Test func ptyPlaysTheFirstBytesToExit() async throws {
     let fixture = try Recording.load(named: "first-bytes")
     let chunks = fixture.events.filter { !$0.bytes.isEmpty }.map { Data($0.bytes) }
     let size = Terminal.Size(columns: fixture.columns, rows: fixture.rows)
@@ -123,7 +123,7 @@ private actor RecordingPTY: PTY {
     try #require(fixture.events.last).verify(await client.actor.snapshot())
 }
 
-@MainActor @Test func closingDuringPTYOpenClosesTheLatePTY() async throws {
+@Test func closingDuringPTYOpenClosesTheLatePTY() async throws {
     let open = DelayedOpen()
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in await open.open() })
@@ -153,7 +153,7 @@ private actor RecordingPTY: PTY {
     #expect(await actor.attach(reclaim: true) == false)
 }
 
-@MainActor @Test func releasingClientClosesItsPendingRead() async throws {
+@Test func releasingClientClosesItsPendingRead() async throws {
     let pty = ControlledPTY()
     var client: TerminalClient? = TerminalClient(pty: { _ in pty })
     weak let observedClient = client
@@ -168,7 +168,7 @@ private actor RecordingPTY: PTY {
     #expect(await pty.closes == 1)
 }
 
-@MainActor @Test(arguments: FailingPTYOperation.allCases)
+@Test(arguments: FailingPTYOperation.allCases)
 func failedPTYOperationKeepsFinalOutput(_ operation: FailingPTYOperation) async throws {
     let first = ControlledPTY()
     let client = TerminalClient(pty: { _ in first })

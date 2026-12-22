@@ -5,7 +5,7 @@ import Testing
 import UIKit
 
 // The view extends under the bar by default, and an app's own `.ignoresSafeArea()` changes nothing.
-@MainActor @Test(arguments: [false, true])
+@Test(arguments: [false, true])
 func navigationToolbarOverlaysTheCanvasButClearsRowOne(hostIgnoresSafeArea: Bool) async throws {
     let content = TerminalView(.unreachable())
     let window = mount(UIHostingController(rootView: NavigationStack {
@@ -34,7 +34,7 @@ enum StatusBarHost: CaseIterable { case none, header, navigationBar }
 // SwiftUI reads the view's status bar scheme, or asks the canvas's controller when the canvas starts inside
 // the safe area. Either way the clock contrasts with the canvas beneath it, a host's header there keeps its
 // own scheme, and a visible navigation bar answers for itself.
-@MainActor @Test(arguments: StatusBarHost.allCases, [false, true])
+@Test(arguments: StatusBarHost.allCases, [false, true])
 func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Bool) async throws {
     let content = TerminalView(.unreachable(), theme: dark ? .dark : .light)
     let root = switch host {
@@ -70,14 +70,14 @@ func statusBarContrastsWithTheCanvasOnlyBeneathIt(host: StatusBarHost, dark: Boo
     if host == .navigationBar { #expect(answering() is UINavigationController) }
 }
 
-@MainActor private func mount(_ host: UIViewController) -> UIWindow {
+private func mount(_ host: UIViewController) -> UIWindow {
     let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 874))
     window.rootViewController = host
     window.makeKeyAndVisible()
     return window
 }
 
-@MainActor private func mounted<V: UIView>(_ type: V.Type, in window: UIWindow) async throws -> V {
+private func mounted<V: UIView>(_ type: V.Type, in window: UIWindow) async throws -> V {
     func descendant(in view: UIView) -> V? {
         if let match = view as? V { return match }
         for child in view.subviews {

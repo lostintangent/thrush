@@ -19,7 +19,7 @@ private extension CanvasView {
 
 /// UIKit supplies the geometry between the canvas's safe top and its bottom. A keyboard covers its bottom only when
 /// a test shows one.
-@MainActor private struct RotationHost {
+private struct RotationHost {
     let portrait = CGSize(width: 402, height: 467)
     let window = testWindow(CGRect(x: 0, y: 0, width: 860, height: 640))
     let metalView = TerminalMetalView(frame: .zero)
@@ -63,7 +63,7 @@ private extension CanvasView {
 /// The keyboard resizes the grid to the rows that fit above it, with the same columns. Until the program answers,
 /// the old grid waits where the new one will put it, with the cursor's row just above the keyboard, and the answer
 /// moves nothing. Cells convert through the lift, and the terminal and the history scroll view stay where they are.
-@MainActor @Test func keyboardResizesTheGridAndTheAnswerMovesNothing() async throws {
+@Test func keyboardResizesTheGridAndTheAnswerMovesNothing() async throws {
     let host = RotationHost()
     let metalView = host.metalView
     let grid = try #require(metalView.gridSize)
@@ -93,7 +93,7 @@ private extension CanvasView {
 
 /// A scroll across the screen's top moves the terminal with the frame that draws the rows the move belongs to, so
 /// the screen never shows the new lift over the old rows or the old lift over the new ones.
-@MainActor @Test func liftChangesWithTheFrameThatDrawsItsRows() async throws {
+@Test func liftChangesWithTheFrameThatDrawsItsRows() async throws {
     let host = RotationHost()
     let metalView = host.metalView
     host.showKeyboard(height: 200)
@@ -115,7 +115,7 @@ private extension CanvasView {
 /// As find's field takes the keyboard, the keyboard can drop the band above its keys for about 100 ms without an
 /// animation. The grid keeps its rows through that, so the program isn't resized twice. A keyboard that stays shorter
 /// gives the rows back a moment later, and one that moves with an animation gives them back at once.
-@MainActor @Test func findKeepsTheGridWhileTheKeyboardBrieflyShortens() async throws {
+@Test func findKeepsTheGridWhileTheKeyboardBrieflyShortens() async throws {
     let host = RotationHost()
     let metalView = host.metalView
     _ = try host.showShell()
@@ -152,7 +152,7 @@ private extension CanvasView {
 }
 
 /// With the keyboard down, rows run on into the home indicator's strip, while Latest stays inside the safe area.
-@MainActor @Test func keyboardDownRowsRunUnderTheHomeIndicator() throws {
+@Test func keyboardDownRowsRunUnderTheHomeIndicator() throws {
     let window = testWindow(CGRect(x: 0, y: 0, width: 402, height: 600))
     let root = UIViewController()
     root.additionalSafeAreaInsets.bottom = 34
@@ -192,7 +192,7 @@ private extension CanvasView {
 }
 
 /// Stands in for UIKit's coordinator, so a test runs the turn's animation and its end when it chooses.
-@MainActor private final class TurnCoordinator: NSObject, UIViewControllerTransitionCoordinator {
+private final class TurnCoordinator: NSObject, UIViewControllerTransitionCoordinator {
     let targetTransform: CGAffineTransform
     private var animations: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
     private var completions: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
@@ -234,7 +234,7 @@ private extension CanvasView {
 }
 
 /// A window whose root is the canvas's controller, as SwiftUI mounts it, so UIKit's turn reaches the controller.
-@MainActor private struct TurningWindow {
+private struct TurningWindow {
     let window: UIWindow
     let metalView = TerminalMetalView(frame: .zero)
     let canvas: CanvasView
@@ -263,7 +263,7 @@ private extension CanvasView {
 /// Rotating, unfolding and folding each publish the destination grid in the turn's animation, so the program
 /// answers while the turn moves. Its frames wait, the latest taking the place of earlier ones, and the latest
 /// commits with the new bounds when the turn ends, with no second resize.
-@MainActor @Test func turnPublishesItsGridWhileItMovesAndCommitsTheLatestFrameWhenItEnds() throws {
+@Test func turnPublishesItsGridWhileItMovesAndCommitsTheLatestFrameWhenItEnds() throws {
     let turns: [(from: CGSize, to: CGSize, transform: CGAffineTransform)] = [
         (CGSize(width: 466, height: 678), CGSize(width: 678, height: 466), CGAffineTransform(rotationAngle: .pi / 2)),
         (CGSize(width: 466, height: 678), CGSize(width: 669, height: 951), .identity),

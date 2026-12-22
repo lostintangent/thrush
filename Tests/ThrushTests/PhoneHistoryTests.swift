@@ -6,7 +6,7 @@ import ThrushCore
 import UIKit
 
 /// Fresh bytes should preserve what a person scrolled back to.
-@MainActor @Test func phoneHistoryKeepsPlaceAndOffersLatest() throws {
+@Test func phoneHistoryKeepsPlaceAndOffersLatest() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -40,7 +40,7 @@ import UIKit
 }
 
 /// A hardware keyboard's Shift-Page Up and Shift-Page Down page through history, as on Mac, and send nothing.
-@MainActor @Test func phoneShiftPageKeysPageHistory() throws {
+@Test func phoneShiftPageKeysPageHistory() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -62,7 +62,6 @@ import UIKit
 
 /// A swipe in a full-screen program, or one that reports the mouse, begins through the scroll view's delegate and
 /// reaches the program as a wheel's rows at the cell where the finger went down.
-@MainActor
 @Test(arguments: [("\(esc)[?1049h", "\(esc)[B\(esc)[B"),
                   ("\(esc)[?1000h\(esc)[?1006h", "\(esc)[<65;5;3M\(esc)[<65;5;3M")])
 func swipesInProgramsThatTakeScrollingReachThem(modes: String, rows: String) throws {
@@ -116,7 +115,7 @@ private final class PannedScrollView: UIScrollView {
 
 /// A tap on a link opens it and leaves the keyboard and selection alone, a tap beside it raises the keyboard, and a
 /// program that tracks taps still gets them.
-@MainActor @Test func phoneTapsOpenLinksOnlyOnTheirOwnCells() throws {
+@Test func phoneTapsOpenLinksOnlyOnTheirOwnCells() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
@@ -151,7 +150,7 @@ private final class PannedScrollView: UIScrollView {
 
 /// A tap on the line typed at a prompt that marks its end raises the keyboard and walks the shell's cursor there, as a
 /// tap in a text field places its caret.
-@MainActor @Test func phoneTapOnTheCommandLineWalksTheShellsCursor() throws {
+@Test func phoneTapOnTheCommandLineWalksTheShellsCursor() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
@@ -169,7 +168,7 @@ private final class PannedScrollView: UIScrollView {
 }
 
 /// A tapped link that could launch an app shows an alert first and stays pressed under it. A link's menu lifts it alone.
-@MainActor @Test func phoneLinksExplainThemselvesInMenus() throws {
+@Test func phoneLinksExplainThemselvesInMenus() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     // UIKit presents an alert or a menu only from a view a view controller holds.
     let window = testWindow(view.frame)
@@ -228,7 +227,7 @@ private final class PannedScrollView: UIScrollView {
 /// Each letter typed in the find navigator finds from the newest match without stepping, the navigator's up arrow
 /// goes up to the next match, and output keeps the count right. Ending find selects the current match quietly and
 /// gives the terminal back the keyboard the navigator's field had.
-@MainActor @Test func phoneFindNavigatorFindsAsThePersonTypesAndGoesUpTheScreen() throws {
+@Test func phoneFindNavigatorFindsAsThePersonTypesAndGoesUpTheScreen() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
@@ -264,7 +263,7 @@ private final class PannedScrollView: UIScrollView {
 
 /// The edit menu offers Find Selection for a selection on one line, and ⌘E makes it the query. A selection across
 /// lines can't be a query.
-@MainActor @Test func phoneEditMenuAndUseSelectionFindTheSelection() throws {
+@Test func phoneEditMenuAndUseSelectionFindTheSelection() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }

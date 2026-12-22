@@ -6,7 +6,7 @@ import Testing
 import ThrushFixtures
 @testable import Thrush
 
-@MainActor private struct ClientTestView: View {
+private struct ClientTestView: View {
     let client: TerminalClient
     let shown: Bool
 
@@ -24,13 +24,13 @@ import ThrushFixtures
     }
 }
 
-@MainActor private func metalView(in view: NSView) -> TerminalMetalView? {
+private func metalView(in view: NSView) -> TerminalMetalView? {
     if let metalView = view as? TerminalMetalView { return metalView }
     return view.subviews.lazy.compactMap { metalView(in: $0) }.first
 }
 
 /// Shows `root` in a borderless window, which the test closes when it ends.
-@MainActor private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHostingView<Root>, NSWindow) {
+private func mount<Root: View>(_ root: Root, uncovered: Bool = false) -> (NSHostingView<Root>, NSWindow) {
     let hostingView = NSHostingView(rootView: root)
     hostingView.sizingOptions = []
     let window = testWindow(CGRect(x: 0, y: 0, width: 440, height: 240), uncovered: uncovered)
@@ -40,7 +40,7 @@ import ThrushFixtures
     return (hostingView, window)
 }
 
-@MainActor @Test func remountedMacViewDisplaysOutputReadWhileRemoved() async throws {
+@Test func remountedMacViewDisplaysOutputReadWhileRemoved() async throws {
     let pty = ControlledPTY()
     let opens = Mutex<[Terminal.Size]>([])
     let client = TerminalClient(pty: { size in
@@ -78,7 +78,7 @@ import ThrushFixtures
 }
 
 // A window that isn't key takes no typing, so the program hears that it lost focus and the cursor shows it.
-@MainActor @Test func macViewInAWindowThatIsNotKeyDrawsUnfocused() async throws {
+@Test func macViewInAWindowThatIsNotKeyDrawsUnfocused() async throws {
     let client = TerminalClient(pty: { _ in ControlledPTY() })
     let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
     defer { window.close() }
@@ -89,7 +89,7 @@ import ThrushFixtures
     await client.close()
 }
 
-@MainActor @Test func shellThatOpensDuringTheSpinnerWaitLeavesNoSpinner() async throws {
+@Test func shellThatOpensDuringTheSpinnerWaitLeavesNoSpinner() async throws {
     let pty = ControlledPTY()
     let requested = Mutex(false)
     let opening = AsyncStream<Void>.makeStream()
@@ -116,7 +116,7 @@ import ThrushFixtures
 }
 
 // A window toolbar's safe area can settle after the window resizes, so one layout passes through two grids.
-@MainActor @Test func macShellHearsOnlyTheGridALayoutSettlesOn() async throws {
+@Test func macShellHearsOnlyTheGridALayoutSettlesOn() async throws {
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in pty })
     let (hostingView, window) = mount(ClientTestView(client: client, shown: true))
@@ -142,7 +142,7 @@ import ThrushFixtures
 
 // Keys typed into a new terminal before its shell opens reach the shell once it does, as typing right after a new tab
 // opens does.
-@MainActor @Test func keysTypedBeforeANewShellOpensReachIt() async throws {
+@Test func keysTypedBeforeANewShellOpensReachIt() async throws {
     let pty = ControlledPTY()
     let requested = Mutex(false)
     let opening = AsyncStream<Void>.makeStream()
@@ -164,7 +164,7 @@ import ThrushFixtures
 
 // A window the app keeps to show again holds keys from the moment it shows until its shell answers, so typing as it
 // reopens reaches the shell.
-@MainActor @Test func keysTypedAsAClosedWindowReopensReachTheShell() async throws {
+@Test func keysTypedAsAClosedWindowReopensReachTheShell() async throws {
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in pty })
     let (hostingView, window) = mount(TerminalView(client))
@@ -182,7 +182,7 @@ import ThrushFixtures
 }
 
 // A paste that would run its lines waits for the app's answer, and one the program brackets goes straight to it.
-@MainActor @Test func aPasteThatWouldPressReturnWaitsForTheApp() async throws {
+@Test func aPasteThatWouldPressReturnWaitsForTheApp() async throws {
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in pty })
     // The app turns down the first paste it's asked about and allows the rest.
@@ -209,7 +209,7 @@ import ThrushFixtures
     await client.close()
 }
 
-@MainActor @Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
+@Test func aWindowHiddenAndShownAgainDrawsAgain() async throws {
     let client = TerminalClient(pty: { _ in ControlledPTY() })
     let (hostingView, window) = mount(TerminalView(client), uncovered: true)
     defer { window.close() }

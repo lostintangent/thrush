@@ -8,7 +8,7 @@ enum MacWindowLayout: CaseIterable {
     case window, toolbar, toolbarIgnoringSafeArea, paddedToolbar
 }
 
-@MainActor @Test(arguments: MacWindowLayout.allCases)
+@Test(arguments: MacWindowLayout.allCases)
 func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
     let client = TerminalClient.unreachable()
     let metalView = TerminalMetalView(frame: .zero)
@@ -61,7 +61,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 
 /// A SwiftUI window can lay a reopened terminal out under its toolbar before the safe area settles. AppKit insets a
 /// scroll view there, but the history takes no inset, so the terminal stays at the latest.
-@MainActor @Test func macToolbarLeavesTheHistoryAtTheLatest() throws {
+@Test func macToolbarLeavesTheHistoryAtTheLatest() throws {
     let window = testWindow(CGRect(x: 100, y: 100, width: 480, height: 360), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.toolbar = NSToolbar(identifier: "Shell")
     window.toolbarStyle = .unified
@@ -90,7 +90,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// SwiftUI moves a split by moving the view that holds its canvas, so the canvas hears its safe area change as it
 /// moves under the toolbar, and keeps the terminal inside it. A terminal that holds its size keeps its top-leading
 /// corner there as its split grows, and a canvas that held through a move takes the new safe area as it shows.
-@MainActor @Test func macTerminalFollowsTheSafeAreaAsItsSplitMoves() throws {
+@Test func macTerminalFollowsTheSafeAreaAsItsSplitMoves() throws {
     let window = testWindow(CGRect(x: 100, y: 100, width: 480, height: 360), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.toolbar = NSToolbar(identifier: "Shell")
     window.toolbarStyle = .unified
@@ -132,7 +132,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 }
 
 /// Whether the toolbar's empty trailing half shows the color of the canvas beneath it, as the window draws offscreen.
-@MainActor private func toolbarShowsTheCanvas(in window: NSWindow) throws -> Bool {
+private func toolbarShowsTheCanvas(in window: NSWindow) throws -> Bool {
     let frame = try #require(window.contentView?.superview)
     frame.layoutSubtreeIfNeeded()
     let image = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
@@ -153,7 +153,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// transparent, and macOS takes that background away only while a scroll view's top meets the title bar. A terminal
 /// that shows there keeps its history scroll view in the window, so its canvas shows beneath the toolbar from the
 /// start, before any scroll, and again at once as a terminal that held its size shows.
-@MainActor @Test(arguments: [true, false]) func macCanvasShowsBeneathAnOpaqueTitleBarBeforeAnyScroll(swiftUI: Bool) throws {
+@Test(arguments: [true, false]) func macCanvasShowsBeneathAnOpaqueTitleBarBeforeAnyScroll(swiftUI: Bool) throws {
     var theme = TerminalTheme.dark
     theme.palette = .init(foreground: theme.palette.foreground, background: .init(red: 0xc8, green: 0x3c, blue: 0x28),
                           ansi: theme.palette.ansi)
@@ -196,7 +196,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// terminal's leaves once the frame that hides it shows, so neither a resize nor the frames that show or hide a tab
 /// lay it out, and the next scroll finds it where the person left it.
 /// VoiceOver skips the hidden terminal, whose parent no longer lists it.
-@MainActor @Test func aTerminalsHistoryJoinsTheWindowOnlyForAScroll() throws {
+@Test func aTerminalsHistoryJoinsTheWindowOnlyForAScroll() throws {
     let window = testWindow(CGRect(x: 100, y: 100, width: 480, height: 360), style: [.titled, .closable, .resizable, .fullSizeContentView])
     window.titlebarAppearsTransparent = true
     let metalView = TerminalMetalView(frame: .zero)
@@ -249,7 +249,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// A narrow terminal keeps to its split with find showing, so it never spills over the split beside it. Find's bar
 /// takes width from the field first, then drops the arrows, then the close button, then the count, and the field keeps what's
 /// left for the query. 160 pt is about the app's least split.
-@MainActor @Test(arguments: [
+@Test(arguments: [
     (280.0, ["next", "previous", "close"], true), (240, ["close"], true), (160, [], false), (140, [], false),
     (120, [], false),
 ])

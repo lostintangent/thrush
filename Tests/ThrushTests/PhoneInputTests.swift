@@ -5,7 +5,7 @@ import ThrushFixtures
 @testable import Thrush
 import UIKit
 
-@MainActor @Test func phoneTextInputCommitsMarkedTextExactlyOnce() throws {
+@Test func phoneTextInputCommitsMarkedTextExactlyOnce() throws {
     let terminal = Terminal(columns: 40, rows: 20)
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = mountTestView(view)
@@ -45,7 +45,7 @@ import UIKit
     #expect(Array(sent.suffix(3)) == [Array("🐦".utf8), [0x7F], [0x0D]])
 }
 
-@MainActor @Test func phoneTextInputOffersNothingToUndo() throws {
+@Test func phoneTextInputOffersNothingToUndo() throws {
     let terminal = Terminal(columns: 40, rows: 20)
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = try #require(mountTestView(view) as? UIWindow)
@@ -67,7 +67,7 @@ import UIKit
     #expect(sent == [Array("a".utf8), Array("つ".utf8)])
 }
 
-@MainActor @Test func phoneKeyRowAndHardwareKeysUseTerminalModes() throws {
+@Test func phoneKeyRowAndHardwareKeysUseTerminalModes() throws {
     var terminal = Terminal(columns: 40, rows: 20)
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = mountTestView(view)
@@ -124,7 +124,7 @@ import UIKit
     #expect(!input.canPerformAction(action, withSender: shortcut))
 }
 
-@MainActor @Test func phonePasteUsesThePastePath() async throws {
+@Test func phonePasteUsesThePastePath() async throws {
     let terminal = Terminal(columns: 40, rows: 20, "\(esc)[?2004h")
     let view = TerminalMetalView(frame: .zero)
     let window = mountTestView(view)
@@ -138,7 +138,7 @@ import UIKit
     #expect(sent == [Array("\(esc)[200~a\rb\(esc)[201~".utf8)])
 }
 
-@MainActor @Test func theModifierKeyRaisesAChooserThatArmsOneModifier() throws {
+@Test func theModifierKeyRaisesAChooserThatArmsOneModifier() throws {
     let window = testWindow(.init(x: 0, y: 0, width: 402, height: 874))
     let host = UIView(frame: window.bounds)
     // The row floats in the keyboard's own window, here lower on the screen than the terminal's.
@@ -189,7 +189,7 @@ import UIKit
     #expect(keyRow.armed.isEmpty && modifier.configuration?.title == "Ctrl")
 }
 
-@MainActor @Test func hideKeyboardResignsTheTerminalAndDisarmsControl() throws {
+@Test func hideKeyboardResignsTheTerminalAndDisarmsControl() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
@@ -204,7 +204,7 @@ import UIKit
     #expect(!view.phoneInput.isFirstResponder && row.armed.isEmpty)
 }
 
-@MainActor @Test func hidingTheKeyRowOrBlockingInputDisarmsControl() throws {
+@Test func hidingTheKeyRowOrBlockingInputDisarmsControl() throws {
     let view = TerminalMetalView(frame: .zero)
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -222,7 +222,7 @@ import UIKit
     #expect(row.armed.isEmpty)
 }
 
-@MainActor @Test func aDisplacedPhoneShellKeepsSelectionAndRejectsNewInput() throws {
+@Test func aDisplacedPhoneShellKeepsSelectionAndRejectsNewInput() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
@@ -251,7 +251,7 @@ import UIKit
     #expect(sent == [[119]])
 }
 
-@MainActor @Test func accessibilityTypesIntoThePhoneInputWhileTheTerminalTakesInput() throws {
+@Test func accessibilityTypesIntoThePhoneInputWhileTheTerminalTakesInput() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 420))
     let window = try #require(mountTestView(view) as? UIWindow)
     defer { withExtendedLifetime(window) {} }
@@ -268,7 +268,7 @@ import UIKit
     #expect(!input.accessibilityElementsHidden)
 }
 
-@MainActor private func buttonStack(_ view: UIView) -> UIStackView? {
+private func buttonStack(_ view: UIView) -> UIStackView? {
     view as? UIStackView ?? view.subviews.lazy.compactMap(buttonStack).first
 }
 #endif

@@ -7,7 +7,7 @@ import ThrushFixtures
 import ThrushCore
 @testable import Thrush
 
-@MainActor private struct VisibilityHost: View {
+private struct VisibilityHost: View {
     let client: TerminalClient
     let metalView: TerminalMetalView
     var shown = true
@@ -31,7 +31,7 @@ import ThrushCore
 
 // A tab that starts hidden attaches at its first grid, keeps its terminal current and draws nothing, and the
 // client marks what it missed. It shows the newest screen as it shows, and only removing it lets the shell go.
-@MainActor @Test func aHiddenViewKeepsItsShellUntilSwiftUIRemovesIt() async throws {
+@Test func aHiddenViewKeepsItsShellUntilSwiftUIRemovesIt() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -96,7 +96,7 @@ import ThrushCore
 /// A closed window the app keeps to show again, as a SwiftUI `Window` scene does, keeps its shell and draws nothing.
 /// Showing it again draws what the shell wrote meanwhile, whether it comes to the front without the keyboard or
 /// opens behind another window.
-@MainActor @Test func aClosedWindowKeepsItsShellAndDrawsNothing() async throws {
+@Test func aClosedWindowKeepsItsShellAndDrawsNothing() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -127,7 +127,7 @@ import ThrushCore
 
 /// A hidden tab keeps its terminal's size as its window resizes, so the resize lays out only the terminals a person
 /// sees. As it shows, its first frame draws at the window's new size.
-@MainActor @Test func aHiddenTabKeepsItsSizeUntilItShows() async throws {
+@Test func aHiddenTabKeepsItsSizeUntilItShows() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
     let client = peer.client()
@@ -165,7 +165,7 @@ import ThrushCore
 /// keep no frames. A tab hides as SwiftUI hides it, with a hidden view around it. As it shows, it draws its newest
 /// screen at its full size in one frame, in the transaction that shows it, rather than showing nothing until the next
 /// frame, and the frame shows the keyboard the app gave it in that turn.
-@MainActor @Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
+@Test func aHiddenTabGivesUpItsSurfacesAndDrawsAsItShows() async throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
     let window = testWindow(view.frame, uncovered: true)
     let tab = NSView(frame: view.frame)
@@ -258,7 +258,7 @@ import ThrushCore
 
 /// A panel that takes the keyboard without bringing its app forward, as the quick terminal's sheet does. AppKit reports
 /// it uncovered only while it's `reported`.
-@MainActor private final class Sheet: NSPanel {
+private final class Sheet: NSPanel {
     var reported = false {
         didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) }
     }
@@ -270,7 +270,7 @@ import ThrushCore
 /// into, as a hidden tab does, while a covered one keeps them. Ordered in with the keyboard again, it draws the newest
 /// screen, with the output that came while it was away, in the transaction that orders it in, and keeps that frame
 /// until AppKit reports it uncovered.
-@MainActor @Test func anOrderedOutWindowGivesUpItsSurfacesAndDrawsAsItOrdersIn() async throws {
+@Test func anOrderedOutWindowGivesUpItsSurfacesAndDrawsAsItOrdersIn() async throws {
     let pty = ControlledPTY()
     let client = TerminalClient(pty: { _ in pty })
     defer { await client.close() }
@@ -339,7 +339,7 @@ import ThrushCore
 
 /// The key window, as a window an active app orders front is. AppKit reports it uncovered only once it's `reported`,
 /// as it does a few frames after a window opens, and never for one that opens under another.
-@MainActor private final class KeyWindow: NSWindow {
+private final class KeyWindow: NSWindow {
     private var reported = false
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { true }
@@ -365,7 +365,7 @@ struct WindowMove: Sendable, CustomTestStringConvertible {
 /// A tab that moves to another window draws the screen its client kept in the transaction that shows it, at the new
 /// window's grid, and keeps its shell. A window that opens draws that one frame before AppKit reports it uncovered, and
 /// no other until it does.
-@MainActor @Test(.serialized, arguments: [
+@Test(.serialized, arguments: [
     WindowMove(opens: false, leavesFirst: true, width: 440), WindowMove(opens: false, leavesFirst: false, width: 640),
     WindowMove(opens: true, leavesFirst: false, width: 440), WindowMove(opens: true, leavesFirst: true, width: 640),
 ])
@@ -444,7 +444,7 @@ func aTabMovedToAnotherWindowDrawsAsItShows(_ move: WindowMove) async throws {
 
 /// A terminal laid out in a window made with no size, which is on no screen, draws at the screen's scale once the window
 /// has a size and shows, rather than presenting frames its layer scales to nothing.
-@MainActor @Test func aTerminalLaidOutBeforeItsWindowHasAScreenDrawsAtTheScreensScale() async throws {
+@Test func aTerminalLaidOutBeforeItsWindowHasAScreenDrawsAtTheScreensScale() async throws {
     let window = testWindow(.zero, uncovered: true)
     let view = TerminalMetalView(frame: .zero)
     window.contentView = view
@@ -468,7 +468,7 @@ import ThrushCore
 @testable import Thrush
 #endif
 
-@MainActor @Test func hiddenDrawingCoalescesOutputAndRetainsTheNativeReader() throws {
+@Test func hiddenDrawingCoalescesOutputAndRetainsTheNativeReader() throws {
     let view = TerminalMetalView(frame: .init(x: 0, y: 0, width: 402, height: 370))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }
