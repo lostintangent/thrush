@@ -162,7 +162,7 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
 }
 
 @Test func theCursorTakesTheSelectionsInkOnlyWhenItsOwnRowIsSelected() {
-    let terminal = Terminal(columns: 4, rows: 2, "\(esc)[6 qa\r\nb")
+    var terminal = Terminal(columns: 4, rows: 2, "\(esc)[6 qa\r\nb")
     let canvas = metrics.canvas(for: terminal.size)
     var builder = RowBuilder()
     // A row of history sits above the screen's rows, so the bar cursor is on the content's row 2.
@@ -174,6 +174,9 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     }
     #expect(cursorPaint(selecting: 2) == Paint.selectionForeground)
     #expect(cursorPaint(selecting: 1) == Paint.cursor)
+    // A block cursor's cell takes the selection's colors swapped, as its own colors are.
+    terminal.write("\(esc)[2 q")
+    #expect(cursorPaint(selecting: 2) == Paint.selectionForeground)
 }
 
 @Test func rowsWithTheSameCellsAndMarksShareOneId() {
@@ -248,6 +251,11 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
     terminal.write("\(esc)[H")
     let cursor = try #require(draw(&builder, terminal).cursor).quads.filter { $0.material == Material.glyph }
     #expect(cursor.map(\.glyph) == [glyphs[0].glyph] && cursor.map(\.width) == [reach(0..<1)])
+    // On a wide glyph's right half the cursor covers the whole glyph, as on its left.
+    terminal.write("\(esc)[1;5H")
+    let left = try #require(draw(&builder, terminal).cursor).quads
+    terminal.write("\(esc)[1;6H")
+    #expect(try #require(draw(&builder, terminal).cursor).quads == left)
 }
 
 @Test func boxCharactersBecomeWholePixelFillsOrOneStrokeWhereTheirLinesCross() {
@@ -339,6 +347,17 @@ private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at ti
             #expect(draw(&jumping, terminal, at: time).blinkOpacity == 0, "At \(time)")
         }
     }
+    // With Reduce Motion it stays shown and asks for no frame.
+    let hidden = 86_400 + hiddenFrom
+    var still = RowBuilder()
+    #expect(draw(&still, terminal, at: hidden, reducesMotion: true).blinkOpacity == 1
+        && still.nextFrame(after: hidden) == nil)
+    // A blinking cursor whose cycle began while the text hid switches before the text next fades, so it's next.
+    var both = RowBuilder()
+    _ = draw(&both, terminal, at: hidden + 0.2, cursorBlinks: true)
+    let shown = 86_400 + TextBlink.period + 0.05
+    _ = draw(&both, terminal, at: shown, cursorBlinks: true)
+    #expect(abs(both.nextFrame(after: shown)! - (hidden + 0.2 + CursorBlink.interval)) < 1e-6)
 }
 
 @Test func onlyVisibleBlinkingInkAsksForBlinkFrames() {
@@ -791,7 +810,9 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
 }
 
 @Test func aViewThatHidesStopsEverythingPlayingOverItsRows() {
-    var viewport = viewport(commands(), metrics: barred)
+    var terminal = commands()
+    terminal.write("\(esc)[5mblinks")
+    var viewport = viewport(terminal, metrics: barred)
     viewport.find("ls", matchCase: true, next: true)
     viewport.selection = viewport.matches[0]
     viewport.copyGlow.start()
