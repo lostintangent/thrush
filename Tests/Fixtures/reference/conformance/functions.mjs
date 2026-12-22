@@ -116,6 +116,11 @@ probe('REP', 'twice', `${CSI}2;6Hx`, `${CSI}2b${CSI}2b`);
 probe('REP', 'with a C0 inside', `${CSI}2;6Hx`, `${CSI}2\rb`);
 probe('REP', 'split across writes', `${CSI}2;6Hx${CSI}`, `3b`);
 probe('REP', 'after an ignored sequence', `${CSI}2;6Hx${CSI}1<2m`, `${CSI}3b`);
+probe('REP', 'after ST', `${CSI}2;6Hx\u009c`, `${CSI}3b`);
+probe('REP', 'after an APC', `${CSI}2;6Hx${ESC}_apc\u009c`, `${CSI}3b`);
+probe('REP', 'after an unsupported OSC', `${CSI}2;6Hx${OSC}9999;x${BEL}`, `${CSI}3b`);
+probe('REP', 'after an unsupported DCS', `${CSI}2;6Hx${DCS}zz\u009c`, `${CSI}3b`);
+probe('REP', 'after a cancelled sequence', `${CSI}2;6Hx${CSI}1\x18`, `${CSI}3b`);
 probe('REP', 'as an 8-bit CSI', `${CSI}2;6Hx`, '\u009b3b');
 probe('ICH', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}3@`);
 probe('DCH', 'with a background color', `${positions.middle}${CSI}42m`, `${CSI}3P`);
@@ -197,9 +202,9 @@ const renditions = [
   '90', '91', '92', '93', '94', '95', '96', '97', '100', '101', '102', '103', '104', '105', '106', '107', '10', '11', '12', '20',
   '26', '50', '51', '52', '54', '60', '65', '73', '74', '75', '99', '1;2', '1;22', '2;22', '3;23', '4;24', '5;25',
   '7;27', '8;28', '9;29', '53;55', '1;4;31;42', '31;0;4', ';1', '1;;4', '0;;',
-  '4:0', '4:1', '4:2', '4:3', '4:4', '4:5', '4:6', '4:3;24', '4:3;4', '21;24',
+  '4:', '4:0', '4:1', '4:2', '4:3', '4:4', '4:5', '4:6', '4:3;24', '4:3;4', '21;24',
   '38;5;1', '38;5;9', '38;5;196', '38;5;255', '38;5;256', '38;5', '38;2;1;2;3', '38;2;255;0;300', '38;2;1;2',
-  '38;3;1;2;3', '38;4;1;2;3;4', '38;9', '48;5;2', '48;2;10;20;30', '38;5;1;1', '38;2;1;2;3;4',
+  '38;0;1;2;3;4;4', '38;3;1;2;3', '38;4;1;2;3;4', '38;9', '48;5;2', '48;2;10;20;30', '38;5;1;1', '38;2;1;2;3;4',
   '38;2;1;2;3;48;5;4', '38:5:1', '38:2::1:2:3', '38:2:0:1:2:3', '38:2:1:2:3', '48:5:200', '48:2::40:50:60', '38:5:1;1', '38:7:1;92',
   '58;5;3', '58;2;7;8;9', '58:5:3', '58:2::7:8:9', '4;58;5;3', '4;58;2;7;8;9;59', '4:3;58:2::7:8:9',
   '4;58;5;3;24;4', '58;5;3;4', '4;58;5;3;0;4', '4:3;58;2;1;2;3;24;4', '1:2',
@@ -215,6 +220,11 @@ probe('SGR 9', 'carried into wide text', positions.middle, `${CSI}9;53m`, '界')
 // One cell repainted in far more colors than its row has columns, between plain cells and two colored ones.
 probe('SGR 38;5', 'changed on one cell more often than the row has columns', `${CSI}2;19H${CSI}31mx${CSI}32my${positions.middle}`,
   Array.from({ length: 60 }, (_, index) => `${CSI}38;5;${index + 16}mx\b`).join(''));
+
+// A function reads 32 parameters, and 32 subparameters across them, and ignores the rest.
+probe('SGR', 'past the parameter limit', positions.middle, `${CSI}${'1;'.repeat(31)}4;3m`);
+probe('SGR', 'past the subparameter limit', positions.middle, `${CSI}3${':1'.repeat(30)};38:5:9;4:3m`);
+probe('DECRST 7', 'past the parameter limit', positions.middle, `${CSI}?${'1;'.repeat(32)}7l`);
 
 // Modes. Each set and reset is followed by the action the mode changes.
 const decModes = {
@@ -628,13 +638,16 @@ for (const [subject, sequence] of Object.entries(strings)) {
 }
 probe('OSC 0', 'by C1 controls', positions.middle, '\u009d0;window\u009c', 'after');
 add('OSC 2', 'first, after a byte order mark', `\uFEFF${OSC}2;build 界e\u0301${BEL}`, { checkpoint: 'subject' }, '*');
+// Text ends a character cut short, so the bytes after it can't finish one.
+probe('OSC 2', 'with UTF-8 cut short by text', positions.middle, bytes(`${OSC}2;`, [0xe7], 'a', [0x95, 0x8c], `b${BEL}`), 'after');
 
 // Bells and notifications, which reach the app rather than the screen. BEL rings wherever a control executes, and
 // not where it ends or fills a string. OSC 9 posts its text unless a number starts it, and OSC 777 posts `notify`.
 const reachingTheApp = {
   'BEL inside CSI': `${CSI}3${BEL};4H`, 'BEL inside an escape sequence': `${ESC}(${BEL}0lqk`,
   'BEL inside DCS parameters': `${DCS}1${BEL}q${ST}`, 'BEL inside a DCS payload': `${DCS}q#0${BEL}~${ST}`,
-  'BEL inside APC': `${ESC}_a${BEL}b${ST}`, 'BEL three times': `${BEL}${BEL}${BEL}`,
+  'BEL inside APC': `${ESC}_a${BEL}b${ST}`, 'BEL before an APC name': `${ESC}_${BEL}a${ST}`,
+  'BEL three times': `${BEL}${BEL}${BEL}`,
   'BEL then RIS': `${BEL}${ESC}c`, 'BEL ending an OSC 9': `${OSC}9;done${BEL}${BEL}`,
   'OSC 9 with ST': `${OSC}9;done${ST}`, 'OSC 9 UTF-8': `${OSC}9;界 ✓${BEL}`, 'OSC 9 with semicolons': `${OSC}9;a;b${BEL}`,
   'OSC 9 empty': `${OSC}9;${BEL}`, 'OSC 9 without a payload separator': `${OSC}9${BEL}`,
