@@ -316,7 +316,8 @@ package struct Viewport {
             // History can lose those rows without evicting any, so the matches can't follow from what it evicted.
             return findMatches()
         }
-        // Serialized replay has its own history indexes. Identify surviving rows by their logical text.
+        // Serialized replay has its own history indexes. Identify surviving rows by their logical text. A view holding
+        // nothing goes to the latest without reading every line of both terminals, the common reconnect.
         let holds = holdsPlace
         guard let old = box, old.terminal.isAlternate == next.isAlternate,
               holds || selection != nil || currentMatchStart != nil
@@ -332,8 +333,7 @@ package struct Viewport {
         currentMatchStart = currentMatchStart.flatMap(find)
         findMatches()
 
-        guard let previous, let a = find(previous.anchor), let b = find(previous.head),
-              (previous.anchor <= previous.head) == (a <= b) else { return }
+        guard let previous, let a = find(previous.anchor), let b = find(previous.head) else { return }
         let candidate = Selection(anchor: a, head: b)
         let text = box!.terminal.text(in: candidate)
         if text.utf8.elementsEqual(old.terminal.text(in: previous).utf8) { selection = candidate }
@@ -409,9 +409,8 @@ package struct Viewport {
         return abs(target - latest) <= rowHeight / 2 ? latest : target
     }
 
-    /// Does nothing when no scroll is in progress.
+    /// Ends any scroll. Within half a row of the latest the view goes there, and anywhere else it holds its place.
     package mutating func endScroll() {
-        guard isScrolling else { return }
         scrolling = nil
         settle(holdingPlace: !isAtLatest)
     }
@@ -468,11 +467,7 @@ package struct Viewport {
     /// After the content changes, puts `place`, now at absolute `row`, back at the canvas's top.
     private mutating func restore(_ place: (row: Int, part: Int), at row: Int, holdingPlace: Bool, from old: Box) {
         // A full-screen page's lines are its rows, so the position holds still as the program scrolls it.
-        if holdingPlace, !old.terminal.isAlternate {
-            // With no history left, a place in history is gone, so the view goes to the latest.
-            guard place.row >= old.terminal.history.count || historyCount > 0 else { return settle(holdingPlace: false) }
-            position = max(0, row * rowHeight + place.part)
-        }
+        if holdingPlace, !old.terminal.isAlternate { position = max(0, row * rowHeight + place.part) }
         settle(holdingPlace: holdingPlace)
     }
 

@@ -173,11 +173,11 @@ extension Viewport {
             }
             if !quads.list.isEmpty { overlay(quads.list, opacity: Float(0.45 * (1 - t) * (1 - t))) }
         }
-        // The pop begins at the match's own size, so its first frame draws the rows alone. It grows quickly to 18% a
-        // third of the way in, then eases back and comes to rest with no speed left, like Safari's.
+        // The pop begins at the match's own size, grows quickly to 18% a third of the way in, then eases back and comes
+        // to rest with no speed left, like Safari's.
         let match = currentMatch.map { matches[$0] }
         if match == nil || reducesMotion { findPop.stop() }
-        if let t = findPop.progress(at: time), t > 0, let match, !frame.clip.isEmpty {
+        if let t = findPop.progress(at: time), let match, !frame.clip.isEmpty {
             let scale = Float(1 + 1.215 * t * (1 - t) * (1 - t))
             // Each row of the match's cells again, as the row draws them, grown about their middle. A row at the top or
             // bottom grows into the padding.
