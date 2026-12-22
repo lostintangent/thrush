@@ -109,16 +109,8 @@ extension Terminal {
 
         private static let defaultSlots: [ColorSlot] = [.foreground, .background, .cursor]
 
-        // Decimal digits only, with any leading zeros, naming one of the 256 indexed colors.
-        private static func index(_ field: Field) -> UInt8? {
-            guard !field.isEmpty else { return nil }
-            var value = 0
-            for byte in field {
-                guard (0x30...0x39).contains(byte) else { return nil }
-                value = min(256, value * 10 + Int(byte - 0x30))
-            }
-            return UInt8(exactly: value)
-        }
+        /// The indexed color a field names, if it names one of the 256.
+        private static func index(_ field: Field) -> UInt8? { field.number.flatMap { UInt8(exactly: $0) } }
     }
 }
 

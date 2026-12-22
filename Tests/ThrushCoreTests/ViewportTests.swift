@@ -1627,12 +1627,14 @@ private func commandLine() -> Terminal {
     #expect(terminal.commandLineStart == nil)
 }
 
-/// A resumed terminal walks the cursor as the live one does, from a command line that starts at the pending wrap too.
+/// A resumed terminal walks the cursor as the live one does, from a command line that starts at the pending wrap too,
+/// and after a prompt that marks only its end, as a bash `PS1` can.
 @Test func aResumedTerminalWalksTheShellsCursorAsALiveOneDoes() {
     let a = "\u{1b}]133;A\u{7}", b = "\u{1b}]133;B\u{7}"
     let cases: [(Terminal.Size, String, String)] = [
         (.init(columns: 10, rows: 3), "1\r\n2\r\n3\r\n\(a)$ \(b)abc界defghij", "\u{1b}[2;3H"),
         (.init(columns: 4, rows: 3), "\(a)$ ab\(b)", "cd\u{8}"),
+        (.init(columns: 10, rows: 3), "$ \(b)echo hi", "\u{8}"),
     ]
     func walks(_ terminal: Terminal) -> [String] {
         let viewport = mac(terminal)

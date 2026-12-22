@@ -67,7 +67,7 @@ extension Terminal {
         // A shell whose A asked with click_events=1 moves its cursor to a click on its command line itself. While it
         // waits at that prompt, it hears a plain left press on the prompt's rows or below, in SGR whatever
         // coordinates a program chose.
-        let shellClick = modes.mouseTracking == .off && shellTakesClicks && promptMarked && !commandRunning
+        let shellClick = modes.mouseTracking == .off && prompt?.takesClicks == true && !commandRunning
             && !screen.isAlternate && event.action == .press && event.button == .left && event.modifiers.isEmpty
             && command(from: history.count + screen.row, older: true).map { history.count + event.row >= $0 } == true
         if modes.mouseTracking == .off, !shellClick {

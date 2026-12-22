@@ -33,21 +33,18 @@ extension Terminal {
     /// where the last progress was. Any other state, a percent that isn't a number or a field after it changes
     /// nothing.
     static func progress(_ payload: [UInt8], after progress: TerminalProgress?) -> TerminalProgress? {
-        // `4;` and a state's digit, then the end or `;` and the percent's digits, if any.
-        guard payload.count >= 3, payload[0] == UInt8(ascii: "4"), payload[1] == UInt8(ascii: ";"),
-              (UInt8(ascii: "0")...UInt8(ascii: "4")).contains(payload[2]),
-              payload.count == 3 || payload[3] == UInt8(ascii: ";") else { return progress }
-        var percent: Int?
-        for byte in payload.dropFirst(4) {
-            guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return progress }
-            percent = min(100, (percent ?? 0) * 10 + Int(byte - UInt8(ascii: "0")))
-        }
-        switch payload[2] {
-        case UInt8(ascii: "0"): return nil
-        case UInt8(ascii: "1"): return TerminalProgress(state: .normal, percent: percent ?? 0)
-        case UInt8(ascii: "2"): return TerminalProgress(state: .error, percent: percent ?? progress?.percent ?? 0)
-        case UInt8(ascii: "3"): return TerminalProgress(state: .indeterminate, percent: 0)
-        default: return TerminalProgress(state: .paused, percent: percent ?? progress?.percent ?? 0)
+        var fields = Fields(payload[...])
+        guard fields.next()?.number == 4, let state = fields.next()?.number else { return progress }
+        let last = fields.next() ?? []
+        let percent = last.number.map { Int(min($0, 100)) }
+        guard percent != nil || last.isEmpty, fields.next() == nil else { return progress }
+        switch state {
+        case 0: return nil
+        case 1: return TerminalProgress(state: .normal, percent: percent ?? 0)
+        case 2: return TerminalProgress(state: .error, percent: percent ?? progress?.percent ?? 0)
+        case 3: return TerminalProgress(state: .indeterminate, percent: 0)
+        case 4: return TerminalProgress(state: .paused, percent: percent ?? progress?.percent ?? 0)
+        default: return progress
         }
     }
 }

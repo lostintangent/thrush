@@ -45,10 +45,24 @@ struct Payload: Sendable {
 /// One of a payload's semicolon-separated fields.
 typealias Field = ArraySlice<UInt8>
 
+extension Field {
+    /// The decimal number the field holds, or nil when it's empty or holds anything else. It stops at 2^32, past every
+    /// number a payload gives, so digits never overflow it.
+    var number: UInt64? {
+        guard !isEmpty else { return nil }
+        var number: UInt64 = 0
+        for digit in self {
+            guard 0x30...0x39 ~= digit else { return nil }
+            number = Swift.min(number * 10 + UInt64(digit - 0x30), 1 << 32)
+        }
+        return number
+    }
+}
+
 /// A payload's semicolon-separated fields, including empty ones.
 struct Fields: Sequence, IteratorProtocol {
-    /// The bytes after the last field read, or nil after the final field.
-    private var rest: Field?
+    /// The bytes after the last field read, semicolons and all, or nil after the final field.
+    private(set) var rest: Field?
 
     init(_ payload: Field) { rest = payload }
 

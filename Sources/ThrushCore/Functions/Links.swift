@@ -33,9 +33,8 @@ extension Terminal {
         /// The params are colon-separated `key=value` pairs, and only `id` has a meaning. A payload
         /// without a semicolon, or with params but no URI, changes nothing and returns `nil`.
         static func command(_ payload: [UInt8]) -> Command? {
-            guard let separator = payload.firstIndex(of: UInt8(ascii: ";")) else { return nil }
-            let parameters = payload[..<separator]
-            let uri = payload[(separator + 1)...]
+            var fields = Fields(payload[...])
+            guard let parameters = fields.next(), let uri = fields.rest else { return nil }
             if uri.isEmpty { return parameters.isEmpty ? .close : nil }
             let id = parameters.split(separator: UInt8(ascii: ":"), omittingEmptySubsequences: false)
                 .first { $0.starts(with: "id=".utf8) }?.dropFirst(3)

@@ -17,6 +17,25 @@ extension Terminal {
         package var isPrompt: Bool { if case .prompt = self { true } else { false } }
     }
 
+    /// The prompt the shell last started with OSC 133 A, and what its options asked for.
+    package struct Prompt: Sendable {
+        /// Whether the shell draws the whole prompt again at a new width, as zsh does, which its A says with redraw=1.
+        /// A resize then keeps the prompt's rows for it, as `resize(to:)` says.
+        let redraws: Bool
+        /// Whether the shell moves its own cursor to a click on its command line, as fish does, which its A asks for
+        /// with click_events=1. While it waits at the prompt, a click on the prompt's rows or below reaches it as a left
+        /// press in SGR.
+        let takesClicks: Bool
+
+        init(options: Fields) {
+            redraws = options.contains { $0.elementsEqual("redraw=1".utf8) }
+            takesClicks = options.contains { $0.elementsEqual("click_events=1".utf8) }
+        }
+
+        /// The options a replay's A carries, as the shell's did.
+        var options: String { (redraws ? ";redraw=1" : "") + (takesClicks ? ";click_events=1" : "") }
+    }
+
     /// A command starting or ending, which a write reports in ``commandEvents`` so the app hears each as it happens.
     package enum CommandEvent: Equatable, Sendable {
         /// C started a command.
@@ -24,20 +43,6 @@ extension Terminal {
         /// D ended the running command with its exit status, or with none when D carried no number. A prompt that
         /// starts while a command runs ends it with none too.
         case end(status: Int32?)
-    }
-
-    /// The exit status D gives in decimal, saturating at the largest, or nil when it gives none or one that isn't a
-    /// number. It stays the largest once the next digit would pass it, so it never overflows, on Wasm's 32-bit `Int`
-    /// or anywhere else.
-    static func exitStatus(_ digits: ArraySlice<UInt8>) -> Int32? {
-        guard !digits.isEmpty else { return nil }
-        var status: Int32 = 0
-        for byte in digits {
-            guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return nil }
-            let digit = Int32(byte - UInt8(ascii: "0"))
-            status = status > (.max - digit) / 10 ? .max : status * 10 + digit
-        }
-        return status
     }
 
     /// The row the nearest command's prompt starts on, looking from `row` through older rows if `older`, or newer ones

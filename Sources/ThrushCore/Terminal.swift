@@ -144,19 +144,12 @@ public struct Terminal: Sendable {
     /// Whether the shell has started a command that hasn't ended, as it marks them with OSC 133. A reset keeps it,
     /// since the command that reset is still running.
     package private(set) var commandRunning = false
-    /// Whether the prompt the shell last started still holds its mark, from A until the command's end, so the end can
-    /// say there whether the command failed. Erasing the prompt's row while its command runs clears it.
-    package private(set) var promptMarked = false
-    /// Whether the shell draws its whole prompt again at a new width, as zsh does, which its last A said with
-    /// redraw=1. A resize then keeps the prompt's rows for it, as `resize(to:)` says.
-    private(set) var shellRedrawsPrompt = false
-    /// Whether the shell moves its own cursor to a click on its command line, as fish does, which its last A asked
-    /// for with click_events=1. While it waits at that prompt, a click on the prompt's rows or below reaches it as a
-    /// left press in SGR.
-    private(set) var shellTakesClicks = false
+    /// The prompt the shell last started, from A until its command ends, so the end can say there whether the command
+    /// failed. Erasing the prompt's row while its command runs forgets it, as RIS does.
+    package private(set) var prompt: Prompt?
     /// Whether the shell waits at a prompt it draws again whole at a new width, so a resize keeps the prompt's rows
     /// for it, and the shell is sure to draw for a new grid however long its prompt takes.
-    package var keepsPromptRows: Bool { shellRedrawsPrompt && promptMarked && !commandRunning }
+    package var keepsPromptRows: Bool { !commandRunning && prompt?.redraws == true }
     /// Where the command line starts, which the shell marks with OSC 133 B as its prompt ends. Its row counts the rows
     /// history has dropped too, so it stays with its text. A, C, a resize and RIS forget it, and zsh, whose prompt ends
     /// with B, marks it again each time it draws the prompt.
@@ -273,11 +266,8 @@ public struct Terminal: Sendable {
     package mutating func resize(to size: Size) {
         guard size != screen.size else { return }
         let cursor = history.count + screen.row
-        var prompt = 0
-        if keepsPromptRows, let start = command(from: cursor, older: true) {
-            prompt = cursor - start
-        }
-        screen.resize(to: size, keepingRowsAbove: prompt)
+        let promptRow = keepsPromptRows ? command(from: cursor, older: true) : nil
+        screen.resize(to: size, keepingRowsAbove: cursor - (promptRow ?? cursor))
         commandLine = nil
         // Narrowing can clamp the cursor and reflow can move its line, so the run of text continues only where
         // printing could have left it, with a character in the pen and character set ending at the cursor.
@@ -777,8 +767,9 @@ public struct Terminal: Sendable {
     /// moves or forgets it, as `eraseRows` says. Each command's start and end go to `commandEvents` once, so a second
     /// C or a stray D adds nothing.
     private mutating func markCommand(_ payload: [UInt8]) {
-        guard let letter = payload.first, payload.count == 1 || payload[1] == UInt8(ascii: ";") else { return }
-        switch letter {
+        var fields = Fields(payload[...])
+        guard let letter = fields.next(), letter.count == 1 else { return }
+        switch letter[0] {
         case UInt8(ascii: "A"):
             if screen.column != 0 {
                 screen.move(toColumn: 0)
@@ -788,16 +779,7 @@ public struct Terminal: Sendable {
             screen.mark(history.count + screen.row, as: .prompt(failed: nil))
             if commandRunning { commandEvents.append(.end(status: nil)) }
             commandRunning = false
-            promptMarked = true
-            shellRedrawsPrompt = false
-            shellTakesClicks = false
-            var options = payload.dropFirst(2)
-            while !options.isEmpty {
-                let option = options.prefix { $0 != UInt8(ascii: ";") }
-                if option.elementsEqual("redraw=1".utf8) { shellRedrawsPrompt = true }
-                if option.elementsEqual("click_events=1".utf8) { shellTakesClicks = true }
-                options = options.dropFirst(option.count + 1)
-            }
+            prompt = Prompt(options: fields)
             commandLine = nil
         case UInt8(ascii: "B"):
             guard !commandRunning, !screen.isAlternate else { return }
@@ -810,14 +792,14 @@ public struct Terminal: Sendable {
             commandRunning = true
         case UInt8(ascii: "D"):
             guard commandRunning else { return }
-            let status = Self.exitStatus(payload.dropFirst(2).prefix { $0 != UInt8(ascii: ";") })
+            let status = fields.next()?.number.map { Int32(clamping: $0) }
             // A command fails when it ends with a status other than 0, except 130, which ⌃C stops a command with.
-            if promptMarked, let status, let prompt = command(from: history.count + screen.row, older: true),
-               self.row(atAbsoluteIndex: prompt).mark == .prompt(failed: nil) {
-                screen.mark(prompt, as: .prompt(failed: status != 0 && status != 130))
+            if prompt != nil, let status, let row = command(from: history.count + screen.row, older: true),
+               self.row(atAbsoluteIndex: row).mark == .prompt(failed: nil) {
+                screen.mark(row, as: .prompt(failed: status != 0 && status != 130))
             }
             commandEvents.append(.end(status: status))
-            (commandRunning, promptMarked) = (false, false)
+            (commandRunning, prompt) = (false, nil)
         default: return
         }
         generation &+= 1
@@ -903,12 +885,12 @@ public struct Terminal: Sendable {
     /// for ⌃L, then draw the prompt again there. Erasing it while its command runs leaves the command running, and the
     /// command's end then marks no prompt, so its status can't reach an older command's.
     private mutating func eraseRows(_ rows: Range<Int>) {
-        let erasesPrompt = promptMarked
+        let erasesPrompt = prompt != nil
             && (0..<size.rows).last { screen[row: $0].mark?.isPrompt == true }.map(rows.contains) == true
         screen.erase(rows: rows, style: pen.eraseStyle)
         guard erasesPrompt else { return }
         if commandRunning {
-            promptMarked = false
+            prompt = nil
         } else {
             screen.mark(history.count + screen.row, as: .prompt(failed: nil))
         }
@@ -970,7 +952,7 @@ public struct Terminal: Sendable {
         images = Images()
         progress = nil
         pointerShape = ""
-        promptMarked = false
+        prompt = nil
         commandLine = nil
     }
 

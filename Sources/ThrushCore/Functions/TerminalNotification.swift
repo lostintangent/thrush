@@ -37,18 +37,16 @@ extension Terminal {
 
     /// Whether an OSC 9 payload is a ConEmu command, which starts with a number, alone or before a semicolon.
     static func isCommand(_ payload: [UInt8]) -> Bool {
-        let number = payload.prefix { $0 != UInt8(ascii: ";") }
-        return !number.isEmpty && number.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
+        var fields = Fields(payload[...])
+        return fields.next()?.number != nil
     }
 
     /// The title and body an OSC 777 payload posts, `notify ; title ; body`, where the body runs to the end,
     /// semicolons and all. Another command, or a notification with neither a title nor a body, posts nothing.
     static func notification(_ payload: [UInt8]) -> (title: ArraySlice<UInt8>, body: ArraySlice<UInt8>)? {
-        let command = "notify;".utf8
-        guard payload.starts(with: command) else { return nil }
-        let fields = payload.dropFirst(command.count)
-        let title = fields.prefix { $0 != UInt8(ascii: ";") }
-        let body = fields.dropFirst(title.count + 1)
+        var fields = Fields(payload[...])
+        guard fields.next()?.elementsEqual("notify".utf8) == true, let title = fields.next() else { return nil }
+        let body = fields.rest ?? []
         return title.isEmpty && body.isEmpty ? nil : (title, body)
     }
 }

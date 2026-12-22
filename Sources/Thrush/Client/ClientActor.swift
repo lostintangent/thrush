@@ -385,7 +385,7 @@ package actor ClientActor {
     /// a hook prints may come before the line editor does, while the terminal would still echo typing above the prompt.
     private func checkForPrompt() {
         guard let attachment = promptWait?.attachment,
-              terminal.modes.bracketedPaste || terminal.promptMarked && terminal.cursorColumn > 0 else { return }
+              terminal.modes.bracketedPaste || terminal.prompt != nil && terminal.cursorColumn > 0 else { return }
         endPromptWait(attachment: attachment)
     }
 

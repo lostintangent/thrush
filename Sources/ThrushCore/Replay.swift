@@ -7,8 +7,7 @@ extension Terminal {
     package static let replayLinkIDPrefix = "thrush-replay-"
 
     package func replay() -> [UInt8] {
-        let promptOptions = (shellRedrawsPrompt ? ";redraw=1" : "") + (shellTakesClicks ? ";click_events=1" : "")
-        var writer = ReplayWriter(links: screen.links, openLink: pen.link, promptOptions: promptOptions)
+        var writer = ReplayWriter(links: screen.links, openLink: pen.link, promptOptions: prompt?.options ?? "")
         // A resumed client can keep the title, working directory, progress and colors a program set through a
         // reset, so the replay always sets the title, working directory and progress, and restores the theme's
         // colors before setting this program's. A reset gives the view back its pointer, so a shape needs setting
@@ -38,7 +37,7 @@ extension Terminal {
         writer.push(normal.keyboard)
         if screen.isAlternate {
             writer.output += images.replay(alternate: false)
-            writer.draw(normal, command: (commandRunning, promptMarked))
+            writer.draw(normal, command: (commandRunning, prompt != nil))
             writer.position(row: normal.row, column: normal.column, in: normal)
             writer.setStyle(.init())
             writer.output += "\u{1b}[?47h".utf8
@@ -47,7 +46,7 @@ extension Terminal {
             writer.saveInactiveAlternate(screen.inactive, size: size)
         }
         writer.output += images.replay(alternate: screen.isAlternate)
-        writer.draw(screen.active, command: (commandRunning, promptMarked))
+        writer.draw(screen.active, command: (commandRunning, prompt != nil))
         writer.output += images.replayedUpload
         let buffer = screen.active
         // The command line's start, while it's on the screen. At the pending wrap, it's where the next row starts.

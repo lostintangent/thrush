@@ -217,16 +217,8 @@ extension Terminal.Images {
                 }
                 let value = pair.dropFirst(2)
                 let letter = value.count == 1 ? value[value.startIndex] : 0
-                // An id takes 32 bits, so a number takes 64, even where `Int` has 32, and its ten digits can't
-                // overflow. Any other key's number stops at 65,535, which keeps a box's pixels inside 32 bits too.
-                var number: UInt64? = value.count <= 10 ? 0 : nil
-                for digit in value {
-                    guard let total = number, (0x30...0x39).contains(digit) else {
-                        number = nil
-                        break
-                    }
-                    number = total &* 10 &+ UInt64(digit &- 0x30)
-                }
+                let number = value.number
+                // An id takes 32 bits. Any other number stops at 65,535, which keeps a box's pixels inside 32 bits too.
                 let small = Int(min(number ?? 0, 0xffff))
                 switch pair[pair.startIndex] {
                 case UInt8(ascii: "a"): (action, namesAction) = (letter, true)

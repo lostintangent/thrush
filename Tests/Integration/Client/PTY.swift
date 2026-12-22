@@ -345,7 +345,7 @@ extension Integration {
             if !command.isEmpty { try await client.actor.send(.text(command)) }
             while true {
                 let terminal = await client.actor.snapshot(), rows = terminal.rows
-                if rows.count(where: { $0.mark?.isPrompt == true }) == prompts, terminal.promptMarked,
+                if rows.count(where: { $0.mark?.isPrompt == true }) == prompts, terminal.prompt != nil,
                    terminal.cursorColumn > 0 { return rows }
                 try await expectEqual(client.actor.nextChange(), .output, "A change before prompt \(prompts)")
             }
@@ -391,7 +391,7 @@ extension Integration {
                                      seen: { "The rows are \(await rows().filter { !$0.isEmpty })" }) {
                 while true {
                     let terminal = await actor.snapshot(), rows = await rows()
-                    if terminal.size == grid, terminal.promptMarked, terminal.cursorColumn > 0,
+                    if terminal.size == grid, terminal.prompt != nil, terminal.cursorColumn > 0,
                        let out = rows.lastIndex(of: "out-3"), out >= 2,
                        rows[(out - 2)...out] == ["out-1", "out-2", "out-3"],
                        Array(rows[(out + 1)...].prefix { !$0.isEmpty }) == prompt { return rows }
@@ -441,7 +441,7 @@ extension Integration {
         }
         try await waiting(for: "the prompt at 80 columns", seen: { "The rows are \(await rows().filter { !$0.isEmpty })" }) {
             while true {
-                if await client.snapshot().promptMarked, intact(await rows(), at: 80) { break }
+                if await client.snapshot().prompt != nil, intact(await rows(), at: 80) { break }
                 try await expectEqual(client.nextChange(), .output, "A change before the prompt")
             }
         }

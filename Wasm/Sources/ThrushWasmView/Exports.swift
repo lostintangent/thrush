@@ -534,7 +534,7 @@ func changes(handle: Int) -> Int {
 /// paste, or drew its prompt past the start of its line after marking it with OSC 133 A.
 @_expose(wasm, "thrush_prompted")
 func prompted(handle: Int) -> Bool {
-    withTerminal(handle) { $0.modes.bracketedPaste || $0.promptMarked && $0.cursorColumn > 0 }
+    withTerminal(handle) { $0.modes.bracketedPaste || $0.prompt != nil && $0.cursorColumn > 0 }
 }
 
 /// Returns how many times the terminal's last write rang the bell.
