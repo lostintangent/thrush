@@ -1679,13 +1679,13 @@ private func commandLine() -> Terminal {
 @Test func aJumpLandsBelowTheStripAndGoesOnFromWhereAScrollIsHeaded() {
     var viewport = mac(commandSession())
     // The strip covers the canvas's top 15 px, so a prompt lands at 15 px, below it.
-    #expect(viewport.landOnCommand(older: true, barHeight: 15) == 45 && viewport.landedCommand == 6)
+    #expect(viewport.landOnCommand(older: true, barHeight: 15) == 45 && viewport.landedCommand?.prompt == 6)
     // A press during the scroll goes on from where it was headed, while the view is still at the latest.
-    #expect(viewport.landOnCommand(older: true, from: 45, barHeight: 15) == 25 && viewport.landedCommand == 4)
-    #expect(viewport.landOnCommand(older: false, from: 25, barHeight: 15) == 45 && viewport.landedCommand == 6)
+    #expect(viewport.landOnCommand(older: true, from: 45, barHeight: 15) == 25 && viewport.landedCommand?.prompt == 4)
+    #expect(viewport.landOnCommand(older: false, from: 25, barHeight: 15) == 45 && viewport.landedCommand?.prompt == 6)
     #expect(viewport.isAtLatest)
     // The waiting prompt is the last command, and it lands on the latest.
-    #expect(viewport.landOnCommand(older: false, from: 45, barHeight: 15) == 100 && viewport.landedCommand == 13)
+    #expect(viewport.landOnCommand(older: false, from: 45, barHeight: 15) == 100 && viewport.landedCommand?.prompt == 13)
     #expect(viewport.landOnCommand(older: false, from: 100, barHeight: 15) == nil)
     // A scroll that rests a pixel from where a jump sent it, as a browser's whole CSS pixels leave it, is still there.
     #expect(viewport.landOnCommand(older: false, from: 44, barHeight: 15) == 100)
@@ -1711,11 +1711,11 @@ private func commandLine() -> Terminal {
     var terminal = commandSession(historyLimit: 10)
     var viewport = barred(terminal)
     #expect(viewport.hoverCommand(at: (6, 5)) && viewport.landOnCommand(older: true) != nil)
-    #expect(viewport.hoveredCommand?.rows.lowerBound == 6 && viewport.landedCommand == 6)
+    #expect(viewport.hoveredCommand?.rows.lowerBound == 6 && viewport.landedCommand?.prompt == 6)
     _ = terminal.write("ls\r\n".utf8)
     viewport.display(terminal.snapshot())
     #expect(terminal.row(atAbsoluteIndex: 5).text == "$ seq 6")
-    #expect(viewport.hoveredCommand?.rows.lowerBound == 5 && viewport.landedCommand == 5)
+    #expect(viewport.hoveredCommand?.rows.lowerBound == 5 && viewport.landedCommand?.prompt == 5)
     _ = terminal.write("\r\n\r\n\r\n\r\n\r\n\r\n".utf8)
     viewport.display(terminal.snapshot())
     #expect(viewport.hoveredCommand == nil && viewport.landedCommand == nil)
@@ -1926,6 +1926,16 @@ private let controlE = Terminal.Input.key(.character("e"), modifiers: .control)
     _ = terminal.write("p".utf8)
     viewport.display(terminal.snapshot())
     #expect(fadingColumns(at: 3 / 60) == [[11], [10]])
+    // A letter typed quickly where a word fades ends only that cell's part.
+    (terminal, viewport) = prompt()
+    viewport.prepareForInput(optionBackspace)
+    _ = terminal.write("\u{8}\u{8}\u{8}\u{8}\u{8}\u{1b}[K".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(fadingColumns(at: 0) == [[7, 8, 9, 10, 11]])
+    viewport.prepareForInput(.text("p"))
+    _ = terminal.write("p".utf8)
+    viewport.display(terminal.snapshot())
+    #expect(fadingColumns(at: 1 / 60) == [[8, 9, 10, 11]])
 }
 
 @Test func aBlockCursorShowsTheLetterErasedUnderItFadingInTheCursorsTextColor() {

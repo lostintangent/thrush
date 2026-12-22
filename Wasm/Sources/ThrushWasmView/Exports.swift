@@ -303,7 +303,7 @@ func selectedText(handle: Int) -> Int {
 /// Glows the selection from the next frame, as a copy does.
 @_expose(wasm, "thrush_glow_copy")
 func glowCopy(handle: Int) {
-    views[handle]?.viewport.rows.copyGlow.start()
+    views[handle]?.viewport.copyGlow.start()
 }
 
 /// Leaves the terminal's last `lines` lines in the output buffer as UTF-8, as a copy of them reads, and returns
@@ -481,7 +481,7 @@ func frame(handle: Int, marksLinks: Bool, showsCursor: Bool, focused: Bool, time
 func nextFrame(handle: Int, time: Double) -> Double {
     guard let view = views[handle] else { return .nan }
     if view.viewport.scrollsSelection { return 0 }
-    let next = min(view.viewport.rows.nextFrame(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
+    let next = min(view.viewport.nextFrame(after: time) ?? .infinity, view.gate.deadline ?? .infinity)
     return next.isFinite ? max(0, next - time) : .nan
 }
 
@@ -590,7 +590,7 @@ func forgetView(handle: Int) {
 /// to play.
 @_expose(wasm, "thrush_stop_blinking")
 func stopBlinking(handle: Int) {
-    views[handle]?.viewport.rows.stopBlinking()
+    views[handle]?.viewport.stopAnimating()
 }
 
 // MARK: Scrolling

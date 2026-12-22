@@ -26,11 +26,11 @@ extension Viewport {
         let command = press == nil && !reportsPointer ? point.flatMap { self.command(at: $0) } : nil
         if let command {
             guard hoveredCommand?.rows != command || hoveredCommand?.left == true else { return true }
-            hoveredCommand = (command, false)
-            rows.fadeHover(in: true)
+            if hoveredCommand == nil { hoveredCommand = HoveredCommand(rows: command) }
+            hoveredCommand?.rows = command
+            hoveredCommand?.fade(in: true)
         } else if hoveredCommand?.left == false {
-            hoveredCommand?.left = true
-            rows.fadeHover(in: false)
+            hoveredCommand?.fade(in: false)
         }
         return command != nil
     }
@@ -54,8 +54,7 @@ extension Viewport {
         }
         let target = resting(at: command * height - covered)
         guard target != start else { return nil }
-        landedCommand = command
-        rows.land()
+        landedCommand = LandedCommand(prompt: command)
         return target
     }
 
@@ -121,16 +120,6 @@ extension Viewport {
         return count == 0 ? nil : (count > 0 ? .right : .left, abs(count))
     }
 
-    /// History drops its oldest rows, so the hovered and landed commands move up with their prompts, and one whose
-    /// prompt is gone shows no bar.
-    mutating func shiftCommands(by rows: Int) {
-        if let hover = hoveredCommand {
-            let shifted = hover.rows.lowerBound + rows...hover.rows.upperBound + rows
-            hoveredCommand = shifted.lowerBound >= 0 ? (shifted, hover.left) : nil
-        }
-        if let landed = landedCommand { landedCommand = landed + rows >= 0 ? landed + rows : nil }
-    }
-
     /// New content rewrites only the screen, since history keeps its rows apart from those it drops, so the hovered
     /// command's end is found again from where it meets the screen, and its prompt checked only on the screen. A
     /// command whose prompt is gone, as after a clear, shows no bar, and the alternate screen shows none.
@@ -140,6 +129,6 @@ extension Viewport {
         let next = !box.terminal.isAlternate
             && (prompt < screen || box.terminal.command(from: prompt, older: false) == prompt)
             ? box.terminal.command(from: max(prompt + 1, min(hover.rows.upperBound + 1, screen)), older: false) : nil
-        hoveredCommand = next.map { (prompt...$0 - 1, hover.left) }
+        if let next { hoveredCommand?.rows = prompt...next - 1 } else { hoveredCommand = nil }
     }
 }

@@ -949,7 +949,7 @@ package final class TerminalMetalView: PlatformView {
             #else
             macInput.leaveWindow()
             #endif
-            viewport.rows.stopBlinking()
+            viewport.stopAnimating()
             framePacer.stop()
             stopSelectionScroll()
             // No end event reaches a view outside a window.
@@ -989,7 +989,7 @@ package final class TerminalMetalView: PlatformView {
             #if os(iOS)
             releaseLiftHold(force: true)
             #endif
-            viewport.rows.stopBlinking()
+            viewport.stopAnimating()
             framePacer.stop()
         }
     }
@@ -1183,13 +1183,13 @@ package final class TerminalMetalView: PlatformView {
             invalidateFrame()
         } else if !framePacer.changing {
             // The next switch comes later, and a wake for the old one would draw an unchanged frame.
-            framePacer.nextFrame = viewport.rows.nextFrame(after: now)
+            framePacer.nextFrame = viewport.nextFrame(after: now)
         }
     }
 
     /// Lights up the selection that was just copied, and lets it settle back.
     func glowCopy() {
-        viewport.rows.copyGlow.start()
+        viewport.copyGlow.start()
         invalidateFrame()
     }
 

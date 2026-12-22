@@ -94,8 +94,8 @@ extension Viewport {
     }
 
     /// The frame of the shown rows on a canvas `width` × `height` pixels at the metrics of the last layout, with
-    /// the selection, find's matches, the found and engaged links, the part and the hovered and landed commands' bars,
-    /// the landed one in `accent`, as `RowBuilder.frame` describes. Unless `marksLinks`, as where a pointer finds them,
+    /// the selection, find's matches, the found and engaged links and the part, as `RowBuilder.frame` describes, and
+    /// what plays over them, with a landed command's bar in `accent`, or the theme's blue without one. Unless `marksLinks`, as where a pointer finds them,
     /// a link shows nothing until it's engaged. While a turn holds the frame, ``rowsAround`` more rows draw above and
     /// below them. With no content or before a layout there's no frame and nothing blinks, so the next terminal starts
     /// its blinks over.
@@ -104,22 +104,24 @@ extension Viewport {
                                 cursorBlinks: Bool = false, cursorShape: Terminal.CursorShape = .block,
                                 reducesMotion: Bool = false) -> Frame? {
         guard let box, let metrics else {
-            rows.stopBlinking()
+            stopAnimating()
             return nil
         }
         let drawn = rowsShown.lowerBound - rowsAround..<rowsShown.upperBound + rowsAround
-        let frame = rows.frame(take(drawn, from: box.terminal), of: box.terminal,
+        let shown = take(drawn, from: box.terminal), links = rowLinks(in: drawn, marked: marksLinks)
+        var frame = rows.frame(shown, of: box.terminal,
                                cursorRow: historyCount + box.terminal.cursorRow - drawn.lowerBound,
                                width: width, height: height, metrics: metrics, theme: theme, part: part,
-                               firstRow: drawn.lowerBound, selection: selection,
-                               links: rowLinks(in: drawn, marked: marksLinks), matches: matches,
-                               currentMatch: currentMatch.map { matches[$0] }, hovered: hoveredCommand,
-                               landed: landedCommand, accent: accent,
-                               showsCursor: showsCursor, focused: focused, at: time, cursorBlinks: cursorBlinks,
-                               cursorShape: cursorShape, reducesMotion: reducesMotion)
-        // A bar that has faded out is gone.
-        if !rows.isLanding { landedCommand = nil }
-        if !rows.isHovering { hoveredCommand = nil }
+                               firstRow: drawn.lowerBound, selection: selection, links: links, matches: matches,
+                               currentMatch: currentMatch.map { matches[$0] }, showsCursor: showsCursor,
+                               focused: focused, at: time, cursorBlinks: cursorBlinks, cursorShape: cursorShape,
+                               reducesMotion: reducesMotion)
+        drawOverlays(on: &frame, shown, from: drawn.lowerBound,
+                     count: min(box.terminal.size.columns, metrics.size(width: width, height: height).columns),
+                     height: height, links: links, theme: theme, accent: accent,
+                     blockCursor: focused && (box.terminal.modes.cursorShape ?? cursorShape) == .block,
+                     reducesMotion: reducesMotion, at: time)
+        frame.nextFrame = nextFrame(after: time)
         return frame
     }
 

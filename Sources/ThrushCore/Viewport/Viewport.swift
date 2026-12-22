@@ -92,12 +92,13 @@ package struct Viewport {
     var dragged: (x: Double, y: Double, scrolled: (time: Double, due: Double)?)?
     /// The link a menu holds, and whether the menu lifted its cells.
     var menuLink: (number: UInt32, lifted: Bool)?
-    /// The finished command whose bar shows under the pointer, as its absolute rows from its prompt's, and whether the
-    /// pointer has left it, while its bar fades out. Its rows stay found while the pointer moves beside them and the
-    /// frame draws them, so a long command's bar costs what a short one's does.
-    package internal(set) var hoveredCommand: (rows: ClosedRange<Int>, left: Bool)?
-    /// The command a jump landed on, as its prompt's absolute row, while its bar shows.
-    package internal(set) var landedCommand: Int?
+    package internal(set) var hoveredCommand: HoveredCommand?
+    package internal(set) var landedCommand: LandedCommand?
+    var erased: [ErasedText] = []
+    /// A copy's selection lights up in its text's color and settles back, which a copy starts.
+    package var copyGlow = Animation(duration: 0.45)
+    /// Find's current match grows a little and settles, as Safari's does, which find starts when it shows a match.
+    var findPop = Animation(duration: 0.22)
     /// Whether the content is a copy ``resizeAhead(to:)`` resized, until the next content replaces it.
     package private(set) var isResizedAhead = false
     /// The content that showed when a delete key went out, until content that changes it shows.
@@ -212,10 +213,6 @@ package struct Viewport {
 
     /// The content changes.
     package mutating func display(_ next: consuming Terminal) {
-        if let before = beforeDelete, before.terminal.generation != next.generation {
-            beforeDelete = nil
-            fadeErased(from: before.terminal, to: next)
-        }
         let ahead = isResizedAhead
         isResizedAhead = false
         // A copy resized ahead numbers its rows apart from the program's terminal, so the next content's rows could
@@ -235,11 +232,12 @@ package struct Viewport {
         let place = lineAtTop
         let resized = ahead || old.terminal.size != next.size
         let discarded = max(0, next.history.evictedRows &- old.terminal.history.evictedRows)
-        box = Box(next)
+        let content = Box(next)
+        box = content
         var row = place.row
         if resized {
             endPress()
-            (hoveredCommand, landedCommand) = (nil, nil)
+            clearOverlays()
             if holds || selection != nil || currentMatchStart != nil {
                 let before = Lines(old.terminal), after = Lines(box!.terminal, numberedLike: before)
                 func find(_ cell: Cell) -> Cell? { after.cell(of: cell, from: before, nearest: true) }
@@ -258,46 +256,13 @@ package struct Viewport {
             }
             if discarded > 0 {
                 shiftPress(by: -discarded)
-                shiftCommands(by: -discarded)
+                shiftOverlays(by: -discarded)
             }
             findHoveredCommand()
+            fadeErased(in: content.terminal)
             updateMatches(from: old, discarded: discarded)
         }
         restore(place, at: row, holdingPlace: holds, from: old)
-    }
-
-    /// Fades the text a delete key's echo erased: the cells the cursor passed leftward on its line, when they held text
-    /// before and are blank now and the rest of the line stayed. So a program that shifts the rest over, moves the
-    /// cursor without erasing, as Vim's normal mode does, or echoes nothing, as a password prompt does, fades nothing.
-    /// Out of line, so a keystroke's echo with nothing to fade costs one call.
-    @inline(never)
-    private mutating func fadeErased(from before: borrowing Terminal, to after: borrowing Terminal) {
-        func line(_ terminal: borrowing Terminal) -> Int {
-            terminal.history.evictedRows &+ terminal.history.count &+ terminal.cursorRow
-        }
-        let columns = after.size.columns
-        guard before.size == after.size, before.isAlternate == after.isAlternate, before.resets == after.resets,
-              line(before) == line(after), after.cursorColumn < before.cursorColumn else { return }
-        let old = before.row(atAbsoluteIndex: before.history.count + before.cursorRow)
-        let new = after.row(atAbsoluteIndex: after.history.count + after.cursorRow)
-        let erased = after.cursorColumn..<min(before.cursorColumn, columns)
-        // A space a program wrote and a cell nothing has written read the same, so an erase over trailing spaces
-        // leaves the rest of the line as it was.
-        func text(_ row: Terminal.Row, _ column: Int) -> UInt32 {
-            let scalar = row.stored(at: column).scalar
-            return scalar == 0x20 ? 0 : scalar
-        }
-        var fades = false
-        for column in after.cursorColumn..<columns {
-            let was = text(old, column), now = text(new, column)
-            let isErased = column < erased.upperBound
-            guard now == (isErased ? 0 : was) else {
-                fades = false
-                break
-            }
-            fades = fades || isErased && was != 0
-        }
-        if fades { rows.fade(erased, of: old, line: line(after), alternate: after.isAlternate) }
     }
 
     /// Shows `next` through ``display(_:)``, or ``replace(_:keepingPreviousShell:)`` if `replacing`, unless it would
@@ -315,7 +280,6 @@ package struct Viewport {
     package mutating func replace(_ next: consuming Terminal, keepingPreviousShell: Bool = false) {
         // The next terminal's row generations count on their own, so its rows could match ones built or read here.
         isResizedAhead = false
-        beforeDelete = nil
         rows.reset()
         finder.reset()
         forgetPointer()
@@ -323,7 +287,7 @@ package struct Viewport {
         menuLink = nil
         endPress()
         engagedLink = nil
-        (hoveredCommand, landedCommand) = (nil, nil)
+        clearOverlays()
         if keepingPreviousShell {
             // The previous shell's rows keep their positions in history, including identical prompts.
             let history = next.history.count
@@ -507,7 +471,7 @@ package struct Viewport {
         menuLink = nil
         endPress()
         engagedLink = nil
-        (hoveredCommand, landedCommand) = (nil, nil)
+        clearOverlays()
         unpassed = 0
         position = screenTop
         scrollToLatest()

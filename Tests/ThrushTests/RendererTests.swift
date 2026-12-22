@@ -44,6 +44,14 @@ private struct Pixels {
     }
 }
 
+/// A viewport of the terminal on the canvas its grid needs.
+private func viewport(_ terminal: Terminal, metrics: GridMetrics = .init(scale: 2)) -> Viewport {
+    var viewport = Viewport()
+    viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
+    viewport.display(terminal.snapshot())
+    return viewport
+}
+
 /// A view drawing offscreen, with the rows its viewport keeps. A viewport starts its rows over when it shows another
 /// terminal, so each terminal draws with a host of its own.
 @MainActor
@@ -66,8 +74,6 @@ private final class OffscreenTerminal {
     func draw(_ terminal: Terminal?, theme: TerminalTheme, metrics: GridMetrics = .init(scale: 2),
               width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, part: Int = 0, selection: Selection? = nil,
               links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
-              hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
-              accent: Terminal.RGB? = nil,
               showsCursor: Bool = true, focused: Bool = true, at time: Double = 0, cursorBlinks: Bool = false,
               reducesMotion: Bool = false, background: Terminal.RGB? = nil, fontFamily: String? = nil,
               drawable: (width: Int, height: Int)? = nil) throws -> Pixels {
@@ -82,7 +88,6 @@ private final class OffscreenTerminal {
         let frame = terminal.map {
             rows.frame($0.rows, of: $0, cursorRow: $0.cursorRow, width: width, height: height, metrics: metrics, theme: view.resolvedTheme, part: part,
                       selection: selection, links: links, matches: matches, currentMatch: currentMatch,
-                      hovered: hovered, landed: landed, accent: accent,
                       showsCursor: showsCursor, focused: focused, at: time,
                       cursorBlinks: cursorBlinks, reducesMotion: reducesMotion)
         }
@@ -90,8 +95,17 @@ private final class OffscreenTerminal {
         return try render(frame, metrics: metrics, width: width, height: height, background: background)
     }
 
+    /// Draws what `viewport` shows on a canvas `width` × `height` pixels, with what plays over its rows.
+    func draw(_ viewport: inout Viewport, theme: TerminalTheme, accent: Terminal.RGB? = nil,
+              width: Int = Probe.canvasWidth, height: Int = Probe.canvasHeight, at time: Double = 0) throws -> Pixels {
+        view.theme = theme
+        if renderer.startedOver { viewport.rows.reset() }
+        let frame = viewport.frame(width: width, height: height, theme: view.resolvedTheme, accent: accent, at: time)
+        return try render(frame, keys: viewport.rows.key, metrics: viewport.metrics!, width: width, height: height)
+    }
+
     /// Draws `frame` on a drawable `width` × `height` pixels cleared to `background`, or to the view's own color.
-    func render(_ frame: Viewport.Frame?, metrics: GridMetrics = .init(scale: 2), width: Int = Probe.canvasWidth,
+    func render(_ frame: Viewport.Frame?, keys: ((UInt32) -> GlyphKey)? = nil, metrics: GridMetrics = .init(scale: 2), width: Int = Probe.canvasWidth,
                 height: Int = Probe.canvasHeight, background: Terminal.RGB? = nil) throws -> Pixels {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                                  height: height, mipmapped: false)
@@ -106,7 +120,7 @@ private final class OffscreenTerminal {
         attachment.clearColor = background.map {
             MTLClearColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, alpha: 1)
         } ?? view.clearColor
-        let (buffer, uploads) = try renderer.encode(frame, keys: rows.key, metrics: metrics, fontFamily: fontFamily,
+        let (buffer, uploads) = try renderer.encode(frame, keys: keys ?? rows.key, metrics: metrics, fontFamily: fontFamily,
                                                      pass: pass)
 
         let size = width * height * 4
@@ -1075,27 +1089,27 @@ func findsPopGrowsPastTheGridIntoThePaddingAndACopysGlowLightsTheSelection() asy
     let host = try await OffscreenTerminal()
     var terminal = Terminal(size: .init(columns: 8, rows: 2))
     _ = terminal.write((escape + "?25lAB  CD").utf8)
-    let snapshot = terminal.snapshot()
-    let match = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 1)
+    var viewport = viewport(terminal)
     // Find shows a match on the top row before the view's first frame, which draws it at its own size.
-    host.rows.findPop.start()
-    let still = try host.draw(snapshot, theme: .dark, matches: [match], currentMatch: match)
+    viewport.findNext("AB", matchCase: true)
+    let still = try host.draw(&viewport, theme: .dark)
     let paper = still[Probe.edges[0] + 1, Probe.top + 1]
     let above = (x: Probe.edges[1], y: Probe.top - 2), left = (x: Probe.edges[0] - 2, y: Probe.top + Probe.height / 2)
     #expect(still[above.x, above.y] == 0x131d27 && still[left.x, left.y] == 0x131d27 && paper != 0x131d27)
     // Four refreshes of a 60 Hz display later, it has grown by about 18%, over the padding on every side.
     var grown = still
     for refresh in 1...4 {
-        grown = try host.draw(snapshot, theme: .dark, matches: [match], currentMatch: match, at: Double(refresh) / 60)
+        grown = try host.draw(&viewport, theme: .dark, at: Double(refresh) / 60)
     }
     #expect(grown[above.x, above.y] == paper && grown[left.x, left.y] == paper)
 
     // A copy lights the selection in its text's color, at 0.45 over its paper in the glow's first frame.
-    let selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 3)
+    viewport.endFind()
+    viewport.selection = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 3)
     let blank = (x: Probe.edges[2] + 4, y: Probe.top + 4)
-    let selected = try host.draw(snapshot, theme: .dark, selection: selection, at: 1)[blank.x, blank.y]
-    host.rows.copyGlow.start()
-    let glow = try host.draw(snapshot, theme: .dark, selection: selection, at: 2)[blank.x, blank.y]
+    let selected = try host.draw(&viewport, theme: .dark, at: 1)[blank.x, blank.y]
+    viewport.copyGlow.start()
+    let glow = try host.draw(&viewport, theme: .dark, at: 2)[blank.x, blank.y]
     let ink = pack(host.view.resolvedTheme.resolvedSelectionForeground)
     for shift in [16, 8, 0] as [UInt32] {
         let (under, over) = (Double(selected >> shift & 255), Double(ink >> shift & 255))
@@ -1326,7 +1340,15 @@ func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHang
     let red = pack(TerminalTheme.dark.palette.ansi[1]), pink = Terminal.RGB(red: 255, green: 45, blue: 85)
     let plain = try await OffscreenTerminal().draw(terminal, theme: .dark)
     // White at 22% over the background, as the label color shows on a dark canvas.
-    let hovered = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (terminal.commandRows(from: 0)!, false))
+    func hovering(_ row: Int) async throws -> Pixels {
+        var viewport = viewport(terminal, metrics: metrics)
+        viewport.hoverCommand(at: (1, Double(middle(row))))
+        let host = try await OffscreenTerminal()
+        // The bar fades in over 0.1 s, and a frame moves an animation on by at most half that.
+        for time in [0, 1.0] { _ = try host.draw(&viewport, theme: .dark, at: time) }
+        return try host.draw(&viewport, theme: .dark, at: 2)
+    }
+    let hovered = try await hovering(0)
     func faint(_ drawn: Pixels, _ y: Int) -> Bool {
         [0, 8, 16].allSatisfy { (shift: UInt32) in
             let blended = (Double(plain[x, y] >> shift & 0xff) * 0.78 + 255 * 0.22).rounded()
@@ -1334,12 +1356,12 @@ func theHoveredBarShowsFaintlyAndTheLandedOneInTheAccentWhileAFailedCommandsHang
         }
     }
     #expect(faint(hovered, middle(0)) && faint(hovered, middle(1)))
-    let landing = try await OffscreenTerminal()
-    landing.rows.land()
-    let landed = try landing.draw(terminal, theme: .dark, landed: 0, accent: pink)
+    var landing = viewport(terminal, metrics: metrics)
+    landing.landedCommand = .init(prompt: 0)
+    let landed = try await OffscreenTerminal().draw(&landing, theme: .dark, accent: pink)
     #expect(landed[x, middle(0)] == pack(pink) && landed[x, middle(1)] == pack(pink))
     // `false` failed, so its bar starts under its dot rather than at the top of its row, and the dot stays red.
-    let failed = try await OffscreenTerminal().draw(terminal, theme: .dark, hovered: (terminal.commandRows(from: 2)!, false))
+    let failed = try await hovering(2)
     let dot = try #require(metrics.commandBar?.dot), top = Int(metrics.y(2))
     #expect(failed[x, top + Int(bar.inset)] == plain[x, top + Int(bar.inset)])
     #expect(failed[x, top + Int(dot.y + dot.size / 2)] == red && faint(failed, top + Int(dot.y + dot.size) + 1))
@@ -1552,21 +1574,20 @@ func writesTheBrowserViewsReferences() async throws {
         var terminal = Terminal(size: .init(columns: 20, rows: 2))
         // The arrow draws across the space after it, which the match covers too.
         _ = terminal.write((escape + "?25la \u{2192} b\r\nok \u{2192} go").utf8)
-        let snapshot = terminal.snapshot()
         let canvas = metrics.canvas(for: terminal.size)
-        let match = Selection(anchorRow: 1, anchorColumn: 3, headRow: 1, headColumn: 6)
-        _ = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, at: 6)
-        host.rows.findPop.start()
+        var viewport = viewport(terminal, metrics: metrics)
+        _ = try host.draw(&viewport, theme: theme, width: canvas.width, height: canvas.height, at: 6)
+        viewport.findNext("\u{2192} go", matchCase: true)
         var pop: Pixels?
         for refresh in 0...4 {
-            pop = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, matches: [match],
-                                currentMatch: match, at: 12 + Double(refresh) / 60)
+            pop = try host.draw(&viewport, theme: theme, width: canvas.width, height: canvas.height,
+                                at: 12 + Double(refresh) / 60)
         }
         try write(try #require(pop), width: canvas.width, height: canvas.height,
                   to: animations.appending(path: "pop-\(name).png"))
-        host.rows.copyGlow.start()
-        let glow = try host.draw(snapshot, theme: theme, width: canvas.width, height: canvas.height, selection: match,
-                                 at: 18)
+        viewport.endFind()
+        viewport.copyGlow.start()
+        let glow = try host.draw(&viewport, theme: theme, width: canvas.width, height: canvas.height, at: 18)
         try write(glow, width: canvas.width, height: canvas.height, to: animations.appending(path: "glow-\(name).png"))
         let commands = metrics.canvas(for: .init(columns: 20, rows: 4))
         let failed = try await OffscreenTerminal().draw(commandSession(), theme: theme, width: commands.width,

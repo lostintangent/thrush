@@ -61,7 +61,7 @@ extension Viewport {
             index = ((older ? before - 1 - (isCurrent ? 1 : 0) : before) + matches.count) % matches.count
         }
         currentMatchStart = matches[index].anchor
-        rows.findPop.start()
+        findPop.start()
         reveal(matches[index].anchorRow...matches[index].headRow, barHeight: barHeight)
     }
 

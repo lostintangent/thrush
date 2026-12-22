@@ -10,9 +10,27 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
                   cursorBlinks: Bool = false, cursorShape: Terminal.CursorShape = .block,
                   reducesMotion: Bool = false) -> Viewport.Frame {
     let canvas = metrics.canvas(for: terminal.size)
-    return builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width, height: canvas.height, metrics: metrics, theme: theme,
-                        selection: selection, focused: focused, at: time, cursorBlinks: cursorBlinks,
-                        cursorShape: cursorShape, reducesMotion: reducesMotion)
+    var frame = builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
+                              height: canvas.height, metrics: metrics, theme: theme, selection: selection,
+                              focused: focused, at: time, cursorBlinks: cursorBlinks, cursorShape: cursorShape,
+                              reducesMotion: reducesMotion)
+    frame.nextFrame = builder.nextFrame(after: time)
+    return frame
+}
+
+/// A viewport of the terminal on the canvas its grid needs.
+private func viewport(_ terminal: Terminal, metrics: GridMetrics = metrics) -> Viewport {
+    var viewport = Viewport()
+    viewport.layout(height: metrics.canvas(for: terminal.size).height, metrics: metrics, inset: 0)
+    viewport.display(terminal.snapshot())
+    return viewport
+}
+
+private func draw(_ viewport: inout Viewport, accent: Terminal.RGB? = nil, at time: Double = 0,
+                  reducesMotion: Bool = false) -> Viewport.Frame {
+    let canvas = viewport.metrics!.canvas(for: viewport.source!.size)
+    return viewport.frame(width: canvas.width, height: canvas.height, theme: .dark, accent: accent, at: time,
+                          reducesMotion: reducesMotion)!
 }
 
 @Test func theCanvasAGridNeedsFitsThatGridAndNoMore() {
@@ -472,53 +490,47 @@ private func draw(_ builder: inout RowBuilder, _ terminal: Terminal, metrics: Gr
     _ = terminal.write("hello".utf8)
     let selection = Selection(anchorRow: 0, anchorColumn: 0, headRow: 0, headColumn: 4)
     for reducesMotion in [false, true] {
-        var builder = RowBuilder()
-        _ = draw(&builder, terminal, selection: selection)
+        var viewport = viewport(terminal)
+        viewport.selection = selection
+        _ = draw(&viewport)
         // A copy comes while the view is idle, so the glow begins with the next frame, whenever that is, and then
         // plays over a frame at each refresh of a 60 Hz display, which its 0.45 s spans 27 of.
-        builder.copyGlow.start()
+        viewport.copyGlow.start()
         let opacities = (0...28).map { refresh in
             let time = 3 + Double(refresh) / 60
-            let frame = draw(&builder, terminal, selection: selection, at: time, reducesMotion: reducesMotion)
+            let frame = draw(&viewport, at: time, reducesMotion: reducesMotion)
             #expect(frame.nextFrame == (frame.overlays.isEmpty ? nil : time) && !frame.moves)
             return frame.overlays.first?.opacity
         }
         #expect(opacities[0] == 0.45 && opacities[12]! < 0.45 && opacities[26]! < 0.01 && opacities[28] == nil)
     }
     // With nothing selected anymore, or the selection out of view, there's nothing to light up.
-    var builder = RowBuilder()
-    _ = draw(&builder, terminal)
-    builder.copyGlow.start()
-    #expect(draw(&builder, terminal).overlays.isEmpty && builder.nextFrame(after: 0) == nil)
-    builder.copyGlow.start()
-    let below = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 4)
-    #expect(draw(&builder, terminal, selection: below, at: 1).overlays.isEmpty)
+    var viewport = viewport(terminal)
+    viewport.copyGlow.start()
+    #expect(draw(&viewport).overlays.isEmpty && viewport.nextFrame(after: 0) == nil)
+    viewport.selection = Selection(anchorRow: 5, anchorColumn: 0, headRow: 5, headColumn: 4)
+    viewport.copyGlow.start()
+    #expect(draw(&viewport, at: 1).overlays.isEmpty)
 }
 
 @Test func findsPopGrowsIntoThePaddingAndDrawsAGlyphThatSpillsAsItsRowDoes() throws {
     var terminal = Terminal(size: .init(columns: 10, rows: 2))
     _ = terminal.write("a → b".utf8)
-    let match = Selection(anchorRow: 0, anchorColumn: 2, headRow: 0, headColumn: 2)
     let canvas = metrics.canvas(for: terminal.size)
-    var builder = RowBuilder()
-    func frame(at time: Double, height: Int = canvas.height) -> Viewport.Frame {
-        builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
-                      height: height, metrics: metrics, theme: .dark, matches: [match], currentMatch: match,
-                      at: time)
-    }
+    var viewport = viewport(terminal)
     // Find shows the match before the view's first frame, which builds the row and its arrow, which draws across
     // the space after it.
-    builder.findPop.start()
-    #expect(!frame(at: 0).glyphs.isEmpty)
+    viewport.findNext("→", matchCase: false)
+    #expect(!draw(&viewport).glyphs.isEmpty)
     for refresh in 1...4 {
-        let grown = frame(at: Double(refresh) / 60)
+        let grown = draw(&viewport, at: Double(refresh) / 60)
         let pop = try #require(grown.overlays.first)
         #expect(pop.scale > 1 && grown.glyphs.isEmpty)
         #expect(pop.clip.lowerBound < grown.clip.lowerBound && pop.clip.upperBound > grown.clip.upperBound)
         #expect(pop.clip.lowerBound >= 0 && pop.clip.upperBound <= canvas.height)
     }
     // A split's drag can leave a canvas shorter than the padding above its rows, where there's nothing to pop.
-    #expect(frame(at: 5 / 60, height: 2).overlays.isEmpty)
+    #expect(viewport.frame(width: canvas.width, height: 2, theme: .dark, at: 5 / 60)!.overlays.isEmpty)
 }
 
 @Test func anAnimationPausesThroughAStallRatherThanPlayingOutUnseen() {
@@ -734,38 +746,31 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
 
 @Test func theHoveredCommandsBarFadesInFaintlyAndOutFromAsFarAsItShowed() throws {
     let terminal = commands()
-    let canvas = barred.canvas(for: terminal.size)
-    var builder = RowBuilder()
-    func frame(_ prompt: Int, left: Bool = false, of shown: Terminal? = nil, at time: Double) -> Viewport.Frame {
-        // The rows at the top of history show, a screen of them.
-        let terminal = shown ?? terminal
-        let rows = (0..<terminal.size.rows).map { terminal.row(atAbsoluteIndex: $0) }
-        return builder.frame(rows, of: terminal, cursorRow: terminal.history.count + terminal.cursorRow,
-                             width: canvas.width, height: canvas.height, metrics: barred, theme: .dark,
-                             hovered: (terminal.commandRows(from: prompt)!, left), at: time)
-    }
+    var viewport = viewport(terminal, metrics: barred)
+    func beside(_ row: Int) -> (x: Double, y: Double) { (12, Double(barred.y(row)) + 1) }
     // `ls` runs from its prompt through its output, and its bar fades in over 0.1 s, at 22% of the label color.
-    builder.fadeHover(in: true)
-    #expect(frame(1, at: 1).overlays.isEmpty && builder.nextFrame(after: 1) == 1)
-    let rising = frame(1, at: 1 + 3 / 60)
+    viewport.hoverCommand(at: beside(1))
+    #expect(draw(&viewport, at: 1).overlays.isEmpty && viewport.nextFrame(after: 1) == 1)
+    let rising = draw(&viewport, at: 1 + 3 / 60)
     #expect(rising.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_FFFF)]] && rising.nextFrame == 1 + 3 / 60)
     #expect(abs(rising.overlays[0].opacity - 0.11) < 0.001 && rising.overlays[0].clip == rising.clip)
-    let shown = frame(1, at: 2)
+    let shown = draw(&viewport, at: 2)
     #expect(shown.overlays.map(\.opacity) == [0.22] && shown.nextFrame == nil)
 
     // A pointer that crosses the padding in a frame or two takes the bar only as far as it faded in, and it fades
     // out over 0.15 s, here at a frame every 1/64 s.
-    builder = RowBuilder()
-    builder.fadeHover(in: true)
-    _ = frame(1, at: 3)
-    let crossing = frame(1, at: 3 + 1 / 64)
-    builder.fadeHover(in: false)
+    viewport.reset()
+    viewport.display(terminal.snapshot())
+    viewport.hoverCommand(at: beside(1))
+    _ = draw(&viewport, at: 3)
+    let crossing = draw(&viewport, at: 3 + 1 / 64)
+    viewport.hoverCommand(at: nil)
     var opacities: [Float] = []
     for refresh in 0... {
         let time = 4 + Double(refresh) / 64
-        let fading = frame(1, left: true, at: time)
+        let fading = draw(&viewport, at: time)
         guard let opacity = fading.overlays.first?.opacity else {
-            #expect(fading.nextFrame == nil && !builder.isHovering)
+            #expect(fading.nextFrame == nil && viewport.hoveredCommand == nil)
             break
         }
         opacities.append(opacity)
@@ -777,10 +782,12 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
     // beyond it, so the clip cuts it square. This command printed 40 lines.
     var make = Terminal(size: terminal.size)
     _ = make.write("\u{1b}]133;A\u{7}$ make\r\n\u{1b}]133;C\u{7}\(String(repeating: "x\r\n", count: 40))\u{1b}]133;D;2\u{7}\u{1b}]133;A\u{7}$ ".utf8)
-    builder.fadeHover(in: true)
-    _ = frame(0, of: make, at: 5)
-    _ = frame(0, of: make, at: 6)
-    let failed = frame(0, of: make, at: 7)
+    viewport.display(make.snapshot())
+    _ = viewport.scroll(by: -viewport.position)
+    viewport.hoverCommand(at: beside(0))
+    _ = draw(&viewport, at: 5)
+    _ = draw(&viewport, at: 6)
+    let failed = draw(&viewport, at: 7)
     let clip = Float(failed.clip.upperBound), rowHeight = Float(barred.rowHeightPixels)
     var long = capsule(0...0, paint: 0x80FF_FFFF)
     long.y = barred.y(0) + 17
@@ -791,24 +798,19 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
 
 @Test func theLandedCommandsBarHoldsInTheAccentForASecondWithNoFramesThenFades() {
     let terminal = commands()
-    let canvas = barred.canvas(for: terminal.size)
-    var builder = RowBuilder()
-    func frame(accent: Terminal.RGB? = nil, at time: Double) -> Viewport.Frame {
-        builder.frame(terminal.rows, of: terminal, cursorRow: terminal.cursorRow, width: canvas.width,
-                      height: canvas.height, metrics: barred, theme: .dark, landed: 1, accent: accent, at: time)
-    }
+    var viewport = viewport(terminal, metrics: barred)
     let pink = Terminal.RGB(red: 255, green: 45, blue: 85)
-    builder.land()
-    let landed = frame(accent: pink, at: 5)
+    viewport.landedCommand = .init(prompt: 1)
+    let landed = draw(&viewport, accent: pink, at: 5)
     #expect(landed.overlays.map(\.quads) == [[capsule(1...2, paint: 0x80FF_2D55)]])
     #expect(landed.overlays.map(\.opacity) == [1] && landed.nextFrame == 6)
-    #expect(frame(accent: pink, at: 5.5).nextFrame == 6)
+    #expect(draw(&viewport, accent: pink, at: 5.5).nextFrame == 6)
     var opacities: [Float] = []
     for refresh in 0... {
         let time = 6 + Double(refresh) / 64
-        let fading = frame(accent: pink, at: time)
+        let fading = draw(&viewport, accent: pink, at: time)
         guard let opacity = fading.overlays.first?.opacity else {
-            #expect(fading.nextFrame == nil && !builder.isLanding)
+            #expect(fading.nextFrame == nil && viewport.landedCommand == nil)
             break
         }
         #expect(fading.nextFrame == time)
@@ -816,8 +818,21 @@ private let failedDot = Quad(x: 7, y: 12, width: 10, height: 10, paint: Paint.fa
     }
     #expect(opacities.first == 1 && opacities.count == 16)
     // Without an accent, it takes the theme's blue.
-    builder.land()
+    viewport.landedCommand = .init(prompt: 1)
     let blue = TerminalTheme.dark.palette.ansi[4]
-    #expect(frame(at: 7).overlays.map(\.quads)
+    #expect(draw(&viewport, at: 7).overlays.map(\.quads)
             == [[capsule(1...2, paint: Paint.token(.rgb(blue.red, blue.green, blue.blue), default: 0))]])
+}
+
+@Test func aViewThatHidesStopsEverythingPlayingOverItsRows() {
+    var viewport = viewport(commands(), metrics: barred)
+    viewport.findNext("ls", matchCase: true)
+    viewport.selection = viewport.matches[0]
+    viewport.copyGlow.start()
+    viewport.hoverCommand(at: (12, Double(barred.y(1)) + 1))
+    viewport.landedCommand = .init(prompt: 1)
+    _ = draw(&viewport, at: 1)
+    #expect(draw(&viewport, at: 1 + 1 / 60).overlays.count == 4)
+    viewport.stopAnimating()
+    #expect(viewport.nextFrame(after: 2) == nil && draw(&viewport, at: 2).overlays.isEmpty)
 }

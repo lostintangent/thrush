@@ -133,25 +133,6 @@ package struct RowBuilder {
     /// The images the latest frame listed, so a frame carries only the PNGs a renderer has no texture for.
     private var listed: [Viewport.Frame.Image] = []
     private var cursorBlink = CursorBlink()
-    /// A copy's selection lights up in its text's color and settles back, which a copy starts.
-    package var copyGlow = Viewport.Animation(duration: 0.45)
-    /// Find's current match grows a little and settles, as Safari's does, which find starts when it shows a match.
-    package var findPop = Viewport.Animation(duration: 0.22)
-    /// The command bar under the pointer fades in, and out once the pointer leaves it, which ``fadeHover(in:)``
-    /// starts. Each fade starts from how far the bar showed, `hoverFrom`, so a pointer that crosses the padding
-    /// doesn't flash it, and `hoverShown` is how far it showed in the latest frame, from 0 to 1.
-    private var hoverFade = Viewport.Animation(duration: 0.1)
-    private var hoverShown = 0.0, hoverFrom = 0.0
-    /// The bar of the command a jump lands on holds until a second after the first frame that shows it, which draws
-    /// no frames, then fades over ``landingFade``. ``land()`` starts it.
-    private var landing = Landing.over
-    private var landingFade = Viewport.Animation(duration: 0.25)
-    private enum Landing: Equatable { case over, starting, held(until: Double), fading }
-    /// Text a delete key erased, which fades out over its cells while they stay blank, each on its own clock, as
-    /// ``fade(_:of:line:alternate:)`` starts it: its columns, the row before the delete, and the line, counted from
-    /// the first that history held, on the main or alternate screen. It empties once none plays.
-    private var erased: [(columns: Range<Int>, row: Terminal.Row, line: Int, alternate: Bool,
-                          fade: Viewport.Animation)] = []
     /// Whether the latest frame's blinking text fades.
     private var fades = false
 
@@ -165,13 +146,10 @@ package struct RowBuilder {
     /// Starts over, as when a renderer's atlas does: the next frame builds every row, numbers glyphs from 0,
     /// carries the color table and starts its blinks over. A renderer that draws another terminal calls it too,
     /// because row generations count within one terminal, so another's rows could match ones built here, and its
-    /// cursor could sit where a hidden one blinked. The animations play on, so a pop that starts before the first
-    /// frame or across a resize still shows. Another terminal has no selection or current match of its own yet,
-    /// which stops them, and none of the text this one erased.
+    /// cursor could sit where a hidden one blinked.
     package mutating func reset() {
         cursorBlink.stop()
         fades = false
-        erased.removeAll()
         built.removeAll()
         keys.removeAll()
         numbers.removeAll()
@@ -188,15 +166,9 @@ package struct RowBuilder {
     /// the first colors that cover it of the cursor, the selection, the current match, a match and its own. Unless
     /// `focused`, a block cursor outlines its cell and leaves the glyph's colors.
     ///
-    /// A failed command's prompt row draws its part of the command bar in the theme's red. Over the rows, the whole
-    /// bar beside the `hovered` command's absolute rows shows faintly, fading out once the pointer has `left` it, and
-    /// the `landed` command's shows in `accent`, or the theme's blue without one, which names its command by its
-    /// prompt's absolute row, like the selection.
-    ///
-    /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity and
-    /// how far a copy's glow, find's pop, erased text's fade and the command bars' fades have played. When the view
-    /// `reducesMotion`, blinking text holds still and the pop doesn't play. With `cursorBlinks`, a focused cursor
-    /// blinks unless the program chose a steady one. The cursor takes `cursorShape` until the program chooses its own.
+    /// The frame shows at `time`, in seconds on the clock the view draws by, which sets blinking text's opacity. When
+    /// the view `reducesMotion`, blinking text holds still. With `cursorBlinks`, a focused cursor blinks unless the
+    /// program chose a steady one. The cursor takes `cursorShape` until the program chooses its own.
     ///
     /// Out of line, so the viewport's frame, which only gathers what this takes, folds into the view that asks for it,
     /// and the browser's page loads about 0.4 KB less.
@@ -205,10 +177,8 @@ package struct RowBuilder {
                                 width: Int, height: Int, metrics: GridMetrics,
                                 theme: TerminalTheme, part: Int = 0, firstRow: Int = 0, selection: Selection? = nil,
                                 links: [RowLinks] = [], matches: [Selection] = [], currentMatch: Selection? = nil,
-                                hovered: (rows: ClosedRange<Int>, left: Bool)? = nil, landed: Int? = nil,
-                                accent: Terminal.RGB? = nil, showsCursor: Bool = true, focused: Bool = true,
-                                at time: Double = 0, cursorBlinks: Bool = false,
-                                cursorShape: Terminal.CursorShape = .block,
+                                showsCursor: Bool = true, focused: Bool = true, at time: Double = 0,
+                                cursorBlinks: Bool = false, cursorShape: Terminal.CursorShape = .block,
                                 reducesMotion: Bool = false) -> Viewport.Frame {
         if self.metrics != metrics {
             reset()
@@ -242,8 +212,8 @@ package struct RowBuilder {
         var firstMatch = max(0, matches.count(startingBefore: firstDrawn) - 1)
         for y in drawn {
             let row = rows[y], line = firstRow + y
-            let range = selection?.columns(in: line, width: count)
             let marks = links.indices.contains(y) ? links[y] : RowLinks()
+            let selected = selection?.columns(in: line, width: count)
             while firstMatch < matches.count, matches[firstMatch].headRow < line { firstMatch += 1 }
             var found: [Range<Int>] = []
             for match in matches[firstMatch...] {
@@ -251,8 +221,8 @@ package struct RowBuilder {
                 if let columns = match.columns(in: line, width: count) { found.append(columns) }
             }
             let current = currentMatch?.columns(in: line, width: count)
-            let key = Key(generation: row.generation, columns: count, selection: range, links: marks, matches: found,
-                          currentMatch: current)
+            let key = Key(generation: row.generation, columns: count, selection: selected, links: marks,
+                          matches: found, currentMatch: current)
             let top = metrics.y(y) - Float(part)
             if let row = next[key] ?? built[key] {
                 next[key] = row
@@ -260,37 +230,11 @@ package struct RowBuilder {
                 frame.blinks = frame.blinks || row.blinks
                 continue
             }
-            var quads = Quads(metrics: metrics)
-            quads.list.reserveCapacity(count)
             // Past its stored cells a row is blank in the default style, which draws nothing unless selected or
             // matched.
-            let end = range == nil && found.isEmpty ? min(count, row.length) : count
-            var nextFound = 0
-            // The paper of the match that covers `column`, if any. Columns only grow along the row, and matches are
-            // in order, so the first that hasn't ended is the only one that can cover it.
-            func match(at column: Int) -> UInt32? {
-                guard !found.isEmpty else { return nil }
-                while nextFound < found.count, found[nextFound].upperBound <= column { nextFound += 1 }
-                guard nextFound < found.count, found[nextFound].contains(column) else { return nil }
-                return found[nextFound] == current ? Paint.currentMatch : Paint.match
-            }
-            var column = 0
-            while column < end {
-                let cell = row.stored(at: column)
-                let span = column..<(column + max(1, cell.width))
-                let spills = spills(cell, of: row, into: span.upperBound, count: count)
-                let highlight = range?.overlaps(span) == true ? Paint.selection : match(at: column)
-                // A glyph that draws across the blank cell after it goes after that cell, over its background.
-                if spills {
-                    let blank = row.stored(at: span.upperBound)
-                    add(blank, of: row, column: span.upperBound, available: count - span.upperBound,
-                        highlight: range?.contains(span.upperBound) == true ? Paint.selection : match(at: span.upperBound),
-                        links: marks, to: &quads)
-                }
-                add(cell, of: row, column: column, available: count - column, spills: spills, highlight: highlight,
-                    links: marks, to: &quads)
-                column = span.upperBound + (spills ? 1 : 0)
-            }
+            let end = selected == nil && found.isEmpty ? min(count, row.length) : count
+            var quads = quads(of: row, in: 0..<end, count: count, links: marks, selection: selected, matches: found,
+                              currentMatch: current)
             if case .prompt(failed: true)? = row.mark { quads.failedCommand() }
             // A row's images come together after its other quads, which never reach into a placeholder's cell, so a
             // renderer draws them in one span over their cells' backgrounds.
@@ -332,11 +276,9 @@ package struct RowBuilder {
                 quads.fill(x: left, y: edge, width: edge, height: height - 2 * edge, paint: paint)
                 quads.fill(x: right - edge, y: edge, width: edge, height: height - 2 * edge, paint: paint)
             case .block:
-                let marks = links.indices.contains(cursorRow) ? links[cursorRow] : RowLinks()
-                let cell = row.stored(at: x)
-                add(cell, of: row, column: x, available: count - x,
-                    spills: spills(cell, of: row, into: span.upperBound, count: count), underCursor: true,
-                    highlight: selected ? Paint.selection : nil, links: marks, to: &quads)
+                quads = self.quads(of: row, in: span, count: count,
+                                   links: links.indices.contains(cursorRow) ? links[cursorRow] : RowLinks(),
+                                   selection: selected ? span : nil, cursor: x)
             case .bar:
                 quads.fill(x: left, y: 0, width: min(thickness, right - left), height: height, paint: paint)
             case .underline:
@@ -344,157 +286,9 @@ package struct RowBuilder {
             }
             frame.cursor = (top: metrics.y(cursorRow) - Float(part), quads: quads.list)
         }
-        // `quads` over the rows at `opacity`, moved down by `top`. Out of line, so the animations share one copy.
-        @inline(never) func overlay(_ quads: [Quad], top: Float = 0, opacity: Float = 1) {
-            frame.overlays.append(Viewport.Frame.Overlay(top: top, quads: quads, clip: frame.clip, opacity: opacity))
-        }
-        // The selection's rows in its text's color at `opacity`, over the selection's paper.
-        func glow(_ selection: Selection, opacity: Float) {
-            var quads = Quads(metrics: metrics)
-            for y in drawn {
-                guard let columns = selection.columns(in: firstRow + y, width: count) else { continue }
-                let left = metrics.x(columns.lowerBound)
-                quads.fill(x: left, y: metrics.y(y) - Float(part), width: metrics.x(columns.upperBound) - left,
-                           height: Float(metrics.rowHeightPixels), paint: Paint.selectionForeground)
-            }
-            guard !quads.list.isEmpty else { return }
-            overlay(quads.list, opacity: opacity)
-        }
-        // Each row of the match's cells again, as the row draws them, grown by `scale` about their middle. A row at
-        // the top or bottom grows into the padding.
-        func pop(_ match: Selection, scale: Float) {
-            guard !frame.clip.isEmpty else { return }
-            let growth = Int((Float(metrics.rowHeightPixels) * (scale - 1) / 2).rounded(.up))
-            let clip = max(0, frame.clip.lowerBound - growth)..<min(height, frame.clip.upperBound + growth)
-            for y in drawn {
-                guard let columns = match.columns(in: firstRow + y, width: count) else { continue }
-                let row = rows[y]
-                let marks = links.indices.contains(y) ? links[y] : RowLinks()
-                var quads = Quads(metrics: metrics)
-                var column = columns.lowerBound
-                while column < columns.upperBound {
-                    let cell = row.stored(at: column)
-                    let next = column + max(1, cell.width)
-                    let spills = spills(cell, of: row, into: next, count: count)
-                    if spills, next < columns.upperBound {
-                        add(row.stored(at: next), of: row, column: next, available: count - next,
-                            highlight: Paint.currentMatch, links: marks, to: &quads)
-                    }
-                    add(cell, of: row, column: column, available: count - column, spills: spills,
-                        highlight: Paint.currentMatch, links: marks, to: &quads)
-                    column = next + (spills ? 1 : 0)
-                }
-                let top = metrics.y(y) - Float(part)
-                let middle = SIMD2((metrics.x(columns.lowerBound) + metrics.x(columns.upperBound)) / 2,
-                                   top + Float(metrics.rowHeightPixels) / 2)
-                frame.overlays.append(Viewport.Frame.Overlay(top: top, quads: quads.list, clip: clip, scale: scale,
-                                                             center: middle))
-            }
-        }
-        // Each erased text's cells as its row drew them before the delete, over those still blank, fading out. Its fade
-        // ends there, and its cells that took new text show only that. A focused block cursor would hide the cell it
-        // sits on, so while that cell fades the cursor draws first as an overlay, and the text's overlay draws over it
-        // with that cell's glyph in the cursor's text color, as a block cursor shows the glyph under it.
-        func fadeErased() {
-            let block = focused && shape == .block
-            var playing = false
-            for index in erased.indices {
-                guard let t = erased[index].fade.progress(at: time) else { continue }
-                playing = true
-                let (columns, row, line, alternate, _) = erased[index]
-                let y = line &- terminal.history.evictedRows &- firstRow
-                guard alternate == terminal.isAlternate, drawn.contains(y) else { continue }
-                var quads = Quads(metrics: metrics), covers = false
-                for column in columns where column < count {
-                    let cell = row.stored(at: column), now = rows[y].stored(at: column).scalar
-                    guard cell.width > 0, now == 0 || now == 0x20 else { continue }
-                    let underCursor = block && frame.cursor != nil && y == cursorRow && column == x
-                    covers = covers || underCursor
-                    add(cell, of: row, column: column, available: count - column, underCursor: underCursor,
-                        highlight: nil, links: RowLinks(), to: &quads)
-                }
-                if covers, let cursor = frame.cursor {
-                    overlay(cursor.quads, top: cursor.top)
-                    frame.cursor = nil
-                }
-                if !quads.list.isEmpty { overlay(quads.list, top: metrics.y(y) - Float(part), opacity: Float(1 - t)) }
-            }
-            if !playing { erased.removeAll() }
-        }
-        // The command bar beside `lines` in `paint` at `opacity`. A failed command's bar hangs from the middle of its
-        // dot, which draws over it at `red`, so the dot stays red. An end past the clip stops a row beyond it, so the
-        // clip cuts it square, and a round end always means the command ends there. Out of line, so the hovered and
-        // landed bars share one copy.
-        @inline(never) func commandBar(_ lines: ClosedRange<Int>, paint: UInt32, opacity: Float, red: Float) {
-            guard let bar = metrics.commandBar, opacity > 0 else { return }
-            let rowHeight = Float(metrics.rowHeightPixels), prompt = lines.lowerBound - firstRow
-            var failed = false
-            if drawn.contains(prompt), case .prompt(failed: true)? = rows[prompt].mark { failed = true }
-            let start = failed ? bar.dot.y + (bar.dot.size / 2).rounded(.down) : bar.inset
-            let top = max(metrics.y(prompt) - Float(part) + start, Float(frame.clip.lowerBound) - rowHeight)
-            let bottom = min(metrics.y(lines.upperBound + 1 - firstRow) - Float(part) - bar.inset,
-                             Float(frame.clip.upperBound) + rowHeight)
-            guard top < bottom else { return }
-            let whole = Quad(x: bar.x, y: top, width: bar.width, height: bottom - top, paint: paint,
-                             material: Material.capsule)
-            overlay([whole], opacity: opacity)
-            guard failed else { return }
-            var dot = Quads(metrics: metrics)
-            dot.failedCommand()
-            overlay(dot.list, top: metrics.y(prompt) - Float(part), opacity: red)
-        }
-        // The animations playing at `time`, out of line so this function stays small enough for the row loop's
-        // lookups to inline, which keeps every frame as fast as one with no animation.
-        @inline(never) func animate() {
-            // An animation with nothing to show stops, so the view doesn't draw for it.
-            if selection == nil { copyGlow.stop() }
-            if currentMatch == nil || reducesMotion { findPop.stop() }
-            if let hovered {
-                let shows = hovered.left ? 0.0 : 1
-                hoverShown = hoverFade.progress(at: time).map { hoverFrom + (shows - hoverFrom) * $0 } ?? shows
-                // The label color at 22%, black or white against the canvas, as an unfocused split's handle shows.
-                let ink = table[Int(Paint.background)].ink
-                commandBar(hovered.rows, paint: Paint.token(.rgb(ink.red, ink.green, ink.blue), default: 0),
-                           opacity: Float(0.22 * hoverShown), red: Float(hoverShown))
-            } else {
-                hoverFade.stop()
-                hoverShown = 0
-            }
-            if let landed = landed.flatMap(terminal.commandRows) {
-                if landing == .starting { landing = .held(until: time + 1) }
-                if case .held(let until) = landing, time >= until {
-                    landing = .fading
-                    landingFade.start()
-                }
-                var fade = 1.0
-                if landing == .fading {
-                    if let t = landingFade.progress(at: time) { fade = 1 - t } else { landing = .over }
-                }
-                if landing != .over {
-                    let blue = accent ?? theme.palette.ansi[4]
-                    commandBar(landed, paint: Paint.token(.rgb(blue.red, blue.green, blue.blue), default: 0),
-                               opacity: Float(fade), red: Float(fade))
-                }
-            } else {
-                landing = .over
-            }
-            if let t = copyGlow.progress(at: time), let selection {
-                glow(selection, opacity: Float(0.45 * (1 - t) * (1 - t)))
-            }
-            // The pop begins at the match's own size, so its first frame draws the rows alone. It grows quickly to
-            // 18% a third of the way in, then eases back and comes to rest with no speed left, like Safari's.
-            if let t = findPop.progress(at: time), t > 0, let currentMatch {
-                pop(currentMatch, scale: Float(1 + 1.215 * t * (1 - t) * (1 - t)))
-            }
-            // Erased text only fades, which moves nothing, so it plays when the view reduces motion too.
-            if !erased.isEmpty { fadeErased() }
-            frame.moves = findPop.isPlaying
-        }
-        animate()
         frame.glyphs = firstGlyph..<UInt32(keys.count)
         fades = frame.blinks && !reducesMotion
         if fades { frame.blinkOpacity = TextBlink.opacity(at: time) }
-        frame.nextFrame = nextFrame(after: time)
         return frame
     }
 
@@ -525,67 +319,54 @@ package struct RowBuilder {
         return images
     }
 
-    /// When the picture next changes on its own after `time`: at once while an animation plays or during a fade of
-    /// the latest frame's blinking text, otherwise at its next fade or the cursor's next switch. It's nil when
-    /// nothing plays or blinks.
+    /// When blinking text or the cursor next changes after `time`, which is `time` itself during a fade of the text, or
+    /// nil when neither blinks.
     package func nextFrame(after time: Double) -> Double? {
-        if copyGlow.isPlaying || findPop.isPlaying || hoverFade.isPlaying || !erased.isEmpty { return time }
-        var next = fades ? TextBlink.nextFade(from: time) : nil
-        if let cursor = cursorBlink.next(after: time) { next = min(next ?? cursor, cursor) }
-        switch landing {
-        case .over: return next
-        case .starting, .fading: return time
-        case .held(let until): return min(next ?? until, until)
-        }
+        let fade = fades ? TextBlink.nextFade(from: time) : nil, cursor = cursorBlink.next(after: time)
+        return fade.map { min($0, cursor ?? $0) } ?? cursor
     }
 
-    /// Fades the hovered command's bar in from the next frame, or out unless `in`, from as far as it shows.
-    package mutating func fadeHover(in: Bool) {
-        hoverFrom = hoverShown
-        hoverFade = Viewport.Animation(duration: `in` ? 0.1 : 0.15)
-        hoverFade.start()
-    }
-
-    /// Whether the hovered command's bar shows or is fading.
-    package var isHovering: Bool { hoverShown > 0 || hoverFade.isPlaying }
-
-    /// Shows the landed command's bar from the next frame, from the start of its hold again if it shows already.
-    package mutating func land() {
-        landing = .starting
-        landingFade.stop()
-    }
-
-    /// Fades out `columns` of `row`, text a delete key erased, over 0.12 s from the next frame. `line` counts from the
-    /// first line history held, on the main screen or the `alternate` one. It takes over from the fade of any text it
-    /// erased again.
-    package mutating func fade(_ columns: Range<Int>, of row: Terminal.Row, line: Int, alternate: Bool) {
-        for index in erased.indices where erased[index].line == line && erased[index].alternate == alternate
-            && erased[index].columns.overlaps(columns) {
-            erased[index].fade.stop()
-        }
-        var fade = Viewport.Animation(duration: 0.12)
-        fade.start()
-        erased.append((columns, row, line, alternate, fade))
-    }
-
-    /// Whether the landed command's bar shows or is about to.
-    package var isLanding: Bool { landing != .over }
+    /// How many glyphs have numbers.
+    var glyphCount: UInt32 { UInt32(keys.count) }
 
     /// Shows a blinking cursor and starts its cycle again at `time`, as a keystroke does. It returns whether the
     /// cursor was hidden, so the view draws again at once.
     package mutating func restartCursorBlink(at time: Double) -> Bool { cursorBlink.restart(at: time) }
 
-    /// Stops both blinks until the next frame, which starts the cursor shown, as when a hidden view shows again,
-    /// and stops the animations.
+    /// Stops both blinks until the next frame, which starts the cursor shown, as when a hidden view shows again.
     package mutating func stopBlinking() {
         cursorBlink.stop()
-        copyGlow.stop()
-        findPop.stop()
-        hoverFade.stop()
-        hoverShown = 0
-        landing = .over
         fades = false
-        erased.removeAll()
+    }
+
+    /// The quads of the cells in `columns` of `row`, from its top, for the rows and for what draws over them. A cell
+    /// draws on the selection's paper, or its match's, or its own background, and a block cursor's glyph in the
+    /// column at `cursor`. A glyph that draws across the blank cell
+    /// after it goes after that cell, over its background. Out of line, so they share one copy.
+    @inline(never)
+    mutating func quads(of row: Terminal.Row, in columns: Range<Int>, count: Int, links: RowLinks = RowLinks(),
+                        selection: Range<Int>? = nil, matches: [Range<Int>] = [], currentMatch: Range<Int>? = nil,
+                        cursor: Int? = nil) -> Quads {
+        var quads = Quads(metrics: metrics!)
+        quads.list.reserveCapacity(columns.count)
+        @inline(__always) func paper(_ cells: Range<Int>) -> UInt32? {
+            if selection?.overlaps(cells) == true { return Paint.selection }
+            guard let match = matches.first(where: { $0.overlaps(cells) }) else { return nil }
+            return match == currentMatch ? Paint.currentMatch : Paint.match
+        }
+        var column = columns.lowerBound
+        while column < columns.upperBound {
+            let cell = row.stored(at: column), next = column + max(1, cell.width)
+            let spills = spills(cell, of: row, into: next, count: count)
+            if spills, next < columns.upperBound {
+                add(row.stored(at: next), of: row, column: next, available: count - next,
+                    highlight: paper(next..<next + 1), links: links, to: &quads)
+            }
+            add(cell, of: row, column: column, available: count - column, spills: spills, underCursor: column == cursor,
+                highlight: paper(column..<next), links: links, to: &quads)
+            column = next + (spills ? 1 : 0)
+        }
+        return quads
     }
 
     /// Whether the glyph in a cell may draw across the cell at `next`, which is blank and on the same row. Box
@@ -736,7 +517,7 @@ package struct RowBuilder {
 
     /// One row's quads as they're built, whether any of their ink blinks, and whether any text keeps its contrast,
     /// so its ink depends on the color table.
-    private struct Quads {
+    struct Quads {
         let metrics: GridMetrics
         var list: [Quad] = []
         var blinks = false
