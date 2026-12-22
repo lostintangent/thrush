@@ -158,8 +158,10 @@ extension Terminal {
             // the saved cursor are already blank. Leaving them out keeps a shorter client from scrolling.
             var drawn = count + rows.count
             if count == 0 {
-                let last = rows.lastIndex { $0.isWrapped || $0.hasContent || $0.mark != nil } ?? 0
-                drawn = max(last, min(buffer.saved.row, rows.count - 1)) + 1
+                let last = rows.indices.last {
+                    $0 == buffer.saved.row || rows[$0].isWrapped || rows[$0].hasContent || rows[$0].mark != nil
+                }
+                drawn = (last ?? 0) + 1
             }
             setStyle(.init())
             write(csi + "H")
@@ -188,7 +190,7 @@ extension Terminal {
                 }
                 draw(row)
                 // A saved cursor can have scrolled into history. Save it while its row is visible.
-                if index == min(buffer.saved.row, count + rows.count - 1) {
+                if index == buffer.saved.row {
                     let saved = buffer.saved
                     let blank = saved.column < columns ? nil
                         : printToPendingWrap(in: row, at: min(index, rows.count - 1), columns: columns)
