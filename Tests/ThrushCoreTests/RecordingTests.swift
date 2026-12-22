@@ -7,17 +7,6 @@ enum Delivery: String, CaseIterable, Sendable { case recorded, whole, singleByte
 @Test(arguments: Recording.names, Delivery.allCases)
 func recordingPlaysBack(named name: String, delivery: Delivery) throws {
     let fixture = try Recording.load(named: name)
-    try verifyRecording(fixture, delivery: delivery)
-}
-
-@Test(arguments: Delivery.allCases)
-func handsetVimResumeRecording(delivery: Delivery) throws {
-    let fixture = try Recording.load(named: "vim-resume", subdirectory: "recordings/phone")
-    try #require(fixture.columns == 45 && fixture.rows == 18)
-    try verifyRecording(fixture, delivery: delivery)
-}
-
-private func verifyRecording(_ fixture: Recording, delivery: Delivery) throws {
     var terminal = Terminal(columns: fixture.columns, rows: fixture.rows)
     var pending: [UInt8] = []
     var expectedReplies: [UInt8] = []

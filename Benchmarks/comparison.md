@@ -64,7 +64,7 @@ Each workload is about 1 MiB, generated deterministically by `Benchmarks/compari
 | Workload | What it holds | Bytes | SHA-256 prefix |
 | --- | --- | ---: | --- |
 | shell | `shell-log`: prompts, a long build log with accented and CJK paths, and a short Vim edit | 1,145,837 | `767d3f9e1f704d06` |
-| vim | `vim-edit`, `vim-resume`, `vim-swift-dark` and `vim-swift-light`: full-screen editing and highlighted Swift | 1,058,018 | `097456d6a3acd91c` |
+| vim | `vim-edit`, `vim-resume`, `vim-swift-dark` and `vim-swift-light`: full-screen editing and highlighted Swift | 1,064,050 | `24089dc2c81a5855` |
 | codex | `codex-session`: a Codex session's styled, cursor-addressed output | 1,066,156 | `ee53772a6d921fcf` |
 | ascii | Words in lines of 8 to 200 characters ending in CRLF, so long lines wrap | 1,048,634 | `27549df120fad47a` |
 | sgr | 80-cell lines with an SGR before every cell, mixing basic, 256-color and RGB colors with attributes | 1,049,367 | `15e74931214ff067` |
@@ -237,7 +237,7 @@ Allocation counts for one pass. The terminal starts each pass with empty screens
 | Workload | Thrush 80 × 24 | Thrush 240 × 60 | libghostty-vt 80 × 24 | libghostty-vt 240 × 60 |
 | --- | ---: | ---: | ---: | ---: |
 | shell | 3,670 | 3,932 | 134 | 140 |
-| vim | 5,911 | 7,783 | 1,154 | 1,154 |
+| vim | 5,941 | 7,813 | 1,154 | 1,154 |
 | codex | 3,314 | 3,313 | 475 | 477 |
 | ascii | 1,030 | 1,066 | 2 | 9 |
 | sgr | 3,086 | 3,194 | 6 | 15 |

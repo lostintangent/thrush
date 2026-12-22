@@ -82,7 +82,7 @@ Each recording first passes an independent reference check for cells, attributes
 | Recording | Output bytes per pass | Checkpoints | Receive (MiB/s) |
 | --- | ---: | ---: | ---: |
 | Shell workflow (`shell-workflow`) | 426 | 7 | 190.81 |
-| Vim detach and resume (`vim-resume`) | 10,578 | 10 | 640.47 |
+| Vim detach and resume (`vim-resume`) | 10,810 | 10 | 640.47 |
 | Codex session (`codex-session`) | 18,382 | 11 | 281.05 |
 | Compiler output (`shell-log`) | 104,167 | 14 | 202.22 |
 | Swift source in Vim (`vim-swift-dark`) | 10,940 | 9 | 354.15 |

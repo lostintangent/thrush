@@ -1,27 +1,18 @@
 # Native-width PTY recordings
 
-The conformance cases and ThrushCore's replay tests use these recordings at the iPhone Duo's grids. Bash and Vim receive the PTY dimensions before launch. The recorded replay restores the edited alternate buffer after Vim returns to portrait. Thrush's own serializer produced it, the one `ThrushServer` sends a resuming client. The 1,011-byte replay matches every cell, color and style and leaves the cursor at row 0, column 9. After `:wq`, all eight cells of `thrush$ ` use the default colors. The recorder also checks the saved scratch file on disk. [Serializer](../../../../../Sources/ThrushCore/Replay.swift)
+The conformance cases play these captures at the iPhone Duo's grids, and the replay check resumes a terminal after each of their writes and resizes. Bash and Vim receive the PTY dimensions before launch. The recorder also checks the saved scratch file on disk.
 
-Both recordings run at the iPhone Duo's grids with the keyboard up. Codex runs at 45 columns by 18 rows throughout. The Vim recording starts at 45 by 18, confirms portrait, rotates to 71 columns by 11 rows, and returns to 45 by 18 before detach and replay. The packaged end-to-end test app measured both grids on the Duo simulator under the English keyboard and key row.
+Both recordings run at the iPhone Duo's grids with the keyboard up. Codex runs at 45 columns by 18 rows throughout. The Vim recording starts at 45 by 18, confirms portrait, rotates to 71 columns by 11 rows, and returns to 45 by 18. The packaged end-to-end test app measured both grids on the Duo simulator under the English keyboard and key row.
 
 Codex CLI 0.166.0 runs in a fresh home and trusted Git workspace, with the release's `codex-code-mode-host` beside it so the status line carries no warning. Its loopback Responses endpoint streams the twelve numbered lines from the published live session. The CLI draws the prompt, working indicator, partial answer and both transcript pages inside the narrow PTY. The source records every PTY read, independent terminal reply, user action and relative timestamp. The exit resume ID receives the same length-preserving replacement used for the original capture. The wide recording retains the live provider turn. [Original Codex recording](../codex-readme.md)
 
-Rebuild the Vim recording's saved reference checkpoints at the repository root, with the [pinned reference](../../README.md) installed. The Codex capture has no recording, because its conformance case plays the capture itself.
-
-```sh
-bun Tests/Fixtures/reference/generate.mjs phone/vim-resume
-```
-
-To record fresh PTY timings, pass the measured starting columns and rows to both recorders. Repeat `--resize COLSxROWS` for each Vim orientation stop in order. The last stop uses the original portrait dimensions. Preserve all three steps, including the initial portrait confirmation at the existing size. The separate output paths keep both original wide sources available. A fresh Vim recording needs its own server replay: the bytes your server's serializer produces for the restored grid at `Vim before detach`, passed as `--replay`.
+To record fresh PTY timings, pass the measured starting columns and rows to both recorders. Repeat `--resize COLSxROWS` for each Vim orientation stop in order. The last stop uses the original portrait dimensions. Preserve all three steps, including the initial portrait confirmation at the existing size. The separate output paths keep both original wide sources.
 
 ```sh
 python3 -B Tests/Fixtures/reference/shell-and-vim/capture-shell-and-vim.py --only vim-edit \
   --columns "$portrait_cols" --rows "$portrait_rows" \
   --resize "${portrait_cols}x${portrait_rows}" --resize "${landscape_cols}x${landscape_rows}" \
   --resize "${portrait_cols}x${portrait_rows}" --destination Tests/Fixtures/reference/workflows/phone
-
-bun Tests/Fixtures/reference/workflows/vim-resume.mjs --replay "$server_replay" \
-  Tests/Fixtures/reference/workflows/phone/vim-edit.capture.json Tests/Fixtures/reference/workflows/phone/vim-resume.capture.json
 
 python3 -B Tests/Fixtures/reference/workflows/codex-capture.py \
   --codex-bin "$codex_binary" --columns "$portrait_cols" --rows "$portrait_rows" \

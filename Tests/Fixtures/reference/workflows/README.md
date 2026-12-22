@@ -16,18 +16,17 @@ At `Copy soft-wrapped compiler path`, xterm selected from absolute buffer row 3,
 
 ## Vim reattachment
 
-`vim-resume.mjs` derives this recording from the real, saved-file-checked Vim recording. It adds a scripted detach and a server's serialized replay at the restored 80 × 24 size. A reference terminal stands in for the server's, which stays alive and never detaches. The resumed client starts with a new terminal at the same size and palette, applies the replay and then the rest of the live output.
+`generate.mjs` makes this recording from the real, saved-file-checked Vim recording. At the restored 80 × 24 size the client detaches, and 250 ms later it resumes as a new terminal of the same size and palette. It takes the replay in `vim-resume.replay`, which Thrush 0.16.2 wrote at that point, and then the rest of the session.
+
+That replay stays frozen. An app that updates itself rebuilds each shell from the replay its old build wrote, so a newer Thrush has to read what an older one wrote. Never replace it with a fresh one just to match what Thrush writes today.
 
 | Boundary | Expected event |
 | --- | --- |
 | `Vim before detach` | Edited alternate screen with cursor at row 0, column 9 |
 | `Vim detached` | Close the socket and retain ID `r5-vim` |
 | `Vim resumed ready` | Receive the ready control with `resumed: true`. The fresh client grid is empty. |
-| `Vim serialized replay` | Apply one 1,858-byte binary frame. Both buffers, cell colors and styles, modes and the cursor at row 0, column 9 match the uninterrupted session. |
-| `Vim first live output after replay` | Apply Vim’s response to `:wq` after the replay |
+| `Vim serialized replay` | Apply one 2,090-byte binary frame. Both buffers, cell colors and styles, modes and the cursor at row 0, column 9 match the uninterrupted session. |
 | `Returned to shell` | Read the eight default-colored cells of the original `thrush$ ` prompt. The cursor follows the trailing space. |
-
-The wide and iPhone replays are part of their recordings. A PTY server's scrollback serializer produced the wide one. Thrush's own serializer, the one `ThrushServer` sends a resuming client, produced the iPhone one, and [ThrushCore's replay tests](../../../ThrushCoreTests/ReplayTests.swift) check that it restores every checkpoint of the iPhone recording. [Serializer](../../../../Sources/ThrushCore/Replay.swift) Through the reference, `vim-resume.mjs` checks that each replay restores Vim's exact screen and that the later live output lands as it does on the uninterrupted terminal. `--replay FILE` substitutes another server's serialized bytes.
 
 ## Codex transcript
 
@@ -48,12 +47,11 @@ bun Tests/Fixtures/reference/generate.mjs
 swift test --filter recordingPlaysBack
 ```
 
-To record new shell bytes, run the first command with the captured Bash version, or the second with the captured fish version. The third rebuilds the Vim resume recording from the `vim-edit` capture and its recorded replay. Add `--check` to verify the checked-in recording instead.
+To record new shell bytes, run the first command with the captured Bash version, or the second with the captured fish version.
 
 ```sh
 python3 Tests/Fixtures/reference/workflows/shell-workflow.py --bash /opt/homebrew/bin/bash
 python3 Tests/Fixtures/reference/workflows/fish-click.py --fish /opt/homebrew/bin/fish
-bun Tests/Fixtures/reference/workflows/vim-resume.mjs
 ```
 
 ## Native pointer input
@@ -66,4 +64,4 @@ bun Tests/Fixtures/reference/generate.mjs pointer-input
 
 ## iPhone recordings
 
-The phone recordings use real Vim, its server's serializer and the installed Codex CLI at the iPhone Duo's grids. The narrow Codex recording uses a localhost Responses endpoint that streams the wide recording's twelve-line answer into the CLI. The wide capture retains the original external provider response. Both recorded Codex sessions received white foreground and black background in their OSC 10 and 11 replies. [Handset recording procedure](phone/README.md)
+The phone captures use real Vim and the installed Codex CLI at the iPhone Duo's grids. The narrow Codex recording uses a localhost Responses endpoint that streams the wide recording's twelve-line answer into the CLI. The wide capture retains the original external provider response. Both recorded Codex sessions received white foreground and black background in their OSC 10 and 11 replies. [Handset recording procedure](phone/README.md)

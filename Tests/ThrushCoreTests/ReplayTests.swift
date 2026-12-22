@@ -4,14 +4,7 @@ import ThrushFixtures
 
 @Test(arguments: Recording.names)
 func serializedCheckpointsRestoreTheRecordedScreen(_ name: String) throws {
-    try checkSerialization(Recording.load(named: name))
-}
-
-@Test func serializedHandsetVimRestoresBothBuffers() throws {
-    try checkSerialization(Recording.load(named: "vim-resume", subdirectory: "recordings/phone"))
-}
-
-private func checkSerialization(_ fixture: Recording) throws {
+    let fixture = try Recording.load(named: name)
     var original = Terminal(columns: fixture.columns, rows: fixture.rows)
     var resumed = original
     for (index, event) in fixture.events.enumerated() {

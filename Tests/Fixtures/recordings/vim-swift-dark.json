@@ -1,4 +1,4 @@
-{"version":1,"name":"vim-swift-dark","reference":{"packages":{"@xterm/addon-unicode11":"0.9.0","@xterm/headless":"6.0.0","@xterm/xterm":"6.0.0"},"options":{"scrollback":1000,"allowProposedApi":true},"unicode":"11","colorReports":"@xterm/xterm CoreBrowserTerminal._handleColorEvent and ThemeService"},"captureSHA256":"0f5c4f89a8d5eca77838e8fd8bf9aa751a92d4ee838f551e88e91172ae025e4c","vimBackground":"dark","columns":80,"rows":24,
+{"version":1,"name":"vim-swift-dark","reference":{"packages":{"@xterm/addon-unicode-graphemes":"0.4.0","@xterm/addon-unicode11":"0.9.0","@xterm/headless":"6.0.0","@xterm/xterm":"6.0.0"},"options":{"scrollback":1000,"allowProposedApi":true},"unicode":"11","colorReports":"@xterm/xterm CoreBrowserTerminal._handleColorEvent and ThemeService"},"columns":80,"rows":24,
 "cells":[
 ["t",1,""],
 ["h",1,""],
