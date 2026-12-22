@@ -5,9 +5,9 @@ import ThrushCore
 @testable import Thrush
 import UIKit
 
-/// Fresh bytes should preserve what a reader scrolled back to.
+/// Fresh bytes should preserve what a person scrolled back to.
 @MainActor
-@Test func phoneHistoryKeepsReaderAndOffersLatest() throws {
+@Test func phoneHistoryKeepsPlaceAndOffersLatest() throws {
     let view = TerminalMetalView(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
     let window = mountTestView(view)
     defer { withExtendedLifetime(window) {} }

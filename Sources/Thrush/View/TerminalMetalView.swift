@@ -15,9 +15,9 @@ import UIKit
 package final class TerminalMetalView: PlatformView {
     // MARK: - Configuration
 
-    /// Delivers user input in order. Its owner encodes it on the same terminal that receives output.
+    /// Delivers what the person does in order. Its owner encodes it on the same terminal that receives output.
     var onInput: ((Terminal.Input) -> Void)?
-    /// Opens a link the reader chose. ``TerminalView`` passes SwiftUI's `openURL` action, so an app can
+    /// Opens a link the person chose. ``TerminalView`` passes SwiftUI's `openURL` action, so an app can
     /// send links to its own browser. Otherwise the system opens them.
     var openURL: @MainActor (URL) -> Void = { url in
         #if os(macOS)

@@ -1,6 +1,6 @@
 extension Viewport {
-    /// What a renderer draws for one frame of the viewport, which the view asks for as the terminal changes, the
-    /// reader acts or time moves an animation or a blink. Rows come as ids, with their quads the first time a frame
+    /// What a renderer draws for one frame of the viewport, which the view asks for as the terminal changes, a
+    /// person acts or time moves an animation or a blink. Rows come as ids, with their quads the first time a frame
     /// lists them, so a renderer keeps one buffer for each id and drops the ones a frame no longer lists.
     package struct Frame {
         package struct Row {

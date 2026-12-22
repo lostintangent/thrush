@@ -75,7 +75,7 @@ private func selectedText(_ viewport: Viewport) -> String? { viewport.selection.
     #expect(viewport.terminal != nil)
 }
 
-@Test func reflowPreservesReaderAndCopyAcrossTheNewWraps() {
+@Test func reflowPreservesPlaceAndCopyAcrossTheNewWraps() {
     var terminal = Terminal(size: .init(columns: 18, rows: 4))
     _ = terminal.write("build log\r\n0128  units/café/界/long-source-path\r\nok\r\nnext\r\ndone\r\n$ ".utf8)
     var viewport = Viewport()
@@ -96,60 +96,60 @@ private func replayScreen(_ lines: [String], columns: Int = 12, rows: Int = 3) -
     return terminal.snapshot()
 }
 
-@Test func replacingReplayRelocatesWrappedReaderAndBackwardSelection() {
-    var reader = Viewport()
-    reader.display(replayScreen(["old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 8))
-    reader.scroll(by: -(reader.historyCount - 2))
-    reader.selection = .init(anchor: .init(row: reader.top, column: 3), head: .init(row: reader.top, column: 0))
-    #expect(selectedText(reader) == "89ab")
+@Test func replacingReplayRelocatesWrappedPlaceAndBackwardSelection() {
+    var viewport = Viewport()
+    viewport.display(replayScreen(["old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 8))
+    viewport.scroll(by: -(viewport.historyCount - 2))
+    viewport.selection = .init(anchor: .init(row: viewport.top, column: 3), head: .init(row: viewport.top, column: 0))
+    #expect(selectedText(viewport) == "89ab")
 
-    reader.replace(replayScreen(["new", "old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 4))
-    #expect(reader.shown.first?.text == "89ab")
-    #expect(reader.selection == .init(anchor: .init(row: reader.top, column: 3),
-                                      head: .init(row: reader.top, column: 0)))
-    #expect(selectedText(reader) == "89ab")
+    viewport.replace(replayScreen(["new", "old", "0123456789abcdef", "after", "tail", "extra", "$"], columns: 4))
+    #expect(viewport.shown.first?.text == "89ab")
+    #expect(viewport.selection == .init(anchor: .init(row: viewport.top, column: 3),
+                                        head: .init(row: viewport.top, column: 0)))
+    #expect(selectedText(viewport) == "89ab")
 }
 
 @Test func replacingReplayFindsNearestSurvivingNeighborOrOldestRow() {
-    var reader = Viewport()
-    reader.display(replayScreen(["apple", "birch", "cedar", "elm", "fern", "ivy"]))
-    reader.scroll(by: -(reader.historyCount - 2))
-    reader.selection = reader.terminal?.line(through: reader.top)
-    reader.replace(replayScreen(["first", "elm", "spruce", "birch", "end"]))
-    #expect(reader.shown.first?.text == "elm")
-    #expect(reader.selection == nil)
+    var viewport = Viewport()
+    viewport.display(replayScreen(["apple", "birch", "cedar", "elm", "fern", "ivy"]))
+    viewport.scroll(by: -(viewport.historyCount - 2))
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
+    viewport.replace(replayScreen(["first", "elm", "spruce", "birch", "end"]))
+    #expect(viewport.shown.first?.text == "elm")
+    #expect(viewport.selection == nil)
 
-    reader.replace(replayScreen(["from scratch", "row two", "three", "four", "five"]))
-    #expect(reader.offset == reader.historyCount)
-    #expect(reader.shown.first?.text == "from scratch")
+    viewport.replace(replayScreen(["from scratch", "row two", "three", "four", "five"]))
+    #expect(viewport.offset == viewport.historyCount)
+    #expect(viewport.shown.first?.text == "from scratch")
 }
 
 @Test func replacingReplayUsesUniqueNeighborsAndRejectsAmbiguousEndpoints() {
-    var reader = Viewport()
-    reader.display(replayScreen(["one", "repeat", "two", "tag", "repeat", "end", "live"]))
-    reader.scroll(by: -(reader.historyCount - 1))
-    reader.selection = reader.terminal?.line(through: reader.top)
-    reader.replace(replayScreen(["new", "one", "repeat", "two", "tag", "repeat", "end", "live"]))
-    #expect(selectedText(reader) == "repeat")
-    #expect(reader.shown[1].text == "two")
+    var viewport = Viewport()
+    viewport.display(replayScreen(["one", "repeat", "two", "tag", "repeat", "end", "live"]))
+    viewport.scroll(by: -(viewport.historyCount - 1))
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
+    viewport.replace(replayScreen(["new", "one", "repeat", "two", "tag", "repeat", "end", "live"]))
+    #expect(selectedText(viewport) == "repeat")
+    #expect(viewport.shown[1].text == "two")
 
     // The rows the new terminal kept can't identify which of two identical
     // occurrences in the old one a person selected.
-    reader = Viewport()
-    reader.display(replayScreen(["a", "repeat", "b", "a", "repeat", "b", "live"]))
-    reader.scroll(by: -(reader.historyCount - 1))
-    reader.selection = reader.terminal?.line(through: reader.top)
-    reader.replace(replayScreen(["a", "repeat", "b", "live"]))
-    #expect(reader.selection == nil)
+    viewport = Viewport()
+    viewport.display(replayScreen(["a", "repeat", "b", "a", "repeat", "b", "live"]))
+    viewport.scroll(by: -(viewport.historyCount - 1))
+    viewport.selection = viewport.terminal?.line(through: viewport.top)
+    viewport.replace(replayScreen(["a", "repeat", "b", "live"]))
+    #expect(viewport.selection == nil)
 }
 
 @Test func replacingReplayRequiresExactBytesBetweenUniqueSelectionEndpoints() {
-    var reader = Viewport()
-    reader.display(replayScreen(["head", "cafe\u{301}", "tail"]))
-    reader.selection = .init(anchor: .init(row: 0, column: 0), head: .init(row: 2, column: 3))
-    reader.replace(replayScreen(["head", "café", "tail"]))
-    #expect(reader.offset == 0)
-    #expect(reader.selection == nil)
+    var viewport = Viewport()
+    viewport.display(replayScreen(["head", "cafe\u{301}", "tail"]))
+    viewport.selection = .init(anchor: .init(row: 0, column: 0), head: .init(row: 2, column: 3))
+    viewport.replace(replayScreen(["head", "café", "tail"]))
+    #expect(viewport.offset == 0)
+    #expect(viewport.selection == nil)
 }
 
 @Test func adoptingNewShellKeepsRepeatedScreenRowsAndDropsUnusedSelection() {
@@ -952,7 +952,7 @@ private extension Viewport {
     #expect(selectedText(viewport) == "\n\nga")
 }
 
-@Test func aProgramHearsThePointerOnItsScreenOncePerCellUnlessShiftKeepsItForTheReader() {
+@Test func aProgramHearsThePointerOnItsScreenOncePerCellUnlessShiftKeepsItForThePerson() {
     var terminal = Terminal(size: .init(columns: 30, rows: 10))
     for i in 0..<12 { _ = terminal.write("row \(i)\r\n".utf8) }
     var viewport = mac(terminal)
@@ -996,7 +996,7 @@ private extension Viewport {
     #expect(sent(viewport.release(at(2, 3), modifiers: .shift), to: terminal) == "\u{1b}[<4;4;3m")
 
     // Once the program tracks the pointer another way, or stops hearing it, it holds no buttons, so Shift keeps the
-    // release for the reader.
+    // release for the person.
     _ = viewport.press(1, at(2, 3))
     _ = terminal.write("\u{1b}[?1002h".utf8)
     viewport.display(terminal.snapshot())
@@ -1351,7 +1351,7 @@ private extension Viewport {
     var hit = viewport.link(at: at(0, 1))
     let held = try #require(hit)
 
-    // The replay keeps the reader's place, and numbers its own links from the start, so the same number is
+    // The replay keeps the person's place, and numbers its own links from the start, so the same number is
     // another link there.
     for replacement in [Viewport.Replacement.replay, .newShell] {
         viewport.holdLink(held.number, lifted: true)
@@ -1659,7 +1659,7 @@ private func commandLine() -> Terminal {
 
 /// fish 4 asks on its prompt's mark to hear a click on its command line, and moves its cursor to the press the click
 /// sends, as its recording shows. A resumed terminal sends the same, and a click above the prompt or while a command
-/// runs stays the reader's.
+/// runs stays the person's.
 @Test func aClickOnFishsCommandLineSendsThePressFishMovesItsCursorTo() throws {
     let fixture = try Recording.load(named: "fish-click")
     let click = try #require(fixture.events.firstIndex { $0.name == "Click on world" && !$0.input.isEmpty })

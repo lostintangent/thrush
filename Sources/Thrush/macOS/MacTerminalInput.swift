@@ -458,7 +458,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
 
     /// ⌘↑ and ⌘↓, which scroll to the previous and next command, and ⌘← and ⌘→, which move to the start and end of
     /// the line as ``Viewport/lineKey(end:shift:)`` sends them, and with ⇧ select to them, when no menu item claims them.
-    /// ⌘ can't reach the program, so ⌘↑ and ⌘↓ are the reader's wherever there's nowhere to go.
+    /// ⌘ can't reach the program, so ⌘↑ and ⌘↓ are the person's wherever there's nowhere to go.
     private func commandKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         switch (event.keyCode, flags) {
@@ -666,7 +666,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
         cancelDisplacedClick()
         let outcome = press(.left, event)
         showCursor()
-        // ⌘ can't reach the program, so a ⌘-click on a link is always the reader's, and leaves focus where it is.
+        // ⌘ can't reach the program, so a ⌘-click on a link is always the person's, and leaves focus where it is.
         if case .none = outcome, metalView.viewport.engagedLink?.pressed == true { return }
         if metalView.inputAvailability == .displaced { displacedClick = event.timestamp }
         window?.makeFirstResponder(self)
@@ -1203,7 +1203,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     // MARK: - Accessibility
 
     // VoiceOver addresses UTF-16 ranges, and its lines are the rows on the canvas. The text is built on the first
-    // accessibility query for a displayed generation, and is reused as the user navigates by line or character.
+    // accessibility query for a displayed generation, and is reused as a person navigates by line or character.
     private var accessible: (text: AccessibleText, string: NSString) {
         if let accessibilityText { return accessibilityText }
         let text = metalView.viewport.accessibleText()

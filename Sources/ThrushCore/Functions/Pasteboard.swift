@@ -19,7 +19,7 @@ extension Terminal {
     ///
     /// The payload is `Pc ; Pd`. Pc names selections, and Apple platforms have one pasteboard, so every
     /// selection copies to it. Pd is the text in base64, up to any padding. A program reads with `?` and
-    /// gets no reply, so it never sees what the user copied. Text that's empty or isn't base64 copies
+    /// gets no reply, so it never sees what the person copied. Text that's empty or isn't base64 copies
     /// nothing, and the control string limit caps a copy near 7.5 MB.
     static func pasteboardText(_ payload: [UInt8]) -> String? {
         guard let separator = payload.firstIndex(of: UInt8(ascii: ";")) else { return nil }

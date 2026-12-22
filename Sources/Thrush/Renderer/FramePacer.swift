@@ -73,7 +73,7 @@ final class FramePacer {
         frameChanged()
     }
 
-    /// Schedules a change the user or the app made, such as a scroll. It joins any output waiting to draw, and
+    /// Schedules a change the person or the app made, such as a scroll. It joins any output waiting to draw, and
     /// otherwise draws at once unless the coming refresh already has a frame.
     func frameChanged() {
         awaitingTick = true

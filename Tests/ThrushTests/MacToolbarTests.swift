@@ -211,7 +211,7 @@ func macViewFitsTheWindowContentLayout(host layout: MacWindowLayout) throws {
 /// its own, even one whose size holds. Under a transparent title bar, as in a window that draws its own, a terminal's
 /// history joins the window only when a scroll needs it, and a hidden
 /// terminal's leaves once the frame that hides it shows, so neither a resize nor the frames that show or hide a tab
-/// lay it out, and the next scroll finds it where the reader left it.
+/// lay it out, and the next scroll finds it where the person left it.
 /// VoiceOver skips the hidden terminal, whose parent no longer lists it.
 @MainActor @Test func aTerminalsHistoryJoinsTheWindowOnlyForAScroll() throws {
     _ = NSApplication.shared

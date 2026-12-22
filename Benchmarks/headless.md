@@ -101,7 +101,7 @@ The table and generated JSON give p50 and p95 over 25 passes after one warmup. T
 
 ## Replaying a screen
 
-A reader who attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays four kinds of screen with history.
+A client that attaches, reconnects or falls behind gets a replay, the bytes that redraw the terminal as it stands. The runner replays four kinds of screen with history.
 
 - **links** prints 1,100 lines of `ls --hyperlink` listings and compiler diagnostics at 80 × 24 and 40 × 32, leaving 1,000 rows of history. Every file name and diagnostic links to its file without an id, so the replay writes an id for each one. Each diagnostic's link runs past the 80th column, so it wraps.
 - **marked session** runs 300 `swift test` commands at 80 × 24 from a shell whose integration marks where each command's prompt and output start and its exit status, leaving 1,000 rows of history. Each command prints one to eleven lines, and every seventh fails, so the replay sets a mark again before about two rows in seven.

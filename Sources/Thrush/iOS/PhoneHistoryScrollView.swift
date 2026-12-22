@@ -406,7 +406,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
             selectionControls.showMenu()
             return
         }
-        // A link is the reader's unless the program tracks taps, and it leaves the keyboard and selection as they are.
+        // A link is the person's unless the program tracks taps, and it leaves the keyboard and selection as they are.
         if !metalView.viewport.reportsPointer, let hit = metalView.link(at: point) { return activate(hit) }
         let plain = gesture.modifierFlags.intersection([.shift, .alternate, .command, .control]).isEmpty
         if plain, metalView.reclaim() { return }
@@ -445,7 +445,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         }
     }
 
-    /// A trackpad or mouse press, drag and release, which the viewport gives the program or the reader.
+    /// A trackpad or mouse press, drag and release, which the viewport gives the program or the person.
     @objc private func pointer(_ gesture: TerminalPointerGesture) {
         let point = gesture.location(in: metalView)
         let pixel = metalView.pixel(point)

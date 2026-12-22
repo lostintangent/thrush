@@ -1,7 +1,7 @@
 import Foundation
 import ThrushCore
 
-// A reader who falls behind or reconnects gets one replay in place of the output it missed, so a replay
+// A client that falls behind or reconnects gets one replay in place of the output it missed, so a replay
 // has to rebuild everything the live terminal holds: what a checkpoint shows, and the state that only
 // shows through later output. The check resumes a terminal from ThrushCore's replay after every write
 // and resize of a case, and holds it to the live terminal from then on.

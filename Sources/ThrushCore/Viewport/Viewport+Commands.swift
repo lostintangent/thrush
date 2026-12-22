@@ -1,4 +1,4 @@
-/// What a reader does with the commands a shell marks: jumping from one to the next, finding one's output, and the
+/// What a person does with the commands a shell marks: jumping from one to the next, finding one's output, and the
 /// command bar in the grid's leading padding, which shows faintly under the pointer and in the accent where a jump
 /// lands. Points are in the canvas's device pixels from its top-left corner, and commands are their prompts' absolute
 /// rows. A full-screen program has no prompts, so none of it applies on the alternate screen.

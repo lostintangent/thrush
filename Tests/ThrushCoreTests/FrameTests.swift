@@ -559,7 +559,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
                                  selection: selection, links: links))
 }
 
-@Test func aViewportDrawsTheWebURLsItFindsAndTheLinkTheReaderEngages() {
+@Test func aViewportDrawsTheWebURLsItFindsAndTheLinkAPersonEngages() {
     var terminal = Terminal(size: .init(columns: 32, rows: 2))
     _ = terminal.write("see https://a.io/x https://0x7f\r\n\u{1b}]8;;https://b.io\u{7}docs\u{1b}]8;;\u{7}".utf8)
     let snapshot = terminal.snapshot()
@@ -572,7 +572,7 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
         let frame = viewport.frame(width: canvas.width, height: canvas.height, theme: .dark, marksLinks: marksLinks)
         return pictured(frame)
     }
-    // Where a pointer finds links, none shows until the reader engages one, so the frame doesn't look for URLs.
+    // Where a pointer finds links, none shows until the person engages one, so the frame doesn't look for URLs.
     let unmarked = RowLinks(restingMark: .none)
     #expect(draw(marksLinks: false) == expected(snapshot, links: [unmarked, unmarked]))
     #expect(viewport.found == nil)

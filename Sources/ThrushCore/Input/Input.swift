@@ -2,7 +2,7 @@
 // The active terminal modes and keyboard modifiers determine which bytes a key sends.
 
 extension Terminal {
-    /// A user action to encode with ``Terminal/encode(_:)`` under the current terminal modes.
+    /// What a person did, to encode with ``Terminal/encode(_:)`` under the current terminal modes.
     package enum Input: Sendable {
         /// Committed text, including the result of input-method composition, sent as UTF-8.
         case text(String)
@@ -75,7 +75,7 @@ extension Terminal {
         }
     }
 
-    /// Returns the bytes to send for a user action under the current terminal modes.
+    /// Returns the bytes to send for an input under the current terminal modes.
     ///
     /// Send a nonempty result to the shell. The shell supplies the echo. An action
     /// handled locally or disabled by the active modes can produce an empty result.

@@ -1,5 +1,5 @@
-/// What a person does with a pointer. A program that tracks the pointer hears it, and otherwise the pointer is the
-/// reader's, who selects text, opens links and clicks. Points are in the canvas's device pixels from its top-left
+/// What a person does with a pointer. A program that tracks the pointer hears it, and otherwise the person
+/// selects text, opens links and clicks with it. Points are in the canvas's device pixels from its top-left
 /// corner. The link modifier is the platform's own, such as ⌘ on a Mac, and never reaches the program.
 extension Viewport {
     /// What the view does after a pointer event.
@@ -8,7 +8,7 @@ extension Viewport {
         /// Send the program this report, which goes to a program that tracks the pointer or a shell that asked for
         /// clicks on its command line, as ``clickReport(at:)`` finds them.
         case report(Terminal.Input.Pointer)
-        /// The reader pressed or dragged, so the selection may have changed.
+        /// The person pressed or dragged, so the selection may have changed.
         case select
         /// Show the menu, for a secondary press the program doesn't take.
         case menu
@@ -22,7 +22,7 @@ extension Viewport {
         case arrows(Terminal.Input.Key, count: Int)
     }
 
-    /// The left button's press that the reader keeps, from press to release.
+    /// The left button's press that the person keeps, from press to release.
     struct Press {
         /// The edge a drag by character extends from, as ``edge(at:)`` finds it, in absolute rows.
         var anchor: Cell
@@ -364,7 +364,7 @@ extension Viewport {
         (captured, lastReport) = (0, nil)
     }
 
-    /// Drops the reader's press in progress, and the link it holds down. Out of line, so its callers share one copy.
+    /// Drops the person's press in progress, and the link it holds down. Out of line, so its callers share one copy.
     @inline(never)
     package mutating func endPress() {
         if press?.link != nil { pointedLink = nil }

@@ -124,7 +124,7 @@ package actor ClientActor {
     }
 
     /// Attaches the client. Returns true when its status changes, as when it starts opening.
-    /// Only a user action can reclaim a displaced shell. A closed client stays closed.
+    /// Only the person can reclaim a displaced shell. A closed client stays closed.
     @discardableResult
     package func attach(reclaim: Bool = false) -> Bool {
         restartReads(attached: true)

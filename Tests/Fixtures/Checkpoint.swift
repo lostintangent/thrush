@@ -113,7 +113,7 @@ package struct Checkpoint: Codable, Equatable, Sendable {
     /// recordings.
     package var notifications: [[String]]?
     package var active: Screen
-    /// The normal screen while the alternate screen is active, as the user returns to it.
+    /// The normal screen while the alternate screen is active, as a person returns to it.
     package var normal: Screen?
     /// Each link's id and URI as `id;uri`, numbered from 1 in the order the screens above show them.
     /// Absent without links.
@@ -174,7 +174,7 @@ extension Checkpoint {
         var styles = Styles()
         active = Screen(rows: terminal.rows, history: includesHistory ? terminal.history : nil, in: terminal,
                         styles: &styles)
-        // The normal screen as the user returns to it, which leaving the alternate screen doesn't change.
+        // The normal screen as a person returns to it, which leaving the alternate screen doesn't change.
         normal = terminal.isAlternate && includesHistory
             ? Screen(rows: terminal.normalRows, history: terminal.normalHistory, in: terminal, styles: &styles) : nil
         links = styles.links.isEmpty ? nil : styles.links

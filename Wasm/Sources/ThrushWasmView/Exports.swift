@@ -146,7 +146,7 @@ func focus(handle: Int, focused: Bool) -> Int {
 }
 
 /// Records whether the program hears input. While it doesn't, as while a client waits for its shell, the pointer
-/// and every scroll are the reader's.
+/// and every scroll are the person's.
 @_expose(wasm, "thrush_program_listens")
 func programListens(handle: Int, listens: Bool) {
     views[handle].viewport.programListens = listens
@@ -172,7 +172,7 @@ private func type(_ handle: Int, _ action: Terminal.Input) -> Int {
 // MARK: Pointer
 
 // A person's mouse at a point on the canvas, in device pixels from its top-left corner. The viewport decides
-// whether the program hears it or the reader selects, as docs/design/README.md describes. Modifiers are those
+// whether the program hears it or the person selects, as docs/design/README.md describes. Modifiers are those
 // `thrush_key` takes, with 8 for the link modifier, ⌘ on Apple's platforms and Control elsewhere, and 16 where no
 // pointer rests on the canvas, as for a finger or a mouse that left it. No command's bar shows there, so a finger's tap
 // on one only focuses.
@@ -487,8 +487,8 @@ func restartCursorBlink(handle: Int, time: Double) -> Int {
 
 /// Starts over with a blank terminal for a replay or a new shell, which keeps the app's theme, its focus and the
 /// view's layout. Zero columns keep the terminal's own grid, as a manual reset does, and a negative `historyLimit`
-/// keeps its own limit. A new shell's screen starts below the previous shell's in history, where the reader's place
-/// stays. Otherwise the view shows the last screen until it next draws, and then finds the reader's place in the
+/// keeps its own limit. A new shell's screen starts below the previous shell's in history, where the person's place
+/// stays. Otherwise the view shows the last screen until it next draws, and then finds the person's place in the
 /// replay written before it.
 @_expose(wasm, "thrush_reset")
 func reset(handle: Int, columns: Int, rows: Int, newShell: Bool, historyLimit: Int) {

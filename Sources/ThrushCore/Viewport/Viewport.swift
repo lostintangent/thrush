@@ -49,7 +49,7 @@ package struct Viewport {
     /// shows past the held grid are drawn before the program answers. There are as many above as below, so a view
     /// that centers the frame on the held grid keeps it in place. They only grow while the hold lasts.
     package private(set) var rowsAround = 0
-    /// What the reader's scroll in progress moves, which it picks when it begins.
+    /// What the person's scroll in progress moves, which it picks when it begins.
     private var scrolling: Scroll? { didSet { if scrolling == nil { heading = nil } } }
     /// Where the scroll in progress is headed while the view carries it, as an animation does, and whether that was the
     /// latest. It's nil while a person moves the scroll.
@@ -78,7 +78,7 @@ package struct Viewport {
     package internal(set) var matches: [Selection] = []
     /// Where the current match starts. It stays when the text there no longer matches, so find goes on from it.
     var currentMatchStart: Cell?
-    /// Whether the program hears input. While it doesn't, the pointer and every scroll are the reader's, and when it
+    /// Whether the program hears input. While it doesn't, the pointer and every scroll are the person's, and when it
     /// hears again no button is down.
     package var programListens = true {
         didSet { if programListens != oldValue { forgetPointer() } }
@@ -87,7 +87,7 @@ package struct Viewport {
     var captured: UInt8 = 0
     /// The last report the program got, so a move within the same cell sends nothing.
     var lastReport: Terminal.Input.Pointer?
-    /// The left button's press the reader keeps, from press to release.
+    /// The left button's press the person keeps, from press to release.
     var press: Press?
     /// Where the press's last drag held the selection, from the canvas's top less the lift, so it stays under a still
     /// pointer as the rows move, and when history last scrolled toward it past the rows' top or bottom, with the part
@@ -179,7 +179,7 @@ package struct Viewport {
     }
 
     /// Lets go of the content, so a hidden view's copy doesn't keep rows alive that the program has since written
-    /// over. It keeps a copy the reader's place, a selection or find is in, since they find their text again in it.
+    /// over. It keeps a copy the person's place, a selection or find is in, since they find their text again in it.
     /// The next content shows at the latest, as the first content does.
     package mutating func release() {
         guard !holdsPlace, selection == nil, query.isEmpty else { return }
@@ -274,7 +274,7 @@ package struct Viewport {
 
     /// What new content is, when it isn't the program's next output.
     package enum Replacement {
-        /// A replay, where the viewport finds the reader's place again.
+        /// A replay, where the viewport finds the person's place again.
         case replay
         /// A new shell's screen below the previous shell's, whose rows keep their places in history.
         case newShell
@@ -341,8 +341,8 @@ package struct Viewport {
 
     // MARK: Scrolls
 
-    /// Begins a reader's scroll, or joins the one in progress. A gesture offers its first travel to the program
-    /// unless the reader holds Shift. The viewport decides whether the program takes it.
+    /// Begins a person's scroll, or joins the one in progress. A gesture offers its first travel to the program
+    /// unless they hold Shift. The viewport decides whether the program takes it.
     package mutating func beginScroll(offering distance: Int? = nil) {
         heading = nil
         guard scrolling == nil else { return }

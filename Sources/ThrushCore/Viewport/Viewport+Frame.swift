@@ -1,7 +1,7 @@
 /// What the viewport hands a renderer and the reading surfaces: the rows it shows, the links in them with their runs on
 /// the canvas, and the frame `RowBuilder` makes of those rows with the selection, the links and the part.
 extension Viewport {
-    /// A link the reader is about to open: under the pointer with the link modifier held, or pressed.
+    /// A link the person is about to open: under the pointer with the link modifier held, or pressed.
     package struct EngagedLink: Equatable {
         /// The link's number in the terminal, which every cell of the link carries in its style.
         package let number: UInt32

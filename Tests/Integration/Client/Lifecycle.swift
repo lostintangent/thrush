@@ -178,7 +178,7 @@ struct Lifecycle {
         await client.setFocused(false)
         try await expectEqual(client.status, .displaced, "A displaced client's state", fileID: fileID, line: line)
         guard await !client.attach() else {
-            throw Failure("Foreground reclaimed a displaced shell without user input", fileID: fileID, line: line)
+            throw Failure("Foreground reclaimed a displaced shell without a person's input", fileID: fileID, line: line)
         }
         try await expectEqual(client.socketAttempts, attempts, "Socket attempts after focus and foreground", fileID: fileID, line: line)
         // A keystroke would reclaim the shell, so a focus report stands in for input the client can't send.

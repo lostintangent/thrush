@@ -2,7 +2,7 @@ import Dispatch
 import ThrushCore
 import ThrushFixtures
 
-/// The replay a reader gets when it attaches, reconnects or falls behind, timed on screens with history.
+/// The replay a client gets when it attaches, reconnects or falls behind, timed on screens with history.
 ///
 /// A replay takes milliseconds, and a shared Mac moves that by several percent, so each screen also reports
 /// the fewest instructions one replay retired, which stays within 0.02% from run to run.

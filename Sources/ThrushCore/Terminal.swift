@@ -1,7 +1,7 @@
 // Owns the parser, screen and modes for one shell. Each chunk of output advances that
 // state and returns any reply bytes the caller needs to send back to the shell.
 
-/// A terminal emulator that applies shell output to a screen and encodes user input for the shell.
+/// A terminal emulator that applies shell output to a screen and encodes a person's input for the shell.
 public struct Terminal: Sendable {
     /// The terminal’s visible dimensions in character cells.
     public struct Size: Equatable, Sendable {

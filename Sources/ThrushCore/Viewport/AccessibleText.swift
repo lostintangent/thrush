@@ -6,13 +6,13 @@
 /// them. Rows count from the oldest in history, as the viewport counts them.
 package struct AccessibleText {
     /// A logical line's rows on the canvas and its text, without the newline after it. A line that starts above the
-    /// canvas, where the reader scrolled past it or the lift raised it, starts on the canvas's first row.
+    /// canvas, where the person scrolled past it or the lift raised it, starts on the canvas's first row.
     package struct Line: Equatable {
         package let rows: ClosedRange<Int>
         package let range: Range<Int>
     }
 
-    /// Where a reader rests without selecting. It stays on its row as output moves the row through history, and it's
+    /// Where a screen reader rests without selecting. It stays on its row as output moves the row through history, and it's
     /// gone once the row's text up to it changes, the row leaves the canvas, or the screens switch or start over.
     package struct Caret {
         /// The row counted from the first the terminal had, so output that drops history's oldest rows doesn't move it.

@@ -1,7 +1,7 @@
 import Dispatch
 import ThrushCore
 
-/// A reader drags a selection over the linked log, as a pointer or finger reports a move every few columns, and a
+/// A person drags a selection over the linked log, as a pointer or finger reports a move every few columns, and a
 /// move that changes the selection draws, as every view does. A double click drags by word from the log's first word
 /// to its last cell. A long press holds the first word and drags by cell to the last cell while the program prints a
 /// line as wide as the grid each time the finger reaches another row. History is full, so each line drops the oldest
