@@ -131,12 +131,11 @@ extension Terminal {
             write(csi + "?47l")
         }
 
-        /// A client restores only the colors and flags DECSC saved. It keeps the open link, underline style and
-        /// underline color only if one of them was set when it saved, and shows a plain underline otherwise.
-        /// So the program's open link is open for DECSC, unless the saved pen has a plain underline.
+        /// Some clients keep the open link through DECRC only if a link or an underline was set when the cursor was
+        /// saved, so the program's open link is open for DECSC.
         private mutating func save(_ saved: SavedCursor) {
             var pen = saved.pen
-            if pen.underline != .single { pen.link = openLink }
+            pen.link = openLink
             setStyle(pen)
             designate(saved.characterSet, slot: 0)
             write(escape + "7")
