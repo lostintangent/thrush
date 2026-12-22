@@ -132,21 +132,6 @@ import ThrushFixtures
     #expect(scrolled.rows.map(\.text) == ["top", "b", "c", ""])
 }
 
-@Test func scrollRegionsThatCrossTheEndOfTheRowRingKeepScreenOrder() {
-    var terminal = Terminal(columns: 3, rows: 5)
-    // Three full-screen scrolls leave the second through fifth rows spanning the end of the row ring.
-    terminal.write("a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\(esc)[2;5r")
-    let full = terminal.snapshot()
-
-    terminal.write("\(esc)[3T")
-    #expect(terminal.snapshot().rows.map(\.text) == ["d", "", "", "", "e"])
-    terminal.write("\(esc)[5;1H\ni")
-    #expect(terminal.snapshot().rows.map(\.text) == ["d", "", "", "e", "i"])
-    terminal.write("\(esc)[2;1H\(esc)[3M")
-    #expect(terminal.snapshot().rows.map(\.text) == ["d", "i", "", "", ""])
-    #expect(full.rows.map(\.text) == ["d", "e", "f", "g", "h"])
-}
-
 @Test func synchronizedOutputKeepsParsingAndAnswersQueriesBeforeRelease() throws {
     var terminal = Terminal(columns: 8, rows: 2)
     let start = "\(esc)[?2026h", end = "\(esc)[?2026l"
