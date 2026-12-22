@@ -122,12 +122,12 @@ extension TerminalMetalView {
 
     /// The cell the spinner covers, in the view's coordinates, and the ink it draws in, as the viewport decides.
     private var spinnerCell: (frame: CGRect, ink: Terminal.RGB) {
-        let (cell, ink) = (cellRect(spinner.cell), spinner.ink)
+        let spinner = viewport.spinner(theme: resolvedTheme), cell = cellRect(spinner.cell)
         // Grid coordinates start at the top left. AppKit's Metal view may be unflipped.
         #if os(macOS)
-        return (macInput.convert(cell, to: self), ink)
+        return (macInput.convert(cell, to: self), spinner.ink)
         #else
-        return (cell, ink)
+        return (cell, spinner.ink)
         #endif
     }
 

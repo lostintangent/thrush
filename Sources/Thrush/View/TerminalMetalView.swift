@@ -456,14 +456,8 @@ package final class TerminalMetalView: PlatformView {
     /// The runs of a link on the canvas, as ``Viewport/linkRuns(of:)`` gives them.
     func linkRuns(of number: UInt32) -> [LinkRun] { viewport.linkRuns(of: number) }
 
-    /// Where the spinner goes and the ink it takes, as ``Viewport/spinner(theme:)`` gives them.
-    var spinner: (cell: Viewport.Cell, ink: Terminal.RGB) { viewport.spinner(theme: resolvedTheme) }
-
     /// Each link on the canvas once, as ``Viewport/visibleLinks()`` gives them.
     func visibleLinks() -> [LinkFinder.Found] { viewport.visibleLinks() }
-
-    /// The text a link shows across `runs`, as VoiceOver speaks it.
-    func linkText(_ runs: [LinkRun]) -> String { viewport.linkText(runs) }
 
     /// Changes the viewport, then shows where the change leaves the position, the selection and the engaged link.
     /// The platforms also follow a scroll's start and end.

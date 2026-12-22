@@ -712,7 +712,7 @@ final class PhoneHistoryScrollView: UIView, UIScrollViewDelegate, UIGestureRecog
         let (number, link, runs) = (links[next].number, links[next].link, links[next].runs)
         let element = PhoneLinkElement(accessibilityContainer: self)
         element.number = number
-        element.accessibilityLabel = metalView.linkText(runs)
+        element.accessibilityLabel = metalView.viewport.linkText(runs)
         element.accessibilityHint = link.displayedDestination
         element.accessibilityTraits = .link
         element.accessibilityFrameInContainerSpace = convert(metalView.rect(of: runs) ?? .zero, from: metalView)

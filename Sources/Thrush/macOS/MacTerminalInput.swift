@@ -1238,7 +1238,7 @@ final class MacTerminalInput: NSView, @MainActor NSTextInputClient, NSMenuItemVa
     private var linkElements: [MacLinkElement] {
         if let accessibleLinks { return accessibleLinks }
         let elements = metalView.visibleLinks().map {
-            MacLinkElement(input: self, link: $0.link, runs: $0.runs, text: metalView.linkText($0.runs))
+            MacLinkElement(input: self, link: $0.link, runs: $0.runs, text: metalView.viewport.linkText($0.runs))
         }
         accessibleLinks = elements
         return elements
