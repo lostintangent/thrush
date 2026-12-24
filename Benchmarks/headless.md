@@ -188,6 +188,15 @@ The viewport jumps between a shell's commands and selects one command's output b
 | --- | --- | ---: | ---: | ---: | ---: |
 | Build log | 200 × 60 | 9,990 | 60 | 9.042 | 9.334 |
 
+## Reading commands
+
+An app reads a shell's last commands, each with its output and exit status, as an agent does once a command ends. The runner reads every command the marked session above left, 150 of them, then the build above alone, whose 9,990 lines it reads whole. Each read must list every command with its status and output, and the build's must give status 2 and every line. The table gives p50 and p95 for one read over 25 passes after three warmups. A read costs what a copy of the same text does.
+
+| Read | Grid | Commands | p50 (ms) | p95 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Every command | 200 × 60 | 150 | 1.294 | 1.335 |
+| A long build | 200 × 60 | 1 | 14.132 | 15.004 |
+
 ## Reading the screen
 
 A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired.

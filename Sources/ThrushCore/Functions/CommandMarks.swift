@@ -6,15 +6,39 @@
 // the terminal keeps that one cell rather than a mark on its row. fish asks with its A to hear such a click instead,
 // and moves its cursor itself.
 
+/// A command the shell ran, as its OSC 133 marks show it.
+public struct TerminalCommand: Equatable, Sendable {
+    /// What the command printed, as a copy of it reads, without the blank rows after its last text.
+    public var output: String
+    /// The command's exit status, once it has ended with one. A command that ends without one, as one still running
+    /// when the next prompt starts does, has none.
+    public var status: Int32?
+    /// Whether the command still runs, so its output is what it has printed so far.
+    public var isRunning: Bool
+
+    public init(output: String, status: Int32?, isRunning: Bool) {
+        self.output = output
+        self.status = status
+        self.isRunning = isRunning
+    }
+}
+
 extension Terminal {
     /// The part of a command that starts on a row, which the shell marks with OSC 133.
     package enum CommandMark: Equatable, Sendable {
-        /// A command's prompt starts on the row. `failed` says whether the command failed, once it has ended.
-        case prompt(failed: Bool?)
+        /// A command's prompt starts on the row, with the command's exit status once it has ended with one.
+        case prompt(status: Int32?)
         /// A command's output starts on the row.
         case output
 
         package var isPrompt: Bool { if case .prompt = self { true } else { false } }
+
+        /// Whether the prompt's command failed: it ended with a status other than 0, except 130, which ⌃C stops a
+        /// command with.
+        package var failed: Bool {
+            guard case .prompt(let status?) = self else { return false }
+            return status != 0 && status != 130
+        }
     }
 
     /// The prompt the shell last started with OSC 133 A, and what its options asked for.
@@ -55,6 +79,35 @@ extension Terminal {
             row += older ? -1 : 1
         }
         return nil
+    }
+
+    /// The last `count` commands in the normal buffer's history and screen, oldest first, even while the alternate
+    /// screen shows. A prompt starts a command once the command runs, prints output or ends with a status, so the
+    /// prompt the shell waits at isn't one, nor is a prompt left with an empty line or ⌃C. A command's output runs to
+    /// the next prompt, or for the newest, to the last text on the screen. History drops a command's prompt before
+    /// its output, so a command it reaches is gone whole.
+    package func commands(last count: Int) -> [TerminalCommand] {
+        var commands: [TerminalCommand] = []
+        readCommands(last: count) { commands.append($0) }
+        return commands.reversed()
+    }
+
+    /// Reads the last `count` commands as ``commands(last:)`` does, newest first, without making an array of them.
+    package func readCommands(last count: Int, _ read: (TerminalCommand) -> Void) {
+        if isAlternate { return showingNormal.readCommands(last: count, read) }
+        var listed = 0, next = command(from: rowCount - 1, older: true), end = rowCount
+        let newest = next
+        while listed < count, let prompt = next {
+            let isRunning = prompt == newest && commandRunning && self.prompt != nil
+            let status = if case .prompt(let status)? = row(atAbsoluteIndex: prompt).mark { status } else { Int32?.none }
+            let start = (prompt + 1..<end).first { row(atAbsoluteIndex: $0).mark == .output }
+            if isRunning || status != nil || start != nil {
+                let output = start.flatMap { output(from: $0, before: end) }.map { text(in: $0) } ?? ""
+                read(TerminalCommand(output: output, status: status, isRunning: isRunning))
+                listed += 1
+            }
+            (next, end) = (command(from: prompt - 1, older: true), prompt)
+        }
     }
 
     /// The rows of the command whose prompt starts on row `prompt`, through the row before the next prompt or the

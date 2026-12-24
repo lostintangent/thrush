@@ -150,9 +150,10 @@ extension Terminal {
     }
 
     package struct Row: Sendable {
-        package internal(set) var isWrapped = false
-        /// Whether a prompt or a command's output starts on the row, as the shell marked it.
+        /// Whether a prompt or a command's output starts on the row, as the shell marked it. It comes first, so the
+        /// flag after it fills its spare byte.
         package internal(set) var mark: CommandMark?
+        package internal(set) var isWrapped = false
         package internal(set) var generation: UInt64
         var columns: Int
         // The cells written so far, with room for every column so writing never reallocates. Only

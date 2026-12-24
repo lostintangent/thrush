@@ -125,8 +125,7 @@ extension Viewport {
         @inline(never) func bar(_ rows: ClosedRange<Int>, color: Terminal.RGB, opacity: Double, red: Double) {
             guard let bar = metrics.commandBar, opacity > 0 else { return }
             let prompt = rows.lowerBound - first
-            var failed = false
-            if drawn.contains(prompt), case .prompt(failed: true)? = shown[prompt].mark { failed = true }
+            let failed = drawn.contains(prompt) && shown[prompt].mark?.failed == true
             let start = failed ? bar.dot.y + (bar.dot.size / 2).rounded(.down) : bar.inset
             let top = max(y(rows.lowerBound) + start, Float(frame.clip.lowerBound) - rowHeight)
             let bottom = min(y(rows.upperBound + 1) - bar.inset, Float(frame.clip.upperBound) + rowHeight)

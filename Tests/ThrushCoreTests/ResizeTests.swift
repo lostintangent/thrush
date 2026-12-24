@@ -147,7 +147,7 @@ func aCommandZshWrapsAtTheMarginReflowsAsOneLine(erase: String) {
     twoLines.resize(to: .init(columns: 12, rows: 5))
     zsh(&twoLines, up: 2, "info-line\r\n% ")
     #expect(twoLines.snapshot().rows.map(\.text) == ["out", "info-line", "% ", "", ""])
-    #expect(twoLines.snapshot().rows.map(\.mark) == [nil, .prompt(failed: nil), nil, nil, nil])
+    #expect(twoLines.snapshot().rows.map(\.mark) == [nil, .prompt(status: nil), nil, nil, nil])
 }
 
 // Without redraw=1, as bash marks a prompt it draws again only from its last line, and once a command runs, the

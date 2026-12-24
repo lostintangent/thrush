@@ -155,15 +155,19 @@ func aShellMarksItsCommands(shell: ScriptedShell) async throws {
         for (prompts, command) in ["", "false\r", "true\r"].enumerated() { _ = try await type(command, until: prompts + 1) }
         var rows = try await type("printf x\r", until: 4)
         #expect(rows.compactMap(\.mark) == (shell.marksCommands
-            ? [.prompt(failed: true), .prompt(failed: false), .prompt(failed: false), .output, .prompt(failed: nil)]
-            : Array(repeating: .prompt(failed: nil), count: 4)))
+            ? [.prompt(status: 1), .prompt(status: 0), .prompt(status: 0), .output, .prompt(status: nil)]
+            : Array(repeating: .prompt(status: nil), count: 4)))
         let prompt = try #require(rows.lastIndex { $0.mark != nil })
         #expect(rows[prompt - 1].text.hasPrefix("x") && !rows[prompt].text.hasPrefix("x"))
+        // The app reads the same commands back, each with its output and status.
+        let read = await client.commands(last: 9)
+        #expect(read.map(\.status) == (shell.marksCommands ? [1, 0, 0] : []))
+        #expect(read.map { $0.output.prefix(1) } == (shell.marksCommands ? ["", "", "x"] : []))
         let events = shell.marksCommands ? ["start", "end 1", "start", "end 0", "start", "end 0"] : []
         try await waitFor("The app must hear \(events).") { heard.withLock { $0 } == events }
         _ = try await type("\u{c}", until: 1)
         rows = try await type("false\r", until: 2)
-        #expect(rows[0].mark == .prompt(failed: shell.marksCommands ? true : nil))
+        #expect(rows[0].mark == .prompt(status: shell.marksCommands ? 1 : nil))
         await client.close()
     }
 }

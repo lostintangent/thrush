@@ -316,6 +316,12 @@ public struct Terminal: Sendable {
     package var normalRows: [Row] { screen.normal.visible }
     /// The normal buffer's history, even while the alternate buffer shows.
     package var normalHistory: History { screen.normal.history }
+    /// A copy for reading the normal buffer through, even while the alternate buffer shows.
+    var showingNormal: Terminal {
+        var copy = self
+        copy.screen.showNormalForReading()
+        return copy
+    }
     package var cursorRow: Int { screen.row }
     /// The cursor's column, which is one past the last while a wrap is pending.
     package var cursorColumn: Int { screen.column }
@@ -728,10 +734,10 @@ public struct Terminal: Sendable {
     /// - B ends the prompt where the command line starts, as ``commandLineStart`` says, unless a command runs or the
     ///   alternate screen shows.
     /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
-    /// - D ends the running command, and whether its exit status says it failed goes to the prompt of the nearest
-    ///   command at or above the cursor, unless the prompt's row was erased while the command ran or that prompt has
-    ///   already ended, since then it's another command's. A status that isn't a decimal number is none, which says
-    ///   neither. With no command running, D does nothing.
+    /// - D ends the running command, and its exit status goes to the prompt of the nearest command at or above the
+    ///   cursor, unless the prompt's row was erased while the command ran or that prompt has already ended, since then
+    ///   it's another command's. A status that isn't a decimal number is none, which leaves the prompt without one.
+    ///   With no command running, D does nothing.
     ///
     /// A's option redraw=1 says the shell draws its whole prompt again at a new width, as zsh does, so a resize keeps
     /// the prompt's rows for it, and click_events=1 says it moves its own cursor to a click on its command line, as
@@ -748,7 +754,7 @@ public struct Terminal: Sendable {
                 index()
             }
             screen.startLine(at: screen.row)
-            screen.mark(history.count + screen.row, as: .prompt(failed: nil))
+            screen.mark(history.count + screen.row, as: .prompt(status: nil))
             if commandRunning { events.commands.append(.end(status: nil)) }
             commandRunning = false
             prompt = Prompt(options: fields)
@@ -765,10 +771,9 @@ public struct Terminal: Sendable {
         case UInt8(ascii: "D"):
             guard commandRunning else { return }
             let status = fields.next()?.number.map { Int32(clamping: $0) }
-            // A command fails when it ends with a status other than 0, except 130, which ⌃C stops a command with.
             if prompt != nil, let status, let row = command(from: history.count + screen.row, older: true),
-               self.row(atAbsoluteIndex: row).mark == .prompt(failed: nil) {
-                screen.mark(row, as: .prompt(failed: status != 0 && status != 130))
+               self.row(atAbsoluteIndex: row).mark == .prompt(status: nil) {
+                screen.mark(row, as: .prompt(status: status))
             }
             events.commands.append(.end(status: status))
             (commandRunning, prompt) = (false, nil)
@@ -864,7 +869,7 @@ public struct Terminal: Sendable {
         if commandRunning {
             prompt = nil
         } else {
-            screen.mark(history.count + screen.row, as: .prompt(failed: nil))
+            screen.mark(history.count + screen.row, as: .prompt(status: nil))
         }
     }
 

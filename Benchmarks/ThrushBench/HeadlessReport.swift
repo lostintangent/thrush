@@ -78,6 +78,8 @@ struct HeadlessReport: Encodable {
             ["Jumps", commands.grid, commands.jumps] + cells(commands.jump),
             ["Selections", commands.grid, commands.selections] + cells(commands.select),
             ["Moves beside a long build", commands.grid, commands.hovers] + cells(commands.hover),
+            ["Reads of every command", commands.grid, commands.listed] + cells(commands.readSession),
+            ["Reads of a long build", commands.grid, commands.buildLines] + cells(commands.readBuild),
         ])
         table(["Local addresses", "Grid", "Listed"] + times(),
               localAddresses.map { [$0.workload, $0.grid, $0.listed] + cells($0.read) })

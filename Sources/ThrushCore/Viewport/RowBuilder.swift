@@ -235,7 +235,7 @@ package struct RowBuilder {
             let end = selected == nil && found.isEmpty ? min(count, row.length) : count
             var quads = quads(of: row, in: 0..<end, count: count, links: marks, selection: selected, matches: found,
                               currentMatch: current)
-            if case .prompt(failed: true)? = row.mark { quads.failedCommand() }
+            if row.mark?.failed == true { quads.failedCommand() }
             // A row's images come together after its other quads, which never reach into a placeholder's cell, so a
             // renderer draws them in one span over their cells' backgrounds.
             let id = nextRow

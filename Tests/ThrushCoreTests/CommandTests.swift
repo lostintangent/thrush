@@ -66,8 +66,8 @@ private func barred(_ terminal: Terminal) -> Viewport {
     #expect(output(at: at(0, 0)) == nil)
     viewport.jump(older: true)
     #expect(output(at: at(2, 19)) == "one\ntwo")
-    #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: false))
-    #expect(terminal.row(atAbsoluteIndex: 3).mark == .prompt(failed: true))
+    #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(status: 0))
+    #expect(terminal.row(atAbsoluteIndex: 3).mark == .prompt(status: 1))
 }
 
 @Test func theNextCommandPastTheLastIsTheLatest() {
@@ -112,15 +112,49 @@ private func barred(_ terminal: Terminal) -> Viewport {
 
 @Test func aCommandsEndAndItsPromptReadOneStatus() {
     // Leading zeros don't change a status, one past the largest saturates, and a field that isn't a number is no
-    // status, which marks the prompt neither way.
-    let statuses: [(field: String, status: Int32?, failed: Bool?)] =
-        [("00", 0, false), ("0130", 130, false), ("x", nil, nil), ("99999999999", .max, true)]
+    // status, which leaves the prompt without one. ⌃C's 130 isn't a failure.
+    let statuses: [(field: String, status: Int32?, failed: Bool)] =
+        [("00", 0, false), ("0130", 130, false), ("x", nil, false), ("99999999999", .max, true)]
     for (field, status, failed) in statuses {
         let terminal = Terminal(columns: 20, rows: 4,
                                 "\(esc)]133;A\u{7}$ run\r\n\(esc)]133;C\u{7}\(esc)]133;D;\(field)\u{7}")
         #expect(terminal.events.commands == [.start, .end(status: status)], "\(field)")
-        #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(failed: failed), "\(field)")
+        #expect(terminal.row(atAbsoluteIndex: 0).mark == .prompt(status: status), "\(field)")
+        #expect(terminal.row(atAbsoluteIndex: 0).mark?.failed == failed, "\(field)")
     }
+}
+
+@Test func theLastCommandsGiveTheirOutputAndStatusOldestFirstAsAResumedTerminalDoes() {
+    let a = "\(esc)]133;A\u{7}", c = "\(esc)]133;C\u{7}"
+    func d(_ status: Int) -> String { "\(esc)]133;D;\(status)\u{7}" }
+    func command(_ output: String, _ status: Int32?, running: Bool = false) -> TerminalCommand {
+        TerminalCommand(output: output, status: status, isRunning: running)
+    }
+    var terminal = commandSession()
+    let session = [command("one\ntwo", 0), command("", 1), command("hi", 0), command("1\n2\n3\n4\n5\n6", 0)]
+    // The prompt the shell waits at isn't a command, nor is one left with an empty line, whose D comes with none
+    // running.
+    terminal.write("\r\n\(d(0))\(a)$ ")
+    #expect(terminal.commands(last: 9) == session)
+    #expect(terminal.commands(last: 2) == Array(session.suffix(2)) && terminal.commands(last: 0).isEmpty)
+
+    // A command reads as ended between its D and the next prompt, as ⌃C ends one, with 130.
+    terminal.write("sleep 9\r\n\(c)^C\r\n\(d(130))")
+    #expect(terminal.commands(last: 1) == [command("^C", 130)])
+    // A wrapped line reads as one, and a running command's output runs to its last text.
+    terminal.write("\(a)$ echo\r\n\(c)abcdefghijklmnopqrstuvwxy\r\n\(d(2))\(a)$ make\r\n\(c)building\r\n")
+    let latest = [command("^C", 130), command("abcdefghijklmnopqrstuvwxy", 2), command("building", nil, running: true)]
+    #expect(terminal.commands(last: 3) == latest)
+    // The normal screen's commands read the same while the alternate screen shows.
+    terminal.write("\(esc)[?1049h\(esc)[Hvim")
+    #expect(terminal.commands(last: 9) == session + latest)
+    #expect(Terminal(resuming: terminal).commands(last: 9) == session + latest)
+}
+
+@Test func aCommandWhosePromptHistoryDroppedIsGoneWhole() {
+    // `seq 6`'s prompt has gone, with some of its output.
+    let terminal = commandSession(historyLimit: 2)
+    #expect(terminal.row(atAbsoluteIndex: 0).text == "2" && terminal.commands(last: 9).isEmpty)
 }
 
 @Test func aPointInTheLeadingPaddingFindsTheFinishedCommandBesideIt() {

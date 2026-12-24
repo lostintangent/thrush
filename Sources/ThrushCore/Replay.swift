@@ -220,14 +220,17 @@ extension Terminal {
         }
 
         /// Marks the row the cursor starts as the shell did. A prompt's status comes from a command that starts and
-        /// ends on its row, with 1 for one that failed. A command runs on the client after an output mark, and not after a prompt.
+        /// ends on its row. A command runs on the client after an output mark, and not after a prompt.
         private mutating func mark(_ mark: CommandMark) {
             switch mark {
-            case .prompt(let failed):
+            case .prompt(let status):
                 write(escape + "]133;A" + promptOptions + "\u{7}")
                 client = (false, true)
-                if let failed {
-                    write(escape + "]133;C\u{7}" + escape + (failed ? "]133;D;1\u{7}" : "]133;D;0\u{7}"))
+                if let status {
+                    // Three writes, since concatenating the number costs a replay of many commands more.
+                    write("\u{1b}]133;C\u{7}\u{1b}]133;D;")
+                    write(String(status))
+                    write("\u{7}")
                     client = (false, false)
                 }
             case .output:

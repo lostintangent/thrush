@@ -168,6 +168,12 @@ import UIKit
         Task { await actor.releaseClient() }
     }
 
+    /// The shell's last `count` commands, oldest first, each with its output and exit status, read from the
+    /// terminal's history and screen as the shell marked them with OSC 133, even while a program such as Vim shows its
+    /// own screen. A command still running reads its output so far. A shell that marks no commands has none to read,
+    /// and neither does a client before its first view attaches it.
+    public func commands(last count: Int) async -> [TerminalCommand] { await actor.commands(last: count) }
+
     /// Ends the shell from any status, including one another attachment took, and closes the client.
     /// The client never opens another shell.
     ///

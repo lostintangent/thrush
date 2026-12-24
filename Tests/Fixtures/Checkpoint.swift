@@ -227,7 +227,8 @@ extension Checkpoint.Line {
         mark = switch row.mark {
         case nil: nil
         case .prompt(nil): "prompt"
-        case .prompt(let failed?): failed ? "prompt failed" : "prompt succeeded"
+        case let mark? where mark.failed: "prompt failed"
+        case .prompt?: "prompt succeeded"
         case .output: "output"
         }
         cells = (0..<terminal.size.columns).map { column in

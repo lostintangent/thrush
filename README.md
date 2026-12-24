@@ -85,6 +85,8 @@ fish 4 reports its working directory and its commands on its own, and zsh and ba
 
 Set `client.onBell` and `client.onNotification` to hear a program ring the bell or post a notification with OSC 9 or OSC 777, as agents and builds do when they finish. Set `client.onCommandStart` and `client.onCommandEnd`, which gets the exit status, to hear each command a shell marks with OSC 133. A command's start and end come before the title, working directory and progress the same output sets, so `title` is still the one a command ran under as it ends. A client hears only what happens while it's attached, and Thrush never plays a sound or shows a notification on its own.
 
+`await client.commands(last: 3)` reads the shell's last 3 commands, oldest first, each with its `output`, its exit `status` and whether it `isRunning`, so an agent can hear `onCommandEnd` and then read what the command printed. It reads the history and screen the client keeps, even while Vim shows its own screen. A shell that marks no commands has none to read, and neither does a client before its first view attaches it.
+
 The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and on the Mac a click on the bar beside a finished command, or Select Output in its right-click menu, selects its output.
 
 A view attaches its client as it mounts, even while `isActive` is `false`, and a shell takes one client at a time, so mount views only for the shells your app owns, and release a client you won't show again. Passing a new `TerminalClient` to the same view starts over. [Client lifecycle](docs/design/lifecycle.md)

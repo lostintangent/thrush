@@ -4,7 +4,8 @@ import ThrushCore
 /// 200 × 60 with 1,000 rows of history. They jump from the latest command to the oldest and back to the latest, and
 /// at each command on the way back they select its output. Each jump and each selection draws the frame. Then a build
 /// prints 9,990 lines, and they move the pointer down the padding beside the middle of its output, a row each move,
-/// where its bar shows. Each move draws the frame.
+/// where its bar shows. Each move draws the frame. Last, an app reads every command the session left, with its output
+/// and exit status, then the build's.
 struct CommandTiming: Encodable {
     let grid = BenchmarkGrid.window
     let commands: Int
@@ -15,6 +16,9 @@ struct CommandTiming: Encodable {
     let buildLines: Int
     let hovers: Int
     let hover: Timing
+    let listed: Int
+    let readSession: Timing
+    let readBuild: Timing
 
     static func measure() throws -> CommandTiming {
         var client = Terminal(size: BenchmarkGrid.window.size)
@@ -64,26 +68,49 @@ struct CommandTiming: Encodable {
             }
             return (jumps: jumps, selections: selections)
         }.dropFirst(3)
-        let build = try hoverBuild()
+        let build = buildLog(), hover = try hoverBuild(build)
+        // The prompt the shell waits at isn't a command.
+        let listed = commands.count - 1
+        let readSession = try Timing(warmups: 3, passes: 25) { pass in
+            let read = pass.time { snapshot.commands(last: listed) }
+            guard read.count == listed, read.last?.output.hasSuffix("seconds.") == true,
+                  read.allSatisfy({ $0.status != nil && !$0.output.isEmpty }) else {
+                throw BenchmarkError("The read must list each of the marked session's \(listed) commands as it ended.")
+            }
+        }
+        let readBuild = try Timing(warmups: 3, passes: 25) { pass in
+            let read = pass.time { build.commands(last: 1) }
+            guard read.first?.status == 2, read.first?.output.count(where: { $0 == "\n" }) == buildLines - 1 else {
+                throw BenchmarkError("The read must give the build's status and all its lines.")
+            }
+        }
         return CommandTiming(commands: commands.count, jumps: 2 * above, selections: above + 1,
                              jump: Timing(passes.map(\.jumps)), select: Timing(passes.map(\.selections)),
-                             buildLines: build.lines, hovers: build.hovers, hover: build.hover)
+                             buildLines: buildLines, hovers: BenchmarkGrid.window.rows, hover: hover, listed: listed,
+                             readSession: readSession, readBuild: readBuild)
+    }
+
+    private static let buildLines = 9_990
+
+    /// A build that printed 9,990 lines under one prompt and failed.
+    private static func buildLog() -> Terminal {
+        var build = Terminal(size: BenchmarkGrid.window.size, historyLimit: Terminal.historyLimits.upperBound)
+        var log = "\u{1b}]133;A\u{7}$ make\r\n\u{1b}]133;C\u{7}"
+        for line in 0..<buildLines { log += "cc -c Sources/module\(line).c -o .build/module\(line).o\r\n" }
+        _ = build.write(Array((log + "\u{1b}]133;D;2\u{7}\u{1b}]133;A\u{7}$ ").utf8))
+        return build.snapshot()
     }
 
     /// The pointer moves down the padding beside the middle of a long build's output, in the Mac's padding, where the
     /// bar fits. Every move must find the build.
-    private static func hoverBuild() throws -> (lines: Int, hovers: Int, hover: Timing) {
-        let lines = 9_990, grid = BenchmarkGrid.window, metrics = GridMetrics.macWindow
-        var build = Terminal(size: grid.size, historyLimit: Terminal.historyLimits.upperBound)
-        var log = "\u{1b}]133;A\u{7}$ make\r\n\u{1b}]133;C\u{7}"
-        for line in 0..<lines { log += "cc -c Sources/module\(line).c -o .build/module\(line).o\r\n" }
-        _ = build.write(Array((log + "\u{1b}]133;D;2\u{7}\u{1b}]133;A\u{7}$ ").utf8))
-        let snapshot = build.snapshot(), (width, height) = metrics.canvas(for: grid.size)
-        let hover = try Timing(warmups: 3, passes: 25) { pass in
+    private static func hoverBuild(_ build: Terminal) throws -> Timing {
+        let grid = BenchmarkGrid.window, metrics = GridMetrics.macWindow
+        let (width, height) = metrics.canvas(for: grid.size)
+        return try Timing(warmups: 3, passes: 25) { pass in
             var viewport = Viewport()
             viewport.layout(height: height, metrics: metrics, inset: 0)
-            viewport.display(snapshot)
-            viewport.scroll(by: lines / 2 * metrics.rowHeightPixels - viewport.position)
+            viewport.display(build)
+            viewport.scroll(by: buildLines / 2 * metrics.rowHeightPixels - viewport.position)
             _ = viewport.frame(width: width, height: height, theme: .dark)
             for row in 0..<grid.rows {
                 let point = (x: Double(metrics.x(0)) / 2, y: metrics.point(row, 0, across: 0).y)
@@ -97,7 +124,6 @@ struct CommandTiming: Encodable {
                 }
             }
         }
-        return (lines, grid.rows, hover)
     }
 
     /// `swift test` runs from a shell whose integration marks them, unless not `marked`, with one to eleven lines of

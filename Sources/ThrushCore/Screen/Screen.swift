@@ -402,6 +402,12 @@ extension Terminal {
             return active.rows[active.index(of: row)]
         }
 
+        /// Shows the normal buffer as it was, for a copy that reads it while the alternate buffer shows. Writing to the
+        /// copy isn't supported.
+        mutating func showNormalForReading() {
+            if isAlternate { swap(&active, &inactive) }
+        }
+
         mutating func setAlternate(_ enabled: Bool, pen: Style = .init()) {
             guard enabled != isAlternate else { return }
             let row = active.row
