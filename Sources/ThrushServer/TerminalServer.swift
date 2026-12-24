@@ -92,8 +92,9 @@ private final class Connection: @unchecked Sendable {
 /// to a `TerminalClient`, so a shell outlives the app's windows and the app itself.
 ///
 /// Each shell is the user's login shell, in their home folder, unless a client names another shell or folder. It
-/// starts with what a login gives every app, whoever started the server, and the shell builds the rest. zsh, bash and
-/// fish report their working folder to the client before each prompt, and the server reports the program each one runs.
+/// starts with what a login gives every app, whoever started the server, and the variables the app gives it, and the
+/// shell builds the rest. zsh, bash and fish report their working folder to the client before each prompt, and the
+/// server reports the program each one runs.
 /// The server listens only on 127.0.0.1 and turns away any socket whose URL doesn't carry its secret, so other users and
 /// web pages can't reach the shells. A detached shell lives until it ends, even through an update, as `run(listening:)`
 /// describes. The server keeps its address in a file the app names, where `url(file:)` finds it.
@@ -113,6 +114,8 @@ public final class TerminalServer: @unchecked Sendable {
     private let login: Bool
     private let directory: URL
     private let environment: [String: String]
+    /// The variables the app gives each shell by its ID, over `environment`.
+    private let variables: @Sendable (String?) -> [String: String]
     private let historyLimit: Int
     private var failure: (any Error)?
     private var stopped = false
@@ -145,30 +148,38 @@ public final class TerminalServer: @unchecked Sendable {
     ///
     /// The server keeps up to `limit` shells, so make that more than the shells the app keeps open at once. It keeps up to
     /// `historyLimit` rows of each shell's history, from 0 to 10,000, and each client keeps as many.
-    public convenience init(file: URL, limit: Int = 16, historyLimit: Int = 1_000) throws {
+    ///
+    /// `environment` gives the variables each new shell starts with, by the ID its client asked for, or nil for a client
+    /// with none. They go over what a login gives, and what sets the shell up goes over them. A `PATH` replaces the
+    /// login's /usr/bin:/bin:/usr/sbin:/sbin, and the login shell puts the folders /etc/paths names ahead of it, so a
+    /// folder the app adds comes after the system's.
+    public convenience init(file: URL, limit: Int = 16, historyLimit: Int = 1_000,
+                            environment variables: @escaping @Sendable (String?) -> [String: String] = { _ in [:] }) throws {
         let files = FileManager.default
         var shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? ""
         if !shell.hasPrefix("/") || !files.isExecutableFile(atPath: shell) { shell = "/bin/zsh" }
         let environment = Self.loginEnvironment(shell: shell)
         let home = environment["HOME"].map { URL(filePath: $0, directoryHint: .isDirectory) }
         try self.init(file: file, limit: limit, historyLimit: historyLimit, shell: shell, login: true,
-                      directory: home ?? files.homeDirectoryForCurrentUser, environment: environment)
+                      directory: home ?? files.homeDirectoryForCurrentUser, environment: environment, variables: variables)
     }
 
     /// Creates a server at the address in `file` that starts `shell`, or the one a request names, in `directory` with
-    /// `environment` and what sets that shell up.
+    /// the environment `environment(for:shell:)` gives.
     package convenience init(file: URL, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
-                             directory: URL, environment: [String: String]) throws {
+                             directory: URL, environment: [String: String],
+                             variables: @escaping @Sendable (String?) -> [String: String] = { _ in [:] }) throws {
         let record = Self.record(in: file) ?? Self.create(file)
         try self.init(port: record.port, secret: record.secret, limit: limit, historyLimit: historyLimit, shell: shell,
-                      login: login, directory: directory, environment: environment)
+                      login: login, directory: directory, environment: environment, variables: variables)
         self.file = (file, record)
     }
 
-    /// Creates a server that starts `shell`, or the one a request names, in `directory` with `environment` and what
-    /// sets that shell up. A nil `secret` lets any local socket attach.
+    /// Creates a server that starts `shell`, or the one a request names, in `directory` with the environment
+    /// `environment(for:shell:)` gives. A nil `secret` lets any local socket attach.
     package init(port: UInt16, secret: String?, limit: Int, historyLimit: Int = 1_000, shell: String, login: Bool,
-                 directory: URL, environment: [String: String]) throws {
+                 directory: URL, environment: [String: String],
+                 variables: @escaping @Sendable (String?) -> [String: String] = { _ in [:] }) throws {
         precondition(limit > 0, "A terminal server keeps at least one shell.")
         precondition(Terminal.historyLimits.contains(historyLimit), "History keeps from 0 to 10,000 rows")
         self.historyLimit = historyLimit
@@ -177,6 +188,7 @@ public final class TerminalServer: @unchecked Sendable {
         self.login = login
         self.directory = directory
         self.environment = environment
+        self.variables = variables
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
         let ws = WS.Options()
@@ -497,6 +509,12 @@ public final class TerminalServer: @unchecked Sendable {
         return path
     }
 
+    /// What `shell` starts with for the ID `id`: the server's environment, the app's variables for the ID over it, and
+    /// what sets the shell up over them.
+    package func environment(for id: String?, shell: String) -> [String: String] {
+        Self.settingUp(shell, in: environment.merging(variables(id)) { $1 })
+    }
+
     /// Keeps `shell` as `id`, and hands the server its output and its end.
     private func keep(_ shell: Shell, as id: Key) {
         shells[id] = shell
@@ -522,7 +540,7 @@ public final class TerminalServer: @unchecked Sendable {
                 let name = login ? "-" + URL(filePath: path).lastPathComponent : path
                 let folder = Self.existing(request?.directory, folder: true).map { URL(filePath: $0, directoryHint: .isDirectory) }
                 let pty = try PseudoTerminal(shell: path, name: name, directory: folder ?? directory,
-                                             environment: Self.settingUp(path, in: environment),
+                                             environment: environment(for: request?.id, shell: path),
                                              size: size, queue: queue, cleanup: cleanup)
                 keep(Shell(pty, size: size, historyLimit: historyLimit), as: id)
             } catch {
