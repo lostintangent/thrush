@@ -291,13 +291,6 @@ func glowCopy(handle: Int) {
     views[handle].viewport.copyGlow.start()
 }
 
-/// Leaves the terminal's last `lines` lines in the output buffer as UTF-8, as a copy of them reads, and returns
-/// their length. It reads the terminal, so it doesn't wait for the view to draw.
-@_expose(wasm, "thrush_last_lines")
-func lastLines(handle: Int, lines: Int) -> Int {
-    output.store(withTerminal(handle) { $0.text(lastLines: lines) })
-}
-
 /// Works on a terminal in place. Reading a member that doesn't change it straight from the array copies the whole
 /// terminal first.
 private func withTerminal<Result>(_ handle: Int, _ body: (inout Terminal) -> Result) -> Result {
@@ -529,6 +522,23 @@ func commands(handle: Int) -> Int {
         }
     }
     return output.count / 4
+}
+
+/// Leaves the terminal's last `count` commands in the output buffer, newest first, and returns their length. Each is
+/// three words, its status plus 1, or 0 for none, 1 when it still runs, and its output's length, then its output in
+/// UTF-8.
+@_expose(wasm, "thrush_last_commands")
+func lastCommands(handle: Int, count: Int) -> Int {
+    output.reset()
+    withTerminal(handle) {
+        $0.readCommands(last: count) { command in
+            output.put(command.status.map { UInt32(bitPattern: $0) &+ 1 } ?? 0)
+            output.put(command.isRunning ? 1 : 0)
+            output.put(command.output.utf8.count)
+            output.put(command.output)
+        }
+    }
+    return output.count
 }
 
 /// Leaves the text the terminal's last write copied with OSC 52 in the output buffer as UTF-8 and returns its length,

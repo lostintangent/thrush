@@ -655,7 +655,8 @@ private func expected(_ terminal: Terminal, rows: [Terminal.Row]? = nil, cursorR
     var resized = terminal
     resized.resize(to: narrow)
     #expect(viewport.isResizedAhead)
-    #expect(try #require(viewport.terminal).text(lastLines: 20) == resized.text(lastLines: 20))
+    func lines(_ terminal: Terminal) -> [String] { (0..<terminal.rowCount).map { terminal.row(atAbsoluteIndex: $0).text } }
+    #expect(lines(try #require(viewport.terminal)) == lines(resized))
     #expect(pictured(draw(narrow)) == expected(resized, links: links(resized)))
 
     // The answer follows output the program wrote at the old size. The copy numbered its rows on its own, so the

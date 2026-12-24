@@ -139,14 +139,12 @@ class Tab {
     /** Waits until the app has heard `count` things. */
     told = (count: number) => this.page.waitForFunction((count) => window.views.main!.told.length >= count, count);
 
-    /** Every line the terminal keeps, once one of them is `line`. */
-    async lines(line: string) {
-        await this.page.waitForFunction(
-            (line) => window.views.main!.view.text(Infinity).split("\n").includes(line),
-            line,
+    /** Waits until the app hears the shell set `title`. */
+    titled = (title: string) =>
+        this.page.waitForFunction(
+            (title) => window.views.main!.told.some(([what, said]) => what === "title" && said === title),
+            title,
         );
-        return this.page.evaluate(() => window.views.main!.view.text(Infinity).split("\n"));
-    }
 
     /** Types a line into the shell, and Return. */
     async enter(line: string) {
@@ -197,8 +195,8 @@ async function keepsAShell(found: Findings, browser: Browser, server: URL) {
     sockets.get(id)!.send(JSON.stringify({ type: "program", name: "bash" }));
     await first.sum(5, 7);
 
-    // The shell marks a command that ends with 3, then starts another that runs on.
-    await first.enter(String.raw`printf '\e]133;A\a\e]133;C\a\e]133;D;3\a\e]133;A\a\e]133;C\a'`);
+    // The shell marks a command that prints a line and ends with 3, then starts another that runs on.
+    await first.enter(String.raw`printf '\e]133;A\a\n\e]133;C\aone\n\e]133;D;3\a\e]133;A\a\n\e]133;C\a'`);
     await first.told(3);
 
     // The socket drops, and the client resumes the same shell, where typing reaches it. A spinner covers the cursor
@@ -209,6 +207,13 @@ async function keepsAShell(found: Findings, browser: Browser, server: URL) {
     await first.page.waitForSelector("svg[role=status]", { state: "detached" });
     await first.sum(6, 8);
     found.expect("the shell a dropped client resumes", shells.get(id) === shell, true);
+    // The replay restores both commands, which the client reads as a live one does.
+    const [ended, running] = await first.page.evaluate(() => window.views.main!.view.client.commands(2));
+    found.expect(
+        "the commands a resumed client reads",
+        [ended?.output, ended?.status, ended?.isRunning, running?.status ?? "none", running?.isRunning],
+        ["one", 3, false, "none", true],
+    );
     // The replay restores both commands' marks, which start and end neither again, and the running one ends live, heard
     // before the title the same output sets.
     await first.enter(String.raw`printf '\e]133;D\a\e]2;next\a'`);
@@ -221,16 +226,15 @@ async function keepsAShell(found: Findings, browser: Browser, server: URL) {
         ["title", "next"],
     ]);
 
-    // Once the numbers end, the prompt sits on the screen's last row, the rest of the screen holds the newest numbers,
-    // and its 5 rows of history the 5 before them.
-    await first.enter("seq 1001 1200");
-    const lines = await first.lines("1200");
-    const oldest = 1201 - (shell.rows - 1 + 5);
-    found.expect(
-        "the oldest number a client keeps with 5 rows of history, and the one before it",
-        [lines.includes(`${oldest}`), lines.includes(`${oldest - 1}`)],
-        [true, false],
-    );
+    // Once the numbers end, the view scrolls through the 5 rows of history the client keeps above the screen.
+    await first.enter(String.raw`seq 1001 1200; printf '\e]2;counted\a'`);
+    await first.titled("counted");
+    const history = await first.page.$eval("#first textarea", async (textarea) => {
+        await window.settle();
+        const scroller = document.querySelector("#first > div > div")!;
+        return Math.round(scroller.scrollTop / textarea.getBoundingClientRect().height);
+    });
+    found.expect("the rows of history a client keeps with 5", history, 5);
 
     // A second page with the same ID takes the shell over, and a click in the first takes it back.
     const second = await open();
@@ -245,19 +249,24 @@ async function keepsAShell(found: Findings, browser: Browser, server: URL) {
 
     // A program's copy reaches the clipboard, at once where the browser lets it and otherwise with the next key, so a
     // ⌘V pastes it back. This Chromium refuses the page the clipboard, so there the ⌘V writes it first.
-    await first.enter(String.raw`printf '\e]52;c;%s\a' "$(printf yanked | base64)"; echo copied`);
-    await first.lines("copied");
+    await first.enter(String.raw`printf '\e]52;c;%s\a\e]2;copied\a' "$(printf yanked | base64)"`);
+    await first.titled("copied");
     const typed = shell.input.length;
     await first.page.keyboard.press("Meta+V");
     await until("The shell taking the program's copy, pasted", () => shell.input.slice(typed) === "yanked");
     await first.page.keyboard.press("Control+U");
 
     // A click on the line typed at a prompt that marks its end walks the shell's cursor to the character under it.
-    await first.enter(String.raw`PS1='$ \[\e]133;B\a\]'`);
-    await first.page.keyboard.type("echo abcdef");
-    await first.lines("$ echo abcdef");
+    await first.enter(String.raw`PS1='$ \[\e]133;B\a\e]2;typing\a\]'`);
+    await first.titled("typing");
     await first.page.evaluate(() => window.settle());
-    // The cursor waits after the f.
+    const prompt = await first.cell();
+    await first.page.keyboard.type("echo abcdef");
+    // The cursor waits after the f, 11 cells past the prompt, once the shell echoes the line.
+    await first.page.waitForFunction(
+        ({ x, width }) => document.querySelector("#first textarea")!.getBoundingClientRect().x > x + 10.5 * width,
+        prompt,
+    );
     const { x, y, width, height } = await first.cell();
     await first.page.mouse.click(x - 4.5 * width, y + height / 2);
     await first.enter("X");
@@ -266,9 +275,9 @@ async function keepsAShell(found: Findings, browser: Browser, server: URL) {
     );
 
     // An app's text waits while no view shows the client, and once a new one does, reaches the shell as typed, though
-    // the program turned bracketed paste on.
-    await first.enter(String.raw`printf '\e[?2004h'; echo pasting`);
-    await first.lines("pasting");
+    // the program turned bracketed paste on. The prompt stops setting a title, so the app hears the program's.
+    await first.enter(String.raw`PS1='$ '; printf '\e[?2004h\e]2;pasting\a'`);
+    await first.titled("pasting");
     const before = shell.input.length;
     await first.page.evaluate(() => {
         const shown = window.views.main!;
@@ -354,7 +363,7 @@ async function runsPrograms(found: Findings, page: Page) {
         ["opened", "its grid", "bell", "threw from the bell", "First", "Second"],
     );
     // A program that comes back with a screen, as a restored shell does, reports the grid it had before the output it
-    // printed there, so its repaint lands where it meant, and then the grid it takes. The client asks the PTY for a grid
+    // printed there, so its repaint of a command's output lands where it meant, and then the grid it takes. The client asks the PTY for a grid
     // at once, and for the newest once the program has drawn for it.
     found.expect(
         "a restored program's grid, then asking for the newest once it draws",
@@ -364,13 +373,14 @@ async function runsPrograms(found: Findings, page: Page) {
                 pty: (program) => {
                     const { columns, rows } = program;
                     program.resize(12, 6);
-                    program.write(new TextEncoder().encode("KEEP\r\nabcdefghijklm\r\x1b[A\x1b[2KREPAINT"));
+                    const output = "KEEP\r\nabcdefghijklm\r\x1b[A\x1b[2KREPAINT";
+                    program.write(new TextEncoder().encode(`\x1b]133;A\x07$ \r\n\x1b]133;C\x07${output}`));
                     program.resize(columns, rows);
                 },
             });
             const { element, view, fits } = shown;
             await window.until(() => view.client.status === "connected");
-            const text = view.text(Infinity);
+            const text = view.client.commands(1)[0]?.output;
             fits.splice(0);
             /** Widens the element, and returns how many grids the client has asked for. */
             const widen = async (width: string) => {
@@ -397,17 +407,19 @@ async function runsPrograms(found: Findings, page: Page) {
             const statuses: string[] = [];
             const shown = window.show({
                 pty: (program) => {
-                    program.write(new TextEncoder().encode("bye"));
+                    program.write(
+                        new TextEncoder().encode("\x1b]133;A\x07$ \r\n\x1b]133;C\x07bye\r\n\x1b]133;D;0\x07"),
+                    );
                     program.close();
                 },
                 onStatus: (status) => statuses.push(status),
             });
             await window.until(() => shown.view.client.status === "closed");
-            const text = shown.view.text(1);
+            const text = shown.view.client.commands(1)[0]?.output;
             shown.close();
             return [statuses, text, shown.told];
         }),
-        [["connected", "closed"], "bye", []],
+        [["connected", "closed"], "bye", [["command"], ["ended", 0]]],
     );
     // A PTY whose close fails, at once or in a promise it returns, tells the page, since the program ends anyway.
     found.expect(

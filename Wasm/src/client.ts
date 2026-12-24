@@ -46,6 +46,19 @@ export interface TerminalNotification {
     body: string;
 }
 
+/** A command the shell ran, as its OSC 133 marks show it. */
+export interface TerminalCommand {
+    /** What the command printed, as a copy of it reads, without the blank rows after its last text. */
+    output: string;
+    /**
+     * The command's exit status, once it has ended with one. A command that ends without one, as one still running
+     * when the next prompt starts does, has none.
+     */
+    status: number | undefined;
+    /** Whether the command still runs, so its output is what it has printed so far. */
+    isRunning: boolean;
+}
+
 /** A client takes a `url` or a `pty`, and each callback is optional. */
 export interface TerminalClientOptions {
     /**
@@ -175,6 +188,16 @@ export class TerminalClient {
      */
     send(text: string) {
         this.#driver.send(text);
+    }
+
+    /**
+     * The shell's last `count` commands, oldest first, each with its output and exit status, read from the terminal's
+     * history and screen as the shell marked them with OSC 133, even while a program such as Vim shows its own screen.
+     * A command still running reads its output so far. A shell that marks no commands has none to read, and neither
+     * does a client over a socket from when its view is disposed until a new view shows it, since it has no terminal.
+     */
+    commands(count: number): TerminalCommand[] {
+        return this.#driver.commands(count);
     }
 
     /** Ends the program, even while no view shows the client, and closes the client. It never throws. */
@@ -327,6 +350,26 @@ export class Driver {
     /** Takes a shell another client took back, as a person's click does. */
     reclaim() {
         this.#handle(Event.attach, 1);
+    }
+
+    /** The terminal's last `count` commands, oldest first, or none while the client has no terminal. */
+    commands(count: number): TerminalCommand[] {
+        const terminal = this.#handles.terminal;
+        if (terminal < 0) return [];
+        const bytes = output(core, core.thrush_last_commands(terminal, Math.min(count, 2 ** 31 - 1)));
+        const fields = new DataView(bytes.buffer);
+        const commands: TerminalCommand[] = [];
+        for (let offset = 0; offset < bytes.length;) {
+            const status = fields.getUint32(offset, true),
+                end = offset + 12 + fields.getUint32(offset + 8, true);
+            commands.unshift({
+                output: decoder.decode(bytes.subarray(offset + 12, end)),
+                status: status ? status - 1 : undefined,
+                isRunning: fields.getUint32(offset + 4, true) === 1,
+            });
+            offset = end;
+        }
+        return commands;
     }
 
     /** Takes `count` input bytes from the module now, or, for a held key, encodes it again when the program opens. */

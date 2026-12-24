@@ -12,14 +12,6 @@ import ThrushFixtures
     #expect(snapshot.text(in: snapshot.word(row: 1, column: 0)) == "abcd翼🐦e\u{301}Z")
 }
 
-@Test func lastLinesCountWrappedLinesOnceAndSkipBlankRowsBelow() {
-    let terminal = Terminal(columns: 5, rows: 6, "one\r\n\r\nwrapped on\r\n$ \r\n\r\n")
-    let snapshot = terminal.snapshot()
-    #expect(snapshot.text(lastLines: 2) == "wrapped on\n$ ")
-    #expect(snapshot.text(lastLines: 9) == "one\n\nwrapped on\n$ ")
-    #expect(snapshot.text(lastLines: 0) == "")
-}
-
 @Test func scrollingAndSelectionStayOnTheSameRowsThroughRingEviction() {
     var terminal = Terminal(columns: 20, rows: 4, numbered(0..<1_100))
     var viewport = Viewport()

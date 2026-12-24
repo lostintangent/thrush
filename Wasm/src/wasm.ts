@@ -72,6 +72,7 @@ export interface ViewExports extends Exports {
     thrush_bells(handle: number): number;
     thrush_notifications(handle: number): number;
     thrush_commands(handle: number): number;
+    thrush_last_commands(handle: number, count: number): number;
     thrush_copied(handle: number): number;
     thrush_reset_rows(handle: number): void;
     thrush_stop_blinking(handle: number): void;
@@ -101,7 +102,6 @@ export interface ViewExports extends Exports {
     thrush_link(handle: number, x: number, y: number): number;
     thrush_selected_text(handle: number): number;
     thrush_glow_copy(handle: number): void;
-    thrush_last_lines(handle: number, lines: number): number;
     thrush_find(handle: number, count: number, flags: number): void;
     thrush_end_find(handle: number): void;
 }

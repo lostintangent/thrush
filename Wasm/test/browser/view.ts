@@ -256,9 +256,9 @@ async function tells(found: Findings, main: Main) {
 }
 
 /**
- * A drag selects and ⌘C copies, the app reads the selection and the latest lines, ⌘-click and a middle click hand a
- * link to the app, a program shapes the pointer, a wheel scrolls history until typing returns to the latest, and the
- * app finds text in history.
+ * A drag selects and ⌘C copies, the app reads the selection, ⌘-click and a middle click hand a link to the app, a
+ * program shapes the pointer, a wheel scrolls history until typing returns to the latest, and the app finds text in
+ * history.
  */
 async function reads(found: Findings, main: Main, [, rows]: [number, number]) {
     const { page } = main;
@@ -293,17 +293,7 @@ async function reads(found: Findings, main: Main, [, rows]: [number, number]) {
     await page.mouse.up();
     await page.keyboard.press("Meta+c");
     found.expect("dragging across a word, then ⌘C", await page.evaluate(() => window.copied), "hello");
-    // The app reads the same selection, and the terminal's lines, without the view drawing them.
-    const [selection, latest, every] = await page.evaluate(() => {
-        const { view, write } = window.views.main!;
-        write("\x1b[3;1Hnew\x1b[3;1H");
-        return [view.selection, view.text(2), view.text(Infinity)];
-    });
-    found.expect("the selection the app reads", selection, "hello");
-    found.expect("the last two lines", latest, `line ${rows * 2 - 1}\nline ${rows * 2}`);
-    const screen = ["hello world", "see https://example.com/a here", "new", lines(rows + 4, rows * 2)];
-    const text = [lines(1, rows), ...screen].join("\n").replaceAll("\r", "");
-    found.expect("every line", every, text);
+    found.expect("the selection the app reads", await main.selection(), "hello");
     // The copy's glow draws until it has played, and then typing draws again to let go of the selection.
     /** Waits up to two seconds for 100 ms in which the view draws nothing, and returns whether they came. */
     const rests = () =>
@@ -403,7 +393,9 @@ async function reads(found: Findings, main: Main, [, rows]: [number, number]) {
     // The app finds text in history, without matching case. The view goes to the newest match and tells the app the
     // count and the current match's number, and ending find selects the current match.
     await page.evaluate(() => (window.views.main!.view.findNext("LINE 2"), window.settle()));
-    const twos = text.split("line 2").length - 1;
+    // History keeps the first screen of lines, and the screen keeps the second past its first three rows.
+    const kept = [...lines(1, rows).split("\r\n"), ...lines(rows + 4, rows * 2).split("\r\n")];
+    const twos = kept.filter((line) => line.startsWith("line 2")).length;
     found.expect("finding in history", [await main.told(), (await above()) > 0], [[["matches", twos, 1]], true]);
     await page.evaluate(() => (window.views.main!.view.endFind(), window.settle()));
     found.expect("ending find", [await main.told(), await main.selection()], [[["matches", 0, 0]], "line 2"]);
@@ -510,30 +502,37 @@ async function hides(found: Findings, { page }: Main, [columns, rows]: [number, 
 
 /**
  * A view is gone once the app disposes it, while its client reads on, and a new view shows the client's screen as it
- * is, at the latest with nothing selected, though the last view's find had selected a match. Closing the client closes
- * its PTY.
+ * is, at the latest with nothing selected, though the last view's find had selected a match, and a click beside the
+ * command the program ran meanwhile selects its output. Closing the client closes its PTY.
  */
 async function closes(found: Findings, main: Main) {
     const disposed = await main.page.evaluate(() => {
         const { view } = window.views.main!;
         view.dispose();
         try {
-            view.text(1);
+            return view.selection;
         } catch (error) {
             return [document.getElementById("first")!.childElementCount, String(error)];
         }
     });
     found.expect("a disposed view", disposed, [0, "Error: This terminal view was disposed."]);
+    // With no view, the program clears the screen and runs a command there.
+    await main.write(
+        "\x1b[2J\x1b[H\x1b]133;A\x07$ echo read on\r\n\x1b]133;C\x07read on\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ ",
+    );
     await main.told();
-    await main.write("\x1b[2J\x1b[999;1Hread on");
     const again = await main.page.evaluate(async () => {
         const { client } = window.views.main!.view;
         const view = new window.TerminalView({ element: document.getElementById("first")!, client });
         window.views.main = { ...window.views.main!, view };
         await window.settle();
-        return [client.status, view.text(1), view.selection];
+        return [client.status, view.selection];
     });
     const latest = await main.atLatest();
+    // A click beside the command, two rows above the cursor, selects the output the new view shows.
+    const [{ top, height }, view] = [await main.cursor(), (await main.page.locator("#first").boundingBox())!];
+    await main.page.locator("#first").click({ position: { x: 5, y: top - view.y - height * 1.5 } });
+    const output = await main.selection();
     await main.page.evaluate(() => {
         const { view } = window.views.main!;
         view.dispose();
@@ -541,8 +540,8 @@ async function closes(found: Findings, main: Main) {
     });
     found.expect(
         "a new view of the client, then closing it",
-        [again, latest, await main.told()],
-        [["connected", "read on", ""], true, [["closed"]]],
+        [again, latest, output, await main.told()],
+        [["connected", ""], true, "read on", [["closed"]]],
     );
 }
 

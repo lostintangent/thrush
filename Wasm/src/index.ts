@@ -12,6 +12,7 @@ export {
     TerminalClient,
     type TerminalClientOptions,
     type TerminalClientStatus,
+    type TerminalCommand,
     type TerminalNotification,
     type TerminalProgress,
 } from "./client.ts";
@@ -548,16 +549,6 @@ export class TerminalView {
             character = isCharacter(key);
         if (!character && !keys.includes(key)) throw new TypeError(`${key} isn't a key the view sends.`);
         if (!this.#sendKey(key, modifiers(event), !!(ctrlKey || altKey)) && character) this.#text(key, false);
-    }
-
-    /**
-     * The last `lines` lines of history and the screen, as a copy of them reads, where a line the program wrapped
-     * counts once and blank rows below the last text don't count. `Infinity` reads them all. It reads what the latest
-     * write left, whether or not the view has drawn it.
-     */
-    text(lines: number): string {
-        this.#live();
-        return outputText(core, core.thrush_last_lines(this.#handle, Math.min(lines, 2 ** 31 - 1)));
     }
 
     /** The selected text, as a copy reads it, or "" with nothing selected. */
