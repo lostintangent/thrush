@@ -165,6 +165,22 @@ func aShellMarksItsCommands(shell: ScriptedShell) async throws {
         #expect(read.map { $0.output.prefix(1) } == (shell.marksCommands ? ["", "", "x"] : []))
         let events = shell.marksCommands ? ["start", "end 1", "start", "end 0", "start", "end 0"] : []
         try await waitFor("The app must hear \(events).") { heard.withLock { $0 } == events }
+        // The client says the shell waits at its prompt only where it marks its commands, and not while one runs. The
+        // client reads no more output until the next read, so sleep's end can't overtake the check.
+        try await waitFor("The client must say whether the shell waits at its prompt.") {
+            await MainActor.run { client.isAtPrompt } == shell.marksCommands
+        }
+        try await client.actor.type("sleep 1\r")
+        if shell.marksCommands {
+            _ = try await client.actor.read { $0.commandRunning }
+            try await waitFor("The client must say the shell doesn't wait at its prompt while sleep runs.") {
+                await MainActor.run { !client.isAtPrompt }
+            }
+        }
+        _ = try await type("", until: 5)
+        try await waitFor("The client must say whether the shell waits at its prompt again.") {
+            await MainActor.run { client.isAtPrompt } == shell.marksCommands
+        }
         _ = try await type("\u{c}", until: 1)
         rows = try await type("false\r", until: 2)
         #expect(rows[0].mark == .prompt(status: shell.marksCommands ? 1 : nil))

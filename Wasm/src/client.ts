@@ -200,6 +200,16 @@ export class TerminalClient {
         return this.#driver.commands(count);
     }
 
+    /**
+     * Whether the shell waits at its prompt, so a command `send` types now runs where `commands` reads it. It's true
+     * from the prompt's OSC 133 mark until its command starts, once the shell has shown it marks its commands, as zsh
+     * and bash 4.4 do at their first prompt and fish 4 does once it has run a command. So it's false while a command
+     * runs, in a shell that marks no commands, such as bash 3.2, and while the client isn't connected.
+     */
+    get isAtPrompt(): boolean {
+        return this.#driver.isAtPrompt;
+    }
+
     /** Ends the program, even while no view shows the client, and closes the client. It never throws. */
     close() {
         this.#driver.close();
@@ -350,6 +360,12 @@ export class Driver {
     /** Takes a shell another client took back, as a person's click does. */
     reclaim() {
         this.#handle(Event.attach, 1);
+    }
+
+    /** Whether the terminal's shell waits at its prompt, which the client knows only while it's connected. */
+    get isAtPrompt(): boolean {
+        const terminal = this.#handles.terminal;
+        return this.status === "connected" && terminal >= 0 && core.thrush_at_prompt(terminal) === 1;
     }
 
     /** The terminal's last `count` commands, oldest first, or none while the client has no terminal. */

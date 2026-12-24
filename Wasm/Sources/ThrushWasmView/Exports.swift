@@ -501,6 +501,10 @@ func changes(handle: Int) -> Int {
 @_expose(wasm, "thrush_shows_prompt")
 func showsPrompt(handle: Int) -> Bool { terminals[handle]!.showsPrompt }
 
+/// Returns whether the terminal's shell waits at the prompt it marked, and marks its commands.
+@_expose(wasm, "thrush_at_prompt")
+func isAtPrompt(handle: Int) -> Bool { terminals[handle]!.isAtPrompt }
+
 /// Returns how many times the terminal's last write rang the bell.
 @_expose(wasm, "thrush_bells")
 func bells(handle: Int) -> Int { terminals[handle]!.events.bells }

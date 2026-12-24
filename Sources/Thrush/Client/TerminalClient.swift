@@ -26,6 +26,12 @@ import UIKit
     /// The program running in the shell, such as `vim` or `codex`, or nil while the shell waits at its prompt and once
     /// the client closes. Only `TerminalServer` says, so it stays nil with other servers and an app's own PTY.
     public private(set) var program: String?
+    /// Whether the shell waits at its prompt, so a command ``send(_:)`` types now runs, and the client hears it start
+    /// and end. It's true from the prompt's OSC 133 mark until its command starts, once the shell has shown it marks
+    /// its commands, as zsh and bash 4.4 do at their first prompt and fish 4 does once it has run a command. So it's
+    /// false while a command runs, in a shell that marks no commands, such as bash 3.2, and while the client isn't
+    /// connected, such as before its first view attaches it.
+    public private(set) var isAtPrompt = false
     /// The terminal's grid in columns and rows, or nil until the client has a screen. A resize changes it where the
     /// program's answer lands, with the screen that shows it, so it never runs ahead of the text.
     public private(set) var size: Terminal.Size?
@@ -202,8 +208,8 @@ import UIKit
         !bracketsPaste && text.utf8.contains { $0 == 0x0a || $0 == 0x0d }
     }
 
-    /// The client's status, what the program set for the app to show beside the terminal, which program runs and the
-    /// grid.
+    /// The client's status, what the program set for the app to show beside the terminal, which program runs, whether
+    /// the shell waits at its prompt and the grid.
     struct Metadata: Equatable, Sendable {
         var status = Status.disconnected
         var title = ""
@@ -211,6 +217,7 @@ import UIKit
         var workingDirectory = ""
         var progress: TerminalProgress?
         var program: String?
+        var isAtPrompt = false
         var size: Terminal.Size?
         var localAddresses: [String] = []
         var bracketsPaste = false
@@ -234,6 +241,8 @@ import UIKit
             if client.workingDirectory != workingDirectory { client.workingDirectory = workingDirectory }
             if client.progress != metadata.progress { client.progress = metadata.progress }
             if client.program != metadata.program { client.program = metadata.program }
+            let isAtPrompt = metadata.isAtPrompt && metadata.status == .connected
+            if client.isAtPrompt != isAtPrompt { client.isAtPrompt = isAtPrompt }
             if client.size != metadata.size { client.size = metadata.size }
             let localAddresses = metadata.localAddresses.compactMap { URL(string: $0) }
             if client.localAddresses != localAddresses { client.localAddresses = localAddresses }

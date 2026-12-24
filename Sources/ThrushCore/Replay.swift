@@ -18,9 +18,12 @@ extension Terminal {
         if !pointerShape.isEmpty { writer.write("\u{1b}]22;" + pointerShape + "\u{7}") }
         writer.write("\u{1b}]104\u{7}\u{1b}]110\u{7}\u{1b}]111\u{7}\u{1b}]112\u{7}")
         // A command can run on with its marks gone, so the client starts it, then erases the mark that starting left.
+        // Otherwise a D with none running says the shell marks its commands, and ends nothing.
         if commandRunning {
             writer.write("\u{1b}]133;C\u{7}\u{1b}[2J")
             writer.client.running = true
+        } else if marksCommands {
+            writer.write("\u{1b}]133;D\u{7}")
         }
         if !programColors.isEmpty {
             var settings: [UInt8] = []

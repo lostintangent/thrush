@@ -144,6 +144,11 @@ public struct Terminal: Sendable {
     /// Whether the shell has started a command that hasn't ended, as it marks them with OSC 133. A reset keeps it,
     /// since the command that reset is still running.
     package private(set) var commandRunning = false
+    /// Whether the shell marks its commands, which it shows by starting or ending one with OSC 133. A D with no command
+    /// running counts, since zsh and bash 4.4 end the last command before every prompt, the first included. bash 3.2
+    /// marks only its prompts, and fish only ends a command it ran. A new shell starts without it, and a replay sends
+    /// it again.
+    package private(set) var marksCommands = false
     /// The prompt the shell last started, from A until its command ends, so the end can say there whether the command
     /// failed. Erasing the prompt's row while its command runs forgets it, as RIS does.
     package private(set) var prompt: Prompt?
@@ -154,6 +159,9 @@ public struct Terminal: Sendable {
     /// turns on bracketed paste as it starts, as zsh and bash 5.1 do at every prompt, or draws a prompt after its mark.
     /// A mark a hook prints may come before the line editor does, while the terminal would still echo typing above it.
     package var showsPrompt: Bool { modes.bracketedPaste || prompt != nil && cursorColumn > 0 }
+    /// Whether the shell waits at the prompt it last marked, from its A until its command starts, and marks its
+    /// commands, so a command typed now starts and ends where the app hears it.
+    package var isAtPrompt: Bool { marksCommands && prompt != nil && !commandRunning }
     /// Where the command line starts, which the shell marks with OSC 133 B as its prompt ends. Its row counts the rows
     /// history has dropped too, so it stays with its text. A, C, a resize and RIS forget it, and zsh, whose prompt ends
     /// with B, marks it again each time it draws the prompt.
@@ -737,7 +745,7 @@ public struct Terminal: Sendable {
     /// - D ends the running command, and its exit status goes to the prompt of the nearest command at or above the
     ///   cursor, unless the prompt's row was erased while the command ran or that prompt has already ended, since then
     ///   it's another command's. A status that isn't a decimal number is none, which leaves the prompt without one.
-    ///   With no command running, D does nothing.
+    ///   With no command running, D only says the shell marks its commands.
     ///
     /// A's option redraw=1 says the shell draws its whole prompt again at a new width, as zsh does, so a resize keeps
     /// the prompt's rows for it, and click_events=1 says it moves its own cursor to a click on its command line, as
@@ -767,8 +775,9 @@ public struct Terminal: Sendable {
             let row = history.count + screen.row
             if self.row(atAbsoluteIndex: row).mark?.isPrompt != true { screen.mark(row, as: .output) }
             if !commandRunning { events.commands.append(.start) }
-            commandRunning = true
+            (commandRunning, marksCommands) = (true, true)
         case UInt8(ascii: "D"):
+            marksCommands = true
             guard commandRunning else { return }
             let status = fields.next()?.number.map { Int32(clamping: $0) }
             if prompt != nil, let status, let row = command(from: history.count + screen.row, older: true),

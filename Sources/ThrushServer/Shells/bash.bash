@@ -18,6 +18,9 @@
             ;;
         esac
     done
-    printf '\e]133;D;%s\a\e]133;A\a\e]7;file://%s%s\a' "$__thrush_s" "${HOSTNAME:-}" "$__thrush_p"
+    # Before 4.4, bash never shows PS0, so it starts no command. Without its C, a D would say it marks commands it
+    # doesn't, and an app would type a command over one running.
+    ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404)) && printf '\e]133;D;%s\a' "$__thrush_s"
+    printf '\e]133;A\a\e]7;file://%s%s\a' "${HOSTNAME:-}" "$__thrush_p"
     exit $__thrush_s
 )

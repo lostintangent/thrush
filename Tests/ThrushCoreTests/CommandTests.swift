@@ -151,6 +151,42 @@ private func barred(_ terminal: Terminal) -> Viewport {
     #expect(Terminal(resuming: terminal).commands(last: 9) == session + latest)
 }
 
+@Test func aShellWaitsAtItsPromptOnlyOnceItMarksItsCommandsAsAResumedTerminalSays() {
+    let a = "\(esc)]133;A\u{7}", c = "\(esc)]133;C\u{7}", d = "\(esc)]133;D;0\u{7}"
+    /// Whether `terminal` waits at its prompt, and whether a terminal its replay resumes does.
+    func waits(_ terminal: Terminal) -> [Bool] { [terminal.isAtPrompt, Terminal(resuming: terminal).isAtPrompt] }
+
+    // bash 3.2 marks only its prompts, so it never says it waits at one, which keeps `sleep 100` from looking done.
+    var bash = Terminal(columns: 20, rows: 4, "\(a)$ ")
+    #expect(waits(bash) == [false, false])
+    bash.write("sleep 100\r\n")
+    #expect(waits(bash) == [false, false])
+
+    // zsh and bash 4.4 end a command before their first prompt, though none ran. The replay's D says so again, and
+    // adds no command and ends none.
+    var zsh = Terminal(columns: 20, rows: 4, "\(d)\(a)$ ")
+    let resumed = Terminal(resuming: zsh)
+    #expect(waits(zsh) == [true, true] && zsh.events.commands.isEmpty)
+    #expect(resumed.events.commands.isEmpty && resumed.commands(last: 9).isEmpty)
+    // Not while a command runs, nor between its end and the next prompt.
+    zsh.write("sleep 100\r\n\(c)")
+    #expect(waits(zsh) == [false, false])
+    zsh.write("^C\r\n\(d)")
+    #expect(waits(zsh) == [false, false])
+    zsh.write("\(a)$ ")
+    #expect(waits(zsh) == [true, true])
+    // A new shell hasn't shown it marks its commands, though the last one did.
+    zsh.startNewShell(at: zsh.size)
+    zsh.write("\(a)$ ")
+    #expect(!zsh.isAtPrompt)
+
+    // fish 4 ends only a command it ran, so it waits at a prompt from its first command's end.
+    var fish = Terminal(columns: 20, rows: 4, "\(esc)]133;A;click_events=1\u{7}$ ")
+    #expect(waits(fish) == [false, false])
+    fish.write("true\r\n\(c)\(d)\(esc)]133;A;click_events=1\u{7}$ ")
+    #expect(waits(fish) == [true, true])
+}
+
 @Test func aCommandWhosePromptHistoryDroppedIsGoneWhole() {
     // `seq 6`'s prompt has gone, with some of its output.
     let terminal = commandSession(historyLimit: 2)

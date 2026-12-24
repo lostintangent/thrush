@@ -69,6 +69,7 @@ export interface ViewExports extends Exports {
     thrush_report(handle: number): number;
     thrush_changes(handle: number): number;
     thrush_shows_prompt(handle: number): number;
+    thrush_at_prompt(handle: number): number;
     thrush_bells(handle: number): number;
     thrush_notifications(handle: number): number;
     thrush_commands(handle: number): number;
