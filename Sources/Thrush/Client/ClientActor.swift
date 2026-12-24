@@ -398,7 +398,8 @@ package actor ClientActor {
 
     /// Tells the app the terminal's title, working directory, progress, grid and local addresses, the running program,
     /// whether the shell waits at its prompt, the client's status, any text the program copied, whether it rang the
-    /// bell or posted notifications, and which commands started and ended. Once this returns for a closed client, the app has heard that it closed.
+    /// bell or posted notifications, and which commands started and ended. Once this returns for a closed client, the
+    /// app has heard that it closed.
     func publishMetadata() async {
         report(TerminalClient.Metadata(status: TerminalClient.Status(status, full: state.full), title: terminal.title,
                                        workingDirectory: terminal.workingDirectory, progress: terminal.progress,
