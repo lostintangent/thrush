@@ -182,6 +182,14 @@ import UIKit
     /// shell or the PTY has closed, or after 3 seconds when neither answers, and the request keeps trying after that.
     public func close() async { await actor.closeShell() }
 
+    /// Types `text` into the shell as a person would, so `send("make\r")` runs make at a prompt. It's never a
+    /// bracketed paste, whatever the program turned on.
+    ///
+    /// Text waits while the client connects or reconnects, as keys do, and while no view shows a client over a socket,
+    /// and goes in order once the shell can take it, after the client's `command`. Like a keystroke, it takes back a
+    /// shell another client took. A closed client drops it, as does one already holding 64 KB of input.
+    public func send(_ text: String) async { try? await actor.send(.text(text)) }
+
     /// Whether pasting `text` would press Return: it holds a line break, and the program hasn't turned bracketed paste
     /// on to hold it, so each line runs as if typed.
     func pastePressesReturn(_ text: String) -> Bool {

@@ -265,6 +265,21 @@ async function keepsAShell(found: Findings, browser: Browser, server: URL) {
         shell.output.includes("\r\naXbcdef\r\n"),
     );
 
+    // An app's text waits while no view shows the client, and once a new one does, reaches the shell as typed, though
+    // the program turned bracketed paste on.
+    await first.enter(String.raw`printf '\e[?2004h'; echo pasting`);
+    await first.lines("pasting");
+    const before = shell.input.length;
+    await first.page.evaluate(() => {
+        const shown = window.views.main!;
+        const { client } = shown.view;
+        shown.view.dispose();
+        client.send("echo $((8*8))\r");
+        Object.assign(shown, { view: new window.TerminalView({ element: shown.element, client }) });
+    });
+    await until("The shell running the app's text", () => shell.output.includes("\r\n64\r\n"));
+    found.expect("the app's text the shell hears", shell.input.slice(before), "echo $((8*8))\r");
+
     // An app that keeps only the view closes its client through it, after disposing it too.
     await first.page.evaluate(() => window.views.main!.close());
     await until("The shell ending", () => shell.ended);

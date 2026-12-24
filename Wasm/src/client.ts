@@ -166,6 +166,17 @@ export class TerminalClient {
         return this.#driver.status;
     }
 
+    /**
+     * Types `text` into the program as a person would, so `send("make\r")` runs make at a prompt. It's never a
+     * bracketed paste, whatever the program turned on. Text waits while the client connects or reconnects, as keys do,
+     * and while no view shows a client over a socket, and goes in order once the program can take it, after the
+     * client's `command`. Like a keystroke, it takes back a shell another client took. A closed client drops it, as
+     * does one already holding 64 KB of input.
+     */
+    send(text: string) {
+        this.#driver.send(text);
+    }
+
     /** Ends the program, even while no view shows the client, and closes the client. It never throws. */
     close() {
         this.#driver.close();
@@ -182,6 +193,11 @@ export interface View {
 
 /** Encodes what a person typed again, under the modes the program set by now. */
 type Encode = () => number;
+/**
+ * Gives the bytes of typed input that waited, once it goes: a key encoded again under the program's modes by then, or
+ * an app's text as it was.
+ */
+type Bytes = () => Uint8Array<ArrayBuffer> | undefined;
 
 /** The client's state in the module, and its terminal's handle, or -1 while it has none. */
 type Handles = { state: number; terminal: number };
@@ -228,8 +244,8 @@ export class Driver {
     readonly #socketURL: ((columns: number, rows: number) => string) | undefined;
     readonly #handles: Handles;
     readonly #events = new EventQueue();
-    /** Typed input that waits for the program. */
-    #held: Encode[] = [];
+    /** Typed input that waits for the program, each as what gives its bytes once it goes. */
+    #held: Bytes[] = [];
     /** How many rows of history the terminal keeps, as the server's ready last said or the app chose. */
     #historyLimit: number | undefined;
     #socket: WebSocket | undefined;
@@ -315,25 +331,32 @@ export class Driver {
 
     /** Takes `count` input bytes from the module now, or, for a held key, encodes it again when the program opens. */
     input(count: number, encode?: Encode) {
-        if (count > 0) this.#handle(Event.input, count, encode ? 1 : 0, 0, output(core, count), encode);
+        const again = encode && (() => answer(encode()));
+        if (count > 0) this.#handle(Event.input, count, encode ? 1 : 0, 0, output(core, count), again);
+    }
+
+    /** Takes text an app types, which waits for the program as a key does, as the same bytes. */
+    send(text: string) {
+        const bytes = encoder.encode(text);
+        if (bytes.length) this.#handle(Event.input, bytes.length, 1, 0, bytes, () => bytes);
     }
 
     close() {
         this.#handle(Event.close, this.#socketURL && this.#options.id !== undefined ? 1 : 0);
     }
 
-    #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array, encode?: Encode) {
+    #handle(event: Event, x = 0, y = 0, z = 0, bytes?: Uint8Array, held?: Bytes) {
         this.#events.push(() => {
             core.client_handle(this.#handles.state, event, x, y, z);
-            for (const action of actions.splice(0)) this.#perform(...action, bytes, encode);
+            for (const action of actions.splice(0)) this.#perform(...action, bytes, held);
         });
     }
 
     /**
      * Performs an action, numbered as Wasm/Sources/ThrushWasmView/Client.swift numbers them, with what the event
-     * carried: the program's output, or input and how to encode it again.
+     * carried: the program's output, or input and what gives its bytes if it waits.
      */
-    #perform(action: number, x: number, y: number, z: number, bytes?: Uint8Array, encode?: Encode) {
+    #perform(action: number, x: number, y: number, z: number, bytes?: Uint8Array, held?: Bytes) {
         switch (action) {
             case 0: // connect
                 if (this.#socketURL) this.#connect(x, this.#socketURL(y, z));
@@ -346,13 +369,13 @@ export class Driver {
                 this.#send(bytes as Uint8Array<ArrayBuffer>);
                 break;
             case 3: // hold
-                this.#held.push(encode!);
+                this.#held.push(held!);
                 break;
             case 4: // drop
                 break;
             case 5: // release
                 // The program's modes by now decide each key's bytes.
-                for (const encode of this.#held) this.#send(answer(encode()));
+                for (const bytes of this.#held) this.#send(bytes());
                 this.#held = [];
                 break;
             case 6: // discard

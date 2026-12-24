@@ -100,7 +100,7 @@ TerminalView(client)
 
 ### Connect over WebSocket
 
-The client opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The client keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. Pass `command:` to run a command in the shell the client starts. The client types it at the shell's first prompt, followed by Return, so it lands in the shell's history and the shell stays when it ends, and it never types it into a shell it resumes. `TerminalClient(command:pty:)` types it the same way. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
+The client opens a WebSocket at `url` each time it attaches, and your server speaks the [Thrush terminal protocol](docs/protocol.md). Give each shell a stable ID, such as a UUID the app saves, so a reconnect or a relaunch comes back to the same shell. Pass your own `urlSession:` for the server's cookies, headers, proxy or certificate trust. The client keeps as many rows of history as the server says it keeps, or 1,000 when it doesn't say. Pass `command:` to run a command in the shell the client starts. The client types it at the shell's first prompt, followed by Return, so it lands in the shell's history and the shell stays when it ends, and it never types it into a shell it resumes. `TerminalClient(command:pty:)` types it the same way. To type into the shell later, call `await client.send("make\r")`. It types as keys do, never as a bracketed paste, and waits while the client reconnects or no view shows it. [The sample's window](examples/swiftui/Sources/Sample/ShellWindow.swift)
 
 ### Bring your own PTY
 
@@ -150,7 +150,7 @@ const client = new TerminalClient({ url: "/terminal", id: shellID });
 const view = new TerminalView({ element: document.getElementById("terminal")!, client });
 ```
 
-The client works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, keeps as many rows of history as the server says it keeps, and holds what a person types until the shell can take it. Pass `command`, such as `command: "npm test"`, to run it in the shell the client starts, typed at its first prompt and never again in a shell the client comes back to. A React app makes the view with a ref and needs no component.
+The client works as a native one does. It opens `url`, which may be relative to the page, with the shell's ID and grid added to its query, so your server takes the socket at whatever path you choose. It reconnects and resumes on its own, keeps as many rows of history as the server says it keeps, and holds what a person types until the shell can take it. Pass `command`, such as `command: "npm test"`, to run it in the shell the client starts, typed at its first prompt and never again in a shell the client comes back to. Call `client.send("make\r")` to type into the shell later. It types as keys do, never as a bracketed paste, and waits while the client reconnects or no view shows it. A React app makes the view with a ref and needs no component.
 
 Each option after the client is optional.
 

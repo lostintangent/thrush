@@ -122,6 +122,19 @@ func aClientTypesItsCommandOnceItsShellReadsTheFirstLine(prompt: [String]) async
     #expect(wire.withLock { $0 } == ["Last login: today\r\n"] + prompt + ["typed make test\r"])
 }
 
+/// An app's text waits until the shell can take it, and reaches it as typed, never as a bracketed paste.
+@Test func anAppsTextReachesTheShellAsTyped() async throws {
+    let peer = try await ShellTestPeer()
+    defer { peer.stop() }
+    let client = peer.client()
+    await client.send("cd src\r")
+    try await peer.attach(client.actor)
+    try await peer.send("\(esc)[?2004h", to: client.actor)
+    await client.send("make test\r")
+    try await waitFor("The shell must hear both lines.") { peer.receivedBinary.count == 2 }
+    #expect(peer.receivedBinary == ["cd src\r", "make test\r"])
+}
+
 @Test func theAppHearsEachCommandStartAndEndButNoneAReplayRestores() async throws {
     let peer = try await ShellTestPeer()
     defer { peer.stop() }
