@@ -223,15 +223,21 @@ extension Terminal {
         }
 
         /// Marks the row the cursor starts as the shell did. A prompt's status comes from a command that starts and
-        /// ends on its row. A command runs on the client after an output mark, and not after a prompt.
+        /// ends on its row. A command runs on the client after an output mark, and not after a prompt unless erased.
         private mutating func mark(_ mark: CommandMark) {
             switch mark {
-            case .prompt(let status):
+            case .prompt(let status, let erased):
                 write(escape + "]133;A" + promptOptions + "\u{7}")
                 client = (false, true)
+                if erased {
+                    // ED from a running command's prompt row marks the prompt erased, through the rule `clear` meets.
+                    clearRendition()
+                    write("\u{1b}]133;C\u{7}\u{1b}[J")
+                    client.running = true
+                }
                 if let status {
                     // Three writes, since concatenating the number costs a replay of many commands more.
-                    write("\u{1b}]133;C\u{7}\u{1b}]133;D;")
+                    write(erased ? "\u{1b}]133;D;" : "\u{1b}]133;C\u{7}\u{1b}]133;D;")
                     write(String(status))
                     write("\u{7}")
                     client = (false, false)

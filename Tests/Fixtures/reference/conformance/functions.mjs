@@ -810,11 +810,17 @@ for (const [subject, variant, ...steps] of [
   ['OSC 133 D', 'after DL deleted its prompt', `${command('true', '', 0)}${prompt}top\r\n${mark('C')}1\r\n${CSI}2;1H${CSI}M${CSI}3;1H`,
     { checkpoint: 'subject' }, mark('D;1')],
   ['OSC 133 D', 'after its prompt left a full history', `${prompt}seq\r\n${mark('C')}${Array.from({ length: 1010 }, (_, n) => n).join('\r\n')}\r\n${mark('D;0')}${prompt}`],
+  ['ED 3', 'in a running command whose prompt left a full history',
+    `${prompt}seq\r\n${mark('C')}${Array.from({ length: 1010 }, (_, n) => n).join('\r\n')}\r\n${CSI}3J${CSI}H${CSI}2Jok\r\n`,
+    { checkpoint: 'subject' }, mark('D;0')],
   ['ED 0', 'over command marks', session, `${CSI}2;2H${CSI}J`],
   ['ED 1', 'over command marks', session, `${CSI}4;3H${CSI}1J`],
   ['ED 2', 'over command marks', session, `${CSI}2J`],
   ['DECSED 2', 'over command marks', session, `${CSI}?2J`],
   ['ED 3', 'over command marks', `1\r\n2\r\n3\r\n${session}`, { checkpoint: 'marked' }, `${CSI}3J`],
+  ['ED 0', 'from the first column of the prompt the shell waits at', session, `${CSI}5;1H${CSI}J$ `],
+  ['ED 1', 'at a pending wrap in a running command',
+    `${command('true', '', 0)}${prompt}${mark('C')}${'x'.repeat(10)}${CSI}1J`, { checkpoint: 'subject' }, mark('D;1')],
   ['EL 2', 'over command marks', session, `${CSI}4;1H${CSI}2K`],
   ['IL', 'over command marks', session, `${CSI}2;1H${CSI}2L`],
   ['DL', 'over command marks', session, `${CSI}2;1H${CSI}2M`],
@@ -838,12 +844,18 @@ addSized([40, 8], 'OSC 133 D', 'after a resize reflowed its prompt',
 // Erasing the screen at a two-line prompt, in the bytes zsh 5.9 and bash 5.3 send at 20 columns with hooks that end
 // each command and start its prompt from precmd or PROMPT_COMMAND, and run its command from preexec or PS0. ⌃L draws
 // the prompt again without its mark, so the prompt erased with the screen takes the cursor's row. A command that
-// erases its own prompt leaves its end none to mark, so an older one in history keeps its status.
+// erases its prompt, as `clear` and jest's watch mode do, starts again on the first row erased, where its end then
+// marks the prompt, and one that erases from the row its output starts on, as a progress display may, keeps its output
+// starting there. Homebrew's `clear` homes the cursor before it erases the screen and then history, the system's
+// erases history first, a vt100's erases from the top without history, and jest erases before it homes the cursor.
 const zshPrompt = status => `${CSI}1m${CSI}7m%${CSI}27m${CSI}1m${CSI}0m${' '.repeat(19)}\r \r${mark(`D;${status}`)}`
   + `${mark('A')}\r${CSI}0m${CSI}27m${CSI}24m${CSI}J~/thrush\r\n% ${CSI}K${CSI}?2004h`;
 const zshCommand = (line, output, status) => `${line}${CSI}?2004l\r\r\n${mark('C')}${output}${zshPrompt(status)}`;
 const bashPrompt = status => `${mark(`D;${status}`)}${mark('A')}${CSI}?2004h~/thrush\r\r\n$ `;
 const bashCommand = (line, output, status) => `${line}\r\n${CSI}?2004l\r${mark('C')}${output}${bashPrompt(status)}`;
+const bashRun = line => `${line}\r\n${CSI}?2004l\r${mark('C')}`;
+const clears = [["Homebrew's clear", `${CSI}H${CSI}2J${CSI}3J`], ["the system's clear", `${CSI}3J${CSI}H${CSI}2J`],
+  ["jest's watch mode", `${CSI}2J${CSI}3J${CSI}H`]];
 for (const [subject, variant, ...steps] of [
   ['ED 2', "at a two-line prompt, as zsh's ⌃L sends it",
     zshPrompt(0) + zshCommand('echo hi', 'hi\r\n', 0) + zshCommand('echo hi', 'hi\r\n', 0) + 'ech',
@@ -857,6 +869,19 @@ for (const [subject, variant, ...steps] of [
   ['ED 2', "over a running command's prompt", bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0)
     + `make\r\n${CSI}?2004l\r${mark('C')}1\r\n${CSI}H${CSI}2J`, { checkpoint: 'subject' },
     `2\r\n${bashPrompt(23)}`],
+  ...clears.flatMap(([name, clear]) => [
+    ['ED 2', `${name} in a running command`, bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0)
+      + bashRun('clear; echo ok') + clear + 'ok\r\n', { checkpoint: 'subject' }, bashPrompt(0)],
+    ['ED 3', `${name} in a running command whose prompt scrolled into history`,
+      bashPrompt(0) + bashRun('seq 6; clear; echo ok') + '1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n' + clear + 'ok\r\n',
+      { checkpoint: 'subject' }, bashPrompt(0)],
+  ]),
+  ['ED 0', 'from the top in a running command', bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0)
+    + bashRun('clear; echo ok') + `${CSI}H${CSI}J` + 'ok\r\n', { checkpoint: 'subject' }, bashPrompt(0)],
+  ['ED 0', "from the start of a running command's output", bashPrompt(0) + bashRun('make') + '1\r\n2\r\n'
+    + `${CSI}2A${CSI}J` + '3\r\n', { checkpoint: 'subject' }, bashPrompt(0)],
+  ['ED 2', 'on the alternate screen in a running command', bashPrompt(0) + bashCommand('echo hi', 'hi\r\n', 0)
+    + bashRun('vim') + `${CSI}?1049h${CSI}H${CSI}2J~\r\n~`, { checkpoint: 'subject' }, `${CSI}?1049l${bashPrompt(0)}`],
 ]) addSized([20, 6], subject, variant, ...steps);
 
 export const functionCases = cases;

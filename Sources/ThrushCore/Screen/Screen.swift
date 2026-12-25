@@ -61,7 +61,7 @@ extension Terminal {
         }
 
         /// Sets a row's command mark, since a command's end marks its prompt, which can be here by then.
-        mutating func mark(_ index: Int, as mark: CommandMark, generation: UInt64) {
+        mutating func mark(_ index: Int, as mark: CommandMark?, generation: UInt64) {
             func set(_ row: inout Row) {
                 row.mark = mark
                 row.generation = generation
@@ -638,8 +638,8 @@ extension Terminal {
             active.setWrapped(false, at: row, generation: generation)
         }
 
-        /// Sets a row's command mark, counting rows from the oldest in history.
-        mutating func mark(_ row: Int, as mark: CommandMark) {
+        /// Sets or clears a row's command mark, counting rows from the oldest in history.
+        mutating func mark(_ row: Int, as mark: CommandMark?) {
             let history = active.history.count
             if row < history {
                 generation &+= 1

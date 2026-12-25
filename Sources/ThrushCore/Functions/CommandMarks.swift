@@ -26,8 +26,9 @@ public struct TerminalCommand: Equatable, Sendable {
 extension Terminal {
     /// The part of a command that starts on a row, which the shell marks with OSC 133.
     package enum CommandMark: Equatable, Sendable {
-        /// A command's prompt starts on the row, with the command's exit status once it has ended with one.
-        case prompt(status: Int32?)
+        /// A command's prompt starts on the row, with the command's exit status once it has ended with one. A prompt
+        /// `erased` while its command ran, as `clear` erases it, moved to the row its command's output starts on.
+        case prompt(status: Int32?, erased: Bool = false)
         /// A command's output starts on the row.
         case output
 
@@ -36,7 +37,7 @@ extension Terminal {
         /// Whether the prompt's command failed: it ended with a status other than 0, except 130, which ⌃C stops a
         /// command with.
         package var failed: Bool {
-            guard case .prompt(let status?) = self else { return false }
+            guard case .prompt(let status?, _) = self else { return false }
             return status != 0 && status != 130
         }
     }
@@ -99,8 +100,8 @@ extension Terminal {
         let newest = next
         while listed < count, let prompt = next {
             let isRunning = prompt == newest && commandRunning && self.prompt != nil
-            let status = if case .prompt(let status)? = row(atAbsoluteIndex: prompt).mark { status } else { Int32?.none }
-            let start = (prompt + 1..<end).first { row(atAbsoluteIndex: $0).mark == .output }
+            let status = if case .prompt(let status, _)? = row(atAbsoluteIndex: prompt).mark { status } else { Int32?.none }
+            let start = outputStart(of: prompt, before: end)
             if isRunning || status != nil || start != nil {
                 let output = start.flatMap { output(from: $0, before: end) }.map { text(in: $0) } ?? ""
                 read(TerminalCommand(output: output, status: status, isRunning: isRunning))
@@ -108,6 +109,13 @@ extension Terminal {
             }
             (next, end) = (command(from: prompt - 1, older: true), prompt)
         }
+    }
+
+    /// The row the output of the command whose prompt starts on row `prompt` starts on, before row `end`: the prompt's
+    /// own row once it's erased, or else the first row C marked after it. Nil when the command's output has no start.
+    func outputStart(of prompt: Int, before end: Int) -> Int? {
+        if case .prompt(_, erased: true)? = row(atAbsoluteIndex: prompt).mark { return prompt }
+        return (prompt + 1..<end).first { row(atAbsoluteIndex: $0).mark == .output }
     }
 
     /// The rows of the command whose prompt starts on row `prompt`, through the row before the next prompt or the

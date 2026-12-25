@@ -50,28 +50,45 @@ function markCommands(t) {
       if (status === undefined || !marked) return true;
       let prompt = cursor;
       while (prompt >= 0 && !isPrompt(prompt)) prompt--;
-      if (prompt >= 0 && marks.get(line(prompt)) === 'prompt') {
-        marks.set(line(prompt), status === 0 || status === 130 ? 'prompt succeeded' : 'prompt failed');
+      const mark = prompt >= 0 ? marks.get(line(prompt)) : undefined;
+      if (mark === 'prompt' || mark === 'prompt erased') {
+        marks.set(line(prompt), `${mark} ${status === 0 || status === 130 ? 'succeeded' : 'failed'}`);
       }
     }
     return true;
   });
   // Erasing in the display erases whole the rows past the cursor's, and declines so the reference's erase still runs,
   // in place on the same lines. Erasing the lowest prompt on the screen while the shell waits at it moves the prompt to
-  // the cursor's row, as ⌃L in zsh and bash redraws it there, and while its command runs, leaves its end no prompt.
+  // the cursor's row, as ⌃L in zsh and bash redraws it there. While its command runs, the cursor's row is erased whole
+  // too when the erase empties all of it, and erasing the command's prompt or the row its output starts on moves that
+  // start to the first row erased, the prompt as erased. ED 3 with no prompt on the screen moves it to the top row.
   for (const prefix of ['', '?']) {
     t.parser.registerCsiHandler({ prefix, final: 'J' }, params => {
-      const { ybase, y } = core.buffer;
-      const [start, end] = { 0: [y + 1, t.rows], 1: [0, y], 2: [0, t.rows] }[params[0] ?? 0] ?? [0, 0];
+      const { ybase, y, x } = core.buffer, mode = params[0] ?? 0, marked = promptMarked.get(t), runs = running.get(t);
       let lowest = t.rows - 1;
       while (lowest >= 0 && !isPrompt(ybase + lowest)) lowest--;
-      const erasesPrompt = promptMarked.get(t) && lowest >= start && lowest < end;
-      for (let row = start; row < end; row++) marks.delete(line(ybase + row));
-      if (erasesPrompt && running.get(t)) promptMarked.set(t, false);
-      else if (erasesPrompt) marks.set(line(ybase + y), 'prompt');
+      if (mode === 3) {
+        if (marked && runs && ybase > 0 && lowest < 0) marks.set(line(ybase), 'prompt erased');
+        return false;
+      }
+      const [start, end] = { 0: [y + 1, t.rows], 1: [0, y], 2: [0, t.rows] }[mode] ?? [0, 0];
+      const widens = marked && runs;
+      const first = widens && mode === 0 && x === 0 ? y : start;
+      const last = widens && mode === 1 && x + 1 >= t.cols ? y + 1 : end;
+      const erasesPrompt = marked && lowest >= first && lowest < last;
+      let erasesOutput = false;
+      for (let row = Math.max(first, lowest + 1); row < last; row++) {
+        erasesOutput ||= marks.get(line(ybase + row)) === 'output';
+      }
+      for (let row = first; row < last; row++) marks.delete(line(ybase + row));
+      if (erasesPrompt && !runs) marks.set(line(ybase + y), 'prompt');
+      else if (erasesPrompt) marks.set(line(ybase + first), 'prompt erased');
+      else if (marked && runs && erasesOutput) marks.set(line(ybase + first), 'output');
       return false;
     });
   }
+  // A reset forgets the prompt, so a command still running ends without marking one.
+  t.parser.registerEscHandler({ final: 'c' }, () => { promptMarked.set(t, false); return false; });
 }
 
 /** Every handler identity the reference registers, such as `csi ?h` or `osc 4`, for coverage. */

@@ -95,7 +95,7 @@ extension Terminal {
     /// command or it printed nothing.
     package func output(around row: Int) -> Selection? {
         guard let prompt = command(from: row, older: true), let next = command(from: prompt + 1, older: false),
-              let start = (prompt + 1..<next).first(where: { self.row(atAbsoluteIndex: $0).mark == .output })
+              let start = outputStart(of: prompt, before: next)
         else { return nil }
         return output(from: start, before: next)
     }

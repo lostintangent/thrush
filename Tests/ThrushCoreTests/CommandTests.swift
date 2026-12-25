@@ -151,6 +151,25 @@ private func barred(_ terminal: Terminal) -> Viewport {
     #expect(Terminal(resuming: terminal).commands(last: 9) == session + latest)
 }
 
+@Test func aCommandThatClearsTheScreenGivesTheOutputAfterTheClearAndItsStatus() {
+    let a = "\(esc)]133;A\u{7}", c = "\(esc)]133;C\u{7}", d = "\(esc)]133;D;0\u{7}"
+    // Homebrew's `clear`, the system's, which erases history first, and jest's, which erases before it homes.
+    let clears = ["\(esc)[H\(esc)[2J\(esc)[3J", "\(esc)[3J\(esc)[H\(esc)[2J", "\(esc)[2J\(esc)[3J\(esc)[H"]
+    // The prompt is on the screen when the clear comes, or output has scrolled it into history.
+    for (clear, before) in clears.flatMap({ clear in ["", "1\r\n2\r\n3\r\n4\r\n"].map { (clear, $0) } }) {
+        var terminal = commandSession()
+        terminal.write("clear; echo cleared\r\n\(c)\(before)\(clear)cleared\r\n")
+        let running = [TerminalCommand(output: "cleared", status: nil, isRunning: true)]
+        #expect(terminal.commands(last: 1) == running && Terminal(resuming: terminal).commands(last: 1) == running)
+        terminal.write("\(d)\(a)$ ")
+        let ended = [TerminalCommand(output: "cleared", status: 0, isRunning: false)]
+        #expect(terminal.commands(last: 1) == ended && Terminal(resuming: terminal).commands(last: 1) == ended)
+        // ⌘↑ stops at it, and Select Output takes what it printed.
+        #expect(terminal.command(from: 0, older: true) == 0)
+        #expect(terminal.output(around: 0).map { terminal.text(in: $0) } == "cleared")
+    }
+}
+
 @Test func aShellWaitsAtItsPromptOnlyOnceItMarksItsCommandsAsAResumedTerminalSays() {
     let a = "\(esc)]133;A\u{7}", c = "\(esc)]133;C\u{7}", d = "\(esc)]133;D;0\u{7}"
     /// Whether `terminal` waits at its prompt, and whether a terminal its replay resumes does.

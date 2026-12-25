@@ -150,7 +150,7 @@ public struct Terminal: Sendable {
     /// it again.
     package private(set) var marksCommands = false
     /// The prompt the shell last started, from A until its command ends, so the end can say there whether the command
-    /// failed. Erasing the prompt's row while its command runs forgets it, as RIS does.
+    /// failed. RIS forgets it.
     package private(set) var prompt: Prompt?
     /// Whether the shell waits at a prompt it draws again whole at a new width, so a resize keeps the prompt's rows
     /// for it, and the shell is sure to draw for a new grid however long its prompt takes.
@@ -540,7 +540,7 @@ public struct Terminal: Sendable {
             return
         case .eraseInDisplay, .selectiveEraseInDisplay:
             if parameter(0) == 3 {
-                screen.eraseHistory()
+                eraseHistory()
             } else if let range = EraseRange(rawValue: parameter(0)) {
                 eraseDisplay(range)
             }
@@ -762,15 +762,15 @@ public struct Terminal: Sendable {
     ///   alternate screen shows.
     /// - C starts a command, and marks its output's first row unless the output starts on the prompt's row.
     /// - D ends the running command, and its exit status goes to the prompt of the nearest command at or above the
-    ///   cursor, unless the prompt's row was erased while the command ran or that prompt has already ended, since then
-    ///   it's another command's. A status that isn't a decimal number is none, which leaves the prompt without one.
-    ///   With no command running, D only says the shell marks its commands.
+    ///   cursor, unless a reset forgot the prompt or that prompt has already ended, since then it's another command's.
+    ///   A status that isn't a decimal number is none, which leaves the prompt without one. With no command running,
+    ///   D only says the shell marks its commands.
     ///
     /// A's option redraw=1 says the shell draws its whole prompt again at a new width, as zsh does, so a resize keeps
     /// the prompt's rows for it, and click_events=1 says it moves its own cursor to a click on its command line, as
     /// fish does. Other letters do nothing, as do the other options integrations add. ED erasing the prompt's row
-    /// moves or forgets it, as `eraseRows` says. Each command's start and end go to `events` once, so a second
-    /// C or a stray D adds nothing.
+    /// moves it, as `eraseRows` says. Each command's start and end go to `events` once, so a second C or a stray D
+    /// adds nothing.
     private mutating func markCommand(_ payload: [UInt8]) {
         var fields = Fields(payload[...])
         guard let letter = fields.next(), letter.count == 1 else { return }
@@ -800,8 +800,8 @@ public struct Terminal: Sendable {
             guard commandRunning else { return }
             let status = fields.next()?.number.map { Int32(clamping: $0) }
             if prompt != nil, let status, let row = command(from: history.count + screen.row, older: true),
-               self.row(atAbsoluteIndex: row).mark == .prompt(status: nil) {
-                screen.mark(row, as: .prompt(status: status))
+               case .prompt(nil, let erased)? = self.row(atAbsoluteIndex: row).mark {
+                screen.mark(row, as: .prompt(status: status, erased: erased))
             }
             events.commands.append(.end(status: status))
             (commandRunning, prompt) = (false, nil)
@@ -867,39 +867,68 @@ public struct Terminal: Sendable {
         }
     }
 
-    /// ED erases the cursor's row as EL does and every row after or before it, or the whole screen.
+    /// ED erases the cursor's row as EL does and every row after or before it, or the whole screen. It empties the
+    /// cursor's row too when it erases all of it, from the first column or through the last.
     private mutating func eraseDisplay(_ range: EraseRange) {
         let row = screen.row
         switch range {
         case .toEnd:
+            let emptied = (screen.column == 0 ? row : row + 1)..<size.rows
             eraseLine(.toEnd)
-            eraseRows((row + 1)..<size.rows)
+            eraseRows((row + 1)..<size.rows, emptying: emptied)
         case .toCursor:
+            let emptied = 0..<(screen.column + 1 >= size.columns ? row + 1 : row)
             eraseLine(.toCursor)
             screen.startLine(at: row)
             // An erased right margin ends the next row's continuation.
             if screen.column + 1 >= size.columns, row + 1 < size.rows { screen.startLine(at: row + 1) }
-            eraseRows(0..<row)
+            eraseRows(0..<row, emptying: emptied)
         case .entire:
-            eraseRows(0..<size.rows)
+            eraseRows(0..<size.rows, emptying: 0..<size.rows)
         }
     }
 
-    /// ED erases whole rows here. Erasing the prompt the shell last started, the lowest on the screen, while the shell
-    /// waits at it moves the prompt's mark to the cursor's row, since zsh and bash home the cursor and erase the screen
-    /// for ⌃L, then draw the prompt again there. Erasing it while its command runs leaves the command running, and the
-    /// command's end then marks no prompt, so its status can't reach an older command's.
-    private mutating func eraseRows(_ rows: Range<Int>) {
-        let erasesPrompt = prompt != nil
-            && (0..<size.rows).last { screen[row: $0].mark?.isPrompt == true }.map(rows.contains) == true
+    /// ED erases whole `rows` here, and leaves every row of `emptied` blank. Erasing the prompt the shell last started,
+    /// the lowest on the screen, while the shell waits at it moves the prompt's mark to the cursor's row, since zsh
+    /// and bash home the cursor and erase the screen for ⌃L, then draw the prompt again there. While its command runs,
+    /// erasing where the command starts, its prompt or the row its output starts on, moves that start to the first row
+    /// emptied, where the command prints next, as after `clear`. The prompt moves there erased, since its output then
+    /// starts on its row. jest erases the screen before it homes the cursor, so the cursor's row isn't the place.
+    /// The cursor's row counts as emptied only while a command runs, since zsh erases from the prompt it waits at
+    /// whenever it draws that prompt again.
+    private mutating func eraseRows(_ rows: Range<Int>, emptying emptied: Range<Int>) {
+        let emptied = commandRunning ? emptied : rows
+        guard prompt != nil, !emptied.isEmpty else {
+            screen.erase(rows: rows, style: pen.eraseStyle)
+            return
+        }
+        let lowest = lowestPrompt
+        let erasesPrompt = lowest.map(emptied.contains) == true
+        // Each output mark below the lowest prompt is the running command's.
+        let erasesOutput = commandRunning && emptied.contains { $0 > (lowest ?? -1) && screen[row: $0].mark == .output }
         screen.erase(rows: rows, style: pen.eraseStyle)
-        guard erasesPrompt else { return }
-        if commandRunning {
-            prompt = nil
-        } else {
+        // EL keeps the cursor's row's mark, which goes when the row is emptied too.
+        if emptied != rows { screen.mark(history.count + screen.row, as: nil) }
+        if erasesPrompt && !commandRunning {
             screen.mark(history.count + screen.row, as: .prompt(status: nil))
+        } else if erasesPrompt {
+            screen.mark(history.count + emptied.lowerBound, as: .prompt(status: nil, erased: true))
+        } else if erasesOutput {
+            screen.mark(history.count + emptied.lowerBound, as: .output)
         }
     }
+
+    /// ED 3 empties history. A command running with no prompt on the screen has its prompt in history or gone from
+    /// it, so the command starts again on the screen's top row, erased as a prompt ED erases is, since `clear` erases
+    /// history after the screen, where a long command's prompt has scrolled.
+    private mutating func eraseHistory() {
+        let erasesPrompt = commandRunning && prompt != nil && history.count > 0 && lowestPrompt == nil
+        screen.eraseHistory()
+        if erasesPrompt { screen.mark(0, as: .prompt(status: nil, erased: true)) }
+    }
+
+    /// The lowest row on the screen a prompt starts on.
+    private var lowestPrompt: Int? { (0..<size.rows).last { screen[row: $0].mark?.isPrompt == true } }
 
     /// DECSC saves the position, the pen and the character set. It leaves out origin mode, since no
     /// workflow needs it saved. A restore keeps the open link, so the saved pen leaves it out.

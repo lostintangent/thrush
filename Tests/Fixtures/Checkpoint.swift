@@ -58,7 +58,8 @@ package struct Checkpoint: Codable, Equatable, Sendable {
     }
 
     /// A row without its trailing blank cells. `wrapped` means it continues the row above. `mark` is the
-    /// command mark a shell left on it: `prompt`, `prompt` and the exit status of the command run from it, or `output`.
+    /// command mark a shell left on it: `prompt`, with `erased` once a program erased it and the exit status of the
+    /// command run from it, or `output`.
     package struct Line: Codable, Hashable, Sendable {
         package var wrapped: Bool
         package var mark: String?
@@ -226,10 +227,9 @@ extension Checkpoint.Line {
         wrapped = row.isWrapped
         mark = switch row.mark {
         case nil: nil
-        case .prompt(nil): "prompt"
-        case let mark? where mark.failed: "prompt failed"
-        case .prompt?: "prompt succeeded"
-        case .output: "output"
+        case .output?: "output"
+        case .prompt(let status, let erased)?:
+            "prompt" + (erased ? " erased" : "") + (status == nil ? "" : row.mark?.failed == true ? " failed" : " succeeded")
         }
         cells = (0..<terminal.size.columns).map { column in
             let cell = row[column]

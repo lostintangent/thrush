@@ -230,6 +230,15 @@ A build or an agent rings the bell and posts notifications as its output streams
 | --- | --- | ---: | ---: | ---: | ---: |
 | Build log, 1,389,476 bytes | 80 × 24 | 688.40 | 5.458 | 8.667 | 101,176 |
 
+## Rerunning tests in a marked command
+
+jest's watch mode reruns a project's tests inside one `npm test`, erasing the screen and history before each run with `2J 3J H`, then printing 40 lines of results, more than the screen holds. When the shell has marked `npm test` as a command, each erase takes its prompt, so the command starts again on the first row and an agent reading it gets the last run. The runner writes 500 runs to an 80 × 24 terminal, one run to a write, as a client reads them. Marked, the command must still be running with the 500th run as its output. The same bytes without marks must leave no command, and the table gives them beside the marked run. It gives the receive rate over the writes, p50 and p95 for one run over five passes after one warmup, and the instructions a run retired, on average over the pass that retired fewest. Following the command adds about 2% to a run.
+
+| Runs | Grid | Receive (MiB/s) | Run p50 (µs) | Run p95 (µs) | Instructions |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Marked, 993,816 bytes | 80 × 24 | 333.71 | 5.625 | 5.792 | 101,805 |
+| Unmarked, 993,800 bytes | 80 × 24 | 345.07 | 5.500 | 5.542 | 99,618 |
+
 ## Shaping the pointer
 
 Toy splits its screen into panes whose edges a person drags. As the pointer moves, toy redraws the line under it and its status row in one synchronized frame, and as the pointer reaches an edge it shapes the pointer with OSC 22 `ew-resize`, then gives it back with an empty one as it leaves. A view reads the shape after each frame it draws. The runner sweeps the pointer across an 80 × 24 screen and back with an edge at column 40, 12,000 moves and 300 shapes in 3,808,972 bytes, and writes them in 4 KiB chunks. After each chunk the pointer must have the last shape the chunk set. The table gives the receive rate over the writes and reads, p50 and p95 for one chunk over five passes after one warmup, and the instructions a chunk retired, on average over the pass that retired fewest.
