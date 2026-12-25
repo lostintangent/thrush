@@ -401,7 +401,8 @@ async function runsPrograms(found: Findings, page: Page) {
         ["KEEP\nREPAINT\nm", [1, 2], [true, true]],
     );
     // A program that exits closes the client, which needn't close its PTY back. The shell waited at its next prompt,
-    // which a closed client no longer says it does.
+    // which a closed client no longer says it does. Its screen read a line for each row, without the first prompt,
+    // which fitting the view's short grid pushed into history.
     found.expect(
         "a program that exits",
         await page.evaluate(async () => {
@@ -415,13 +416,14 @@ async function runsPrograms(found: Findings, page: Page) {
             });
             await window.until(() => shown.view.client.isAtPrompt, 1000);
             const waited = shown.view.client.isAtPrompt;
+            const screen = shown.view.client.screenText();
             shown.program!.close();
             await window.until(() => shown.view.client.status === "closed");
             const text = shown.view.client.commands(1)[0]?.output;
             shown.close();
-            return [statuses, text, shown.told, [waited, shown.view.client.isAtPrompt]];
+            return [statuses, text, shown.told, [waited, shown.view.client.isAtPrompt], screen];
         }),
-        [["connected", "closed"], "bye", [["command"], ["ended", 0]], [true, false]],
+        [["connected", "closed"], "bye", [["command"], ["ended", 0]], [true, false], "bye\n$\n"],
     );
     // A PTY whose close fails, at once or in a promise it returns, tells the page, since the program ends anyway.
     found.expect(

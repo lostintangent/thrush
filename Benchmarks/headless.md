@@ -199,11 +199,12 @@ An app reads a shell's last commands, each with its output and exit status, as a
 
 ## Reading the screen
 
-A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired.
+A screen reader moves through the rows on the canvas as one text, and the viewport lays it out, with where each cell's text lies in it, when VoiceOver asks after a change. The runner reads the 200 × 60 build log above, whose 30 lines each wrap once, so it reads as 30 lines. The text must match a copy of the whole screen, which joins each wrap the same way. An app reads the screen its program shows as text too, as an agent does to see Vim's screen or a half-typed command, with one line for each row, so the log reads as 60 lines. That text must hold a copy's, apart from its line breaks and spaces. The table gives p50 and p95 over 50 passes after three warmups, and the fewest instructions one pass retired.
 
-| Screen | Grid | Lines | UTF-16 units | p50 (µs) | p95 (µs) | Instructions |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Linked log | 200 × 60 | 30 | 10,262 | 267.250 | 293.709 | 4,857,791 |
+| Read | Screen | Grid | Lines | UTF-16 units | p50 (µs) | p95 (µs) | Instructions |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Accessible text | Linked log | 200 × 60 | 30 | 10,262 | 257.583 | 269.625 | 4,859,519 |
+| Screen text | Linked log | 200 × 60 | 60 | 10,293 | 254.250 | 261.708 | 4,476,100 |
 
 ## Receiving a large copy
 

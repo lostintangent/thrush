@@ -370,6 +370,7 @@ package actor ClientActor {
     package func text(inRow row: Int) -> String { terminal.text(inRow: row) }
     package func snapshot() -> Terminal { terminal.snapshot() }
     package func commands(last count: Int) -> [TerminalCommand] { terminal.commands(last: count) }
+    package func screenText() -> String { terminal.screenText() }
 
     /// Applies the app's theme. Its background decides whether the theme is dark or light, whatever
     /// colors the program set, and a program that set mode 2031 hears each change.

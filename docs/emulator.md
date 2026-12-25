@@ -99,6 +99,8 @@ The screen is the grid a program draws on, the terminal's DOM, and it never sees
 
 The alternate buffer starts blank each time a program switches to it, with the whole screen as its region and a tab stop every eight columns. Only its saved cursor and keyboard flags last from one visit to the next. Switching back finds the normal buffer's cells, region and tab stops as they were. The cursor keeps its place across the switch, unless the program used mode 1049, which saves the cursor on the way in and restores it on the way out.
 
+An app can read the screen the program shows as text, the alternate buffer while it shows or else the normal buffer's rows, without history. Each row is a line, read as a copy reads it without its trailing spaces, so a row a program blanked by printing spaces reads as blank, and the blank rows after the last text are left out.
+
 Control functions change the cells and cursor through five operations.
 
 | Operation | What it does | For example |

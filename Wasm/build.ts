@@ -128,7 +128,7 @@ console.log(
 // pako, zlib written in JavaScript, compresses the same bytes on every platform and every Bun, where Bun's own gzip
 // changes with Bun's version, so a Mac prints CI's number. The install above puts it in node_modules, so it loads here.
 const { gzip } = await import("pako");
-const budget = 172_816;
+const budget = 173_025;
 let gzipped = 0;
 for (const file of ["thrush.wasm", "index.js"]) {
     gzipped += gzip(await Bun.file(`out/package/${file}`).bytes(), { level: 9 }).length;

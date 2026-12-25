@@ -180,6 +180,12 @@ import UIKit
     /// and neither does a client before its first view attaches it.
     public func commands(last count: Int) async -> [TerminalCommand] { await actor.commands(last: count) }
 
+    /// The screen the program shows, as text: the alternate screen while a program such as Vim shows it, or else the
+    /// normal screen's rows, without history or where a person scrolled. Each row is a line, read as a copy reads it
+    /// without its trailing spaces, that ends in a line break, and the blank rows after the last text are left out. A
+    /// client before its first view attaches it reads a blank screen, "".
+    public func screenText() async -> String { await actor.screenText() }
+
     /// Ends the shell from any status, including one another attachment took, and closes the client.
     /// The client never opens another shell.
     ///

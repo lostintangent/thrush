@@ -201,6 +201,17 @@ export class TerminalClient {
     }
 
     /**
+     * The screen the program shows, as text: the alternate screen while a program such as Vim shows it, or else the
+     * normal screen's rows, without history or where a person scrolled. Each row is a line, read as a copy reads it
+     * without its trailing spaces, that ends in a line break, and the blank rows after the last text are left out. A
+     * client with no terminal reads "": one before its first view shows it, and one over a socket from when its view is
+     * disposed until a new view shows it.
+     */
+    screenText(): string {
+        return this.#driver.screenText();
+    }
+
+    /**
      * Whether the shell waits at its prompt, so a command `send` types now runs where `commands` reads it. It's true
      * from the prompt's OSC 133 mark until its command starts, once the shell has shown it marks its commands, as zsh
      * and bash 4.4 do at their first prompt and fish 4 does once it has run a command. So it's false while a command
@@ -386,6 +397,12 @@ export class Driver {
             offset = end;
         }
         return commands;
+    }
+
+    /** The screen the terminal's program shows as text, or a blank one while the client has no terminal. */
+    screenText(): string {
+        const terminal = this.#handles.terminal;
+        return terminal < 0 ? "" : outputText(core, core.thrush_screen_text(terminal));
     }
 
     /** Takes `count` input bytes from the module now, or, for a held key, encodes it again when the program opens. */

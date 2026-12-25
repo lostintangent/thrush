@@ -297,6 +297,25 @@ public struct Terminal: Sendable {
         return screen[row: row].text
     }
 
+    /// The screen the program shows as text: the alternate screen while it shows, or else the normal screen's rows,
+    /// without history. Each row is a line, read as a copy reads it without its trailing spaces, that ends in a line
+    /// break, and the blank rows after the last text are left out, so a blank screen reads as "".
+    package func screenText() -> String {
+        var text: [UInt8] = []
+        // Where the last row with text ends, with its line break.
+        var end = 0
+        for row in history.count..<rowCount {
+            let start = text.count
+            text += self.text(in: Selection(anchor: .init(row: row, column: 0),
+                                            head: .init(row: row, column: size.columns - 1))).utf8
+            while text.count > start && text.last == UInt8(ascii: " ") { text.removeLast() }
+            if text.count > start { end = text.count + 1 }
+            text.append(UInt8(ascii: "\n"))
+        }
+        text.removeLast(text.count - end)
+        return String(decoding: text, as: UTF8.self)
+    }
+
     /// A copy for a reader to hold while this terminal goes on writing, as a view holds the one it draws. It shares
     /// the rows and history, and the next write copies only the rows it changes and the page of history a line scrolls
     /// into. Whatever else the copy shared, the next write would copy whole, so it leaves out what only writing needs:

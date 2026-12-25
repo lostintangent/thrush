@@ -13,6 +13,7 @@ struct HeadlessReport: Encodable {
     let drawings: [DrawingTiming]
     let drags: [DragTiming]
     let accessibleText: AccessibleTextTiming
+    let screenText: ScreenTextTiming
     let finds: [FindTiming]
     let backspace: BackspaceTiming
     let commands: CommandTiming
@@ -38,6 +39,7 @@ struct HeadlessReport: Encodable {
         drawings = try DrawingTiming.measure()
         drags = try DragTiming.measure()
         accessibleText = try AccessibleTextTiming.measure()
+        screenText = try ScreenTextTiming.measure()
         finds = try FindTiming.measure()
         backspace = try BackspaceTiming.measure()
         commands = try CommandTiming.measure()
@@ -67,9 +69,12 @@ struct HeadlessReport: Encodable {
         })
         table(["Drag on the linked log", "Grid", "Moves", "Drawn", "Most rows built"] + times(),
               drags.map { [$0.gesture, $0.grid, $0.moves, $0.drawn, $0.mostRowsBuilt] + cells($0.move) })
-        table(["Accessible text", "Grid", "Lines", "UTF-16 units"] + times(),
-              [[accessibleText.screen, accessibleText.grid, accessibleText.lines, accessibleText.units]
-                  + cells(accessibleText.build)])
+        table(["Reading the screen", "Screen", "Grid", "Lines", "UTF-16 units"] + times(), [
+            ["Accessible text", accessibleText.screen, accessibleText.grid, accessibleText.lines, accessibleText.units]
+                + cells(accessibleText.build),
+            ["Screen text", screenText.screen, screenText.grid, screenText.lines, screenText.units]
+                + cells(screenText.read),
+        ])
         table(["Find in shell-log", "Grid", "Matches"] + times() + times("closed "),
               finds.map { [$0.workload, $0.grid, $0.matches] + cells($0.find) + cells($0.closed) })
         table(["Erasing a command", "Grid", "Keys"] + times("fading ") + times("plain "),

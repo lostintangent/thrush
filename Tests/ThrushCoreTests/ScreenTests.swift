@@ -42,6 +42,19 @@ import ThrushFixtures
     #expect(terminal.rows[0][4].style.link == copy.rows[0][0].style.link)
 }
 
+@Test func theScreenReadsAsTextOneLinePerRowWithoutHistoryOrItsTrailingBlankRows() {
+    var terminal = Terminal(columns: 6, rows: 6)
+    #expect(terminal.screenText() == "")
+    // "old" scrolls into history, a wrap splits "abcdefgh" across two rows, and spaces a program printed show nothing.
+    terminal.write("old\r\n中文!\r\n\r\nabcdefgh\r\n   \r\n")
+    #expect(terminal.history.count == 1)
+    #expect(terminal.screenText() == "中文!\n\nabcdef\ngh\n")
+    terminal.write("\(esc)[?1049h\(esc)[Hvim\r\n~")
+    #expect(terminal.screenText() == "vim\n~\n")
+    terminal.write("\(esc)[?1049l")
+    #expect(terminal.screenText() == "中文!\n\nabcdef\ngh\n")
+}
+
 @Test func fullResetRedrawsEveryRowOnAFreshNormalScreen() {
     var terminal = Terminal(columns: 4, rows: 2, "A\r\nB\r\nC\(esc)[?1049h\(esc)[?1000hALT")
     let before = terminal.snapshot()

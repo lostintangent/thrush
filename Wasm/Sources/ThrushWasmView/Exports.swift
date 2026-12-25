@@ -545,6 +545,10 @@ func lastCommands(handle: Int, count: Int) -> Int {
     return output.count
 }
 
+/// Leaves the screen the terminal's program shows in the output buffer as text in UTF-8, and returns its length.
+@_expose(wasm, "thrush_screen_text")
+func screenText(handle: Int) -> Int { output.store(terminals[handle]!.screenText()) }
+
 /// Leaves the text the terminal's last write copied with OSC 52 in the output buffer as UTF-8 and returns its length,
 /// or 0 when it copied nothing.
 @_expose(wasm, "thrush_copied")

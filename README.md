@@ -87,6 +87,8 @@ Set `client.onBell` and `client.onNotification` to hear a program ring the bell 
 
 `await client.commands(last: 3)` reads the shell's last 3 commands, oldest first, each with its `output`, its exit `status` and whether it `isRunning`, so an agent can hear `onCommandEnd` and then read what the command printed. It reads the history and screen the client keeps, even while Vim shows its own screen. A shell that marks no commands has none to read, and neither does a client before its first view attaches it.
 
+`await client.screenText()` reads what the program shows now as text, so an agent sees Vim's screen or a command half typed at the prompt. It reads the alternate screen while a program shows it, or else the normal screen's rows, without history or where a person scrolled. Each row is a line ending in a line break, without its trailing spaces, and the blank rows after the last text are left out. A client before its first view attaches it reads `""`.
+
 `client.isAtPrompt` says the shell waits at its prompt, so a command `send` types now starts and ends where the client hears it. zsh and bash 4.4 and later mark their commands under `TerminalServer` from the first prompt, and fish 4 does on its own once it has run a command. It's `false` while a command runs, in any other shell, such as the bash 3.2 macOS ships, and while the client isn't `.connected`.
 
 The view uses the same marks. ⌘↑ and ⌘↓ jump between commands, and on the Mac a click on the bar beside a finished command, or Select Output in its right-click menu, selects its output.
@@ -213,7 +215,7 @@ A client shows in one view at a time, so keep one view per client and move it to
 
 The client also tells the app what the program reports about itself as it changes: `onTitle`, `onWorkingDirectory` with a `file` URL, `onProgress` with `{ state, percent }` or `undefined` once it ends, `onBell`, `onNotification` with `{ title, body }`, `onCommandStart`, and `onCommandEnd` with the exit status. A command's start and end come before the title, working directory and progress the same output sets. Thrush never sounds or flashes on its own.
 
-`client.commands(3)` reads the shell's last 3 commands as the Swift client does, each with its `output`, its `status` or `undefined`, and whether it `isRunning`. A client over a socket frees its terminal once its view is disposed, so it reads none until a new view shows it. `client.isAtPrompt` says the shell waits at its prompt as the Swift client's does, and it's `false` while the client isn't `"connected"`.
+`client.commands(3)` reads the shell's last 3 commands as the Swift client does, each with its `output`, its `status` or `undefined`, and whether it `isRunning`. A client over a socket frees its terminal once its view is disposed, so it reads none until a new view shows it. `client.screenText()` reads the program's screen as the Swift client's does, and `""` while the client has no terminal, as before its first view. `client.isAtPrompt` says the shell waits at its prompt as the Swift client's does, and it's `false` while the client isn't `"connected"`.
 
 ### Connect any other program
 
